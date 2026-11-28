@@ -248,6 +248,9 @@ class ProviderInfo:
     # give rather than a constant. The interface says so instead of showing an
     # endpoint that does not exist for them.
     self_hosted: bool = False
+    # What to pick once on the credential page ("account, API key"). Kept apart from
+    # `credential_url`, which must stay a bare address so it can be used as a link.
+    credential_hint: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -259,6 +262,7 @@ class ProviderInfo:
             "rate_limit": self.rate_limit,
             "notes": self.notes,
             "self_hosted": self.self_hosted,
+            "credential_hint": self.credential_hint,
         }
 
 

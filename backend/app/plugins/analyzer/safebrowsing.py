@@ -60,10 +60,8 @@ class SafeBrowsingAnalyzer(BaseAnalyzer):
         name="Google Safe Browsing",
         url="https://safebrowsing.google.com/",
         api_base_url="https://safebrowsing.googleapis.com/v4/threatMatches:find",
-        credential_url=(
-            "https://console.cloud.google.com/apis/library/safebrowsing.googleapis.com "
-            "(enable the API, then create an API key)"
-        ),
+        credential_url="https://console.cloud.google.com/apis/library/safebrowsing.googleapis.com",
+        credential_hint="enable the API, then create an API key",
         free_tier="Free, with a generous default quota per project.",
         rate_limit="10,000 requests a day by default; raisable in the Cloud console.",
         notes=(

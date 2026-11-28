@@ -98,7 +98,8 @@ class CirclPassiveDnsAnalyzer(_CirclService):
         name="CIRCL passive DNS",
         url="https://www.circl.lu/services/passive-dns/",
         api_base_url="https://www.circl.lu/pdns/query/{value}",
-        credential_url="https://www.circl.lu/services/passive-dns/ (access granted on request)",
+        credential_url="https://www.circl.lu/services/passive-dns/",
+        credential_hint="access granted on request",
         free_tier="Free for CSIRTs and vetted organisations; access is requested, not bought.",
         rate_limit="Fair use, as agreed with CIRCL.",
         notes=(
@@ -165,7 +166,8 @@ class CirclPassiveSslAnalyzer(_CirclService):
         name="CIRCL passive SSL",
         url="https://www.circl.lu/services/passive-ssl/",
         api_base_url="https://www.circl.lu/v2pssl/query/{ip}",
-        credential_url="https://www.circl.lu/services/passive-ssl/ (access granted on request)",
+        credential_url="https://www.circl.lu/services/passive-ssl/",
+        credential_hint="access granted on request",
         free_tier="Free for CSIRTs and vetted organisations; access is requested, not bought.",
         rate_limit="Fair use, as agreed with CIRCL.",
         notes=(

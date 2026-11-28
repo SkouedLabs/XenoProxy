@@ -59,7 +59,8 @@ class PulsediveAnalyzer(BaseAnalyzer):
         name="Pulsedive",
         url="https://pulsedive.com/",
         api_base_url="https://pulsedive.com/api/v1/info.php?indicator={value}",
-        credential_url="https://pulsedive.com/account (API key)",
+        credential_url="https://pulsedive.com/account",
+        credential_hint="API key",
         free_tier="Free account: around 50 lookups a day.",
         rate_limit="1 request per second on the free plan.",
         notes=(

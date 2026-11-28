@@ -63,7 +63,8 @@ class AnyRunAnalyzer(BaseAnalyzer):
         name="ANY.RUN",
         url="https://any.run/",
         api_base_url="https://api.any.run/v1/analysis",
-        credential_url="https://app.any.run/profile (API)",
+        credential_url="https://app.any.run/profile",
+        credential_hint="API",
         free_tier=(
             "The community plan publishes every submission and does not expose the API. "
             "Reading the feed through the API needs a paid plan."

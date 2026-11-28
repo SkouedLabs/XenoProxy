@@ -68,7 +68,8 @@ class PassiveTotalAnalyzer(BaseAnalyzer):
         name="PassiveTotal (RiskIQ)",
         url="https://community.riskiq.com/",
         api_base_url="https://api.riskiq.net/pt/v2/dns/passive",
-        credential_url="https://community.riskiq.com/settings (API keys)",
+        credential_url="https://community.riskiq.com/settings",
+        credential_hint="API keys",
         free_tier="Community account: a small monthly quota, enough for targeted lookups.",
         rate_limit="Per plan; the community quota is spent quickly by bulk use.",
         notes=(

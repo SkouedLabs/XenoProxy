@@ -266,6 +266,8 @@ export interface ProviderInfo {
   notes: string;
   /** The operator runs the service, so the address is theirs to give. */
   self_hosted: boolean;
+  /** What to pick on the credential page; the link itself stays a bare URL. */
+  credential_hint?: string;
 }
 
 export interface SecretSpec {

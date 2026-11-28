@@ -61,7 +61,8 @@ class DehashedAnalyzer(BaseAnalyzer):
         name="Dehashed",
         url="https://www.dehashed.com/",
         api_base_url="https://api.dehashed.com/v2/search",
-        credential_url="https://www.dehashed.com/ (account, API key)",
+        credential_url="https://www.dehashed.com/",
+        credential_hint="account, API key",
         free_tier="No free search; a paid subscription is required.",
         rate_limit="Per plan; out of credits answers HTTP 402.",
         notes=(

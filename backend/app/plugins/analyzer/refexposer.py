@@ -130,7 +130,8 @@ class RefExposerAnalyzer(BaseAnalyzer):
         name="RefExposer (self-hosted)",
         url="",
         api_base_url="{base_url}/api/search",
-        credential_url="Your RefExposer instance, in the token settings.",
+        credential_url="",
+        credential_hint="Your RefExposer instance, in the token settings.",
         free_tier="Self-hosted; there is no quota to run into.",
         rate_limit="None set by RefExposer; bounded by your instance.",
         notes=(

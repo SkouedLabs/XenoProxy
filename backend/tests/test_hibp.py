@@ -87,3 +87,12 @@ async def test_unauthorised_key_is_reported_without_leaking_it() -> None:
 async def test_a_non_email_is_skipped() -> None:
     result = await _analyzer().execute(classify("not-an-email-thing"))
     assert result.status is ReportStatus.SKIPPED
+
+
+@respx.mock
+async def test_free_plan_skips_the_lookup_without_calling_hibp() -> None:
+    route = respx.get(url__startswith=_URL)
+    analyzer = HibpAnalyzer(options={"free_plan": True}, secrets={"api_key": "h" * 32})
+    result = await analyzer.execute(classify("user@example.com"))
+    assert result.status is ReportStatus.SKIPPED
+    assert not route.called

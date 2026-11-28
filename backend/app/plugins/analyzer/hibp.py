@@ -52,12 +52,22 @@ class HibpAnalyzer(BaseAnalyzer):
             user_overridable=True,
         ),
     )
+    options_schema: ClassVar[dict[str, Any]] = {
+        "free_plan": {
+            "type": "boolean",
+            "default": False,
+            "label": "I use the free plan (no paid key): skip the breach lookup",
+        },
+    }
     provider = ProviderInfo(
         name="Have I Been Pwned",
         url="https://haveibeenpwned.com/",
         api_base_url="https://haveibeenpwned.com/api/v3/breachedaccount/{email}",
         credential_url="https://haveibeenpwned.com/API/Key",
-        free_tier="No free key for the breach lookup; a paid key is required.",
+        free_tier=(
+            "No free key for the breach lookup; a paid key is required. The Pwned Passwords "
+            "range check is free and needs no key (see the password check, off by default)."
+        ),
         rate_limit="Published per key; 429 carries a Retry-After.",
         notes="The address is sent to HIBP. Breach matches are exposure, not maliciousness.",
     )
@@ -71,6 +81,12 @@ class HibpAnalyzer(BaseAnalyzer):
         email = observable.value.strip().lower()
         if not _EMAIL.match(email):
             return self.skipped("Have I Been Pwned looks up email addresses only.")
+
+        if self.option("free_plan", False):
+            return self.skipped(
+                "The breach lookup needs a paid HIBP key. On the free plan only the Pwned "
+                "Passwords check is available."
+            )
 
         response = await http_client.get(
             f"{_ENDPOINT}/{quote(email, safe='@')}?truncateResponse=true",

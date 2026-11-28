@@ -116,7 +116,8 @@ class OpenCtiConnector(BaseConnector):
         name="OpenCTI",
         url="https://filigran.io/solutions/open-cti/",
         api_base_url="{your platform}/graphql",
-        credential_url=(
+        credential_url="",
+        credential_hint=(
             "Your platform: Settings, Security, Users, the token of a user or connector account"
         ),
         free_tier="Open source and self-hosted.",

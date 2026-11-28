@@ -56,7 +56,8 @@ class CrowdSecAnalyzer(BaseAnalyzer):
         name="CrowdSec CTI",
         url="https://www.crowdsec.net/cti-api",
         api_base_url="https://cti.api.crowdsec.net/v2/smoke/{ip}",
-        credential_url="https://app.crowdsec.net/ (Settings, API keys)",
+        credential_url="https://app.crowdsec.net/",
+        credential_hint="Settings, API keys",
         free_tier="Free tier with a daily lookup allowance; a signal-sharing instance raises it.",
         rate_limit="Published per plan; the free one is a few dozen lookups a day.",
         notes=(

@@ -26,6 +26,7 @@ class ProviderInfoOut(BaseModel):
     rate_limit: str
     notes: str
     self_hosted: bool
+    credential_hint: str = ""
 
 
 class SecretSpecOut(BaseModel):

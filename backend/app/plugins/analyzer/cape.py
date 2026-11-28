@@ -101,7 +101,8 @@ class CapeSandboxAnalyzer(BaseAnalyzer):
         name="CAPE sandbox (self-hosted)",
         url="https://github.com/kevoreilly/CAPEv2",
         api_base_url="{base_url}/apiv2/tasks/search/sha256/{sha256}/",
-        credential_url="Your CAPE web interface, under the user's API token.",
+        credential_url="",
+        credential_hint="Your CAPE web interface, under the user's API token.",
         free_tier="Open source and self-hosted; there is no quota to run into.",
         rate_limit="None set by CAPE; bounded by your instance.",
         notes=(

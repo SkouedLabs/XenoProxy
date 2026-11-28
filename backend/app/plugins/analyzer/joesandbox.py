@@ -273,7 +273,8 @@ class JoeSandboxCloudAnalyzer(BaseJoeSandbox):
         name="Joe Sandbox Cloud Basic",
         url="https://www.joesandbox.com/",
         api_base_url="https://jbxcloud.joesecurity.org/api/v2/",
-        credential_url="https://jbxcloud.joesecurity.org/account (API key)",
+        credential_url="https://jbxcloud.joesecurity.org/account",
+        credential_hint="API key",
         free_tier="Free. Searching existing reports costs no submission quota.",
         rate_limit="A handful of submissions per day on Basic.",
         notes=(
@@ -347,7 +348,8 @@ class JoeSandboxEnterpriseAnalyzer(BaseJoeSandbox):
         name="Joe Sandbox Enterprise",
         url="https://www.joesecurity.org/joe-sandbox-enterprise",
         api_base_url="The /api path of your own appliance",
-        credential_url="Your appliance: the account page of the user the key belongs to",
+        credential_url="",
+        credential_hint="Your appliance: the account page of the user the key belongs to",
         free_tier="Licensed; there is no free tier for the on-premise edition.",
         rate_limit="Whatever your appliance is sized for.",
         notes=(

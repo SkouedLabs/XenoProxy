@@ -39,7 +39,8 @@ class ThreatFoxAnalyzer(BaseAnalyzer):
             "https://threatfox-api.abuse.ch/api/v1/ · https://mb-api.abuse.ch/api/v1/ · "
             "https://feodotracker.abuse.ch/downloads/"
         ),
-        credential_url="https://auth.abuse.ch/ (Auth-Key)",
+        credential_url="https://auth.abuse.ch/",
+        credential_hint="Auth-Key",
         free_tier=(
             "Free for everyone; an Auth-Key is now required on the ThreatFox, MalwareBazaar and "
             "URLhaus APIs."
@@ -123,8 +124,9 @@ class MalwareBazaarAnalyzer(BaseAnalyzer):
     provider = ProviderInfo(
         name="abuse.ch — MalwareBazaar",
         url="https://bazaar.abuse.ch/",
-        api_base_url="https://mb-api.abuse.ch/api/v1/ (query=get_info)",
-        credential_url="https://auth.abuse.ch/ (Auth-Key)",
+        api_base_url="https://mb-api.abuse.ch/api/v1/",
+        credential_url="https://auth.abuse.ch/",
+        credential_hint="Auth-Key",
         free_tier="Free for everyone; an Auth-Key is now required on the abuse.ch APIs.",
         rate_limit="Fair use.",
         notes=(
@@ -197,7 +199,8 @@ class FeodoTrackerAnalyzer(BaseAnalyzer):
         name="abuse.ch — Feodo Tracker",
         url="https://feodotracker.abuse.ch/",
         api_base_url="https://feodotracker.abuse.ch/downloads/ipblocklist.json",
-        credential_url="https://auth.abuse.ch/ (Auth-Key)",
+        credential_url="https://auth.abuse.ch/",
+        credential_hint="Auth-Key",
         free_tier="Free for everyone; an Auth-Key is now required on the abuse.ch APIs.",
         rate_limit="Fair use.",
         notes=(
@@ -280,7 +283,8 @@ class UrlHausAnalyzer(BaseAnalyzer):
         name="abuse.ch — URLhaus",
         url="https://urlhaus.abuse.ch/",
         api_base_url="https://urlhaus-api.abuse.ch/v1/{url|host}/",
-        credential_url="https://auth.abuse.ch/ (Auth-Key)",
+        credential_url="https://auth.abuse.ch/",
+        credential_hint="Auth-Key",
         free_tier="Free for everyone; an Auth-Key is now required on the abuse.ch APIs.",
         rate_limit="Fair use.",
         notes="Known malware distribution URLs and the hosts serving them.",

@@ -91,7 +91,8 @@ class MispConnector(BaseConnector):
         name="MISP",
         url="https://www.misp-project.org/",
         api_base_url="{your instance}/events/add",
-        credential_url="Your instance: Administration, List Auth Keys (or My Profile)",
+        credential_url="",
+        credential_hint="Your instance: Administration, List Auth Keys (or My Profile)",
         free_tier="Open source and self-hosted.",
         notes=(
             "Creates an unpublished event visible to your organisation only (distribution 0). "

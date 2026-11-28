@@ -104,6 +104,9 @@ function ProviderBlock({ provider, documentationUrl }: { provider: ProviderInfo;
             </span>
           )
         ) : null}
+        {provider.credential_hint ? (
+          <span className="text-muted">({provider.credential_hint})</span>
+        ) : null}
         {provider.url ? (
           <a
             href={provider.url}

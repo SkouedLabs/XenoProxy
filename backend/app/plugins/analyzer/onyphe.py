@@ -46,7 +46,8 @@ class OnypheAnalyzer(BaseAnalyzer):
         name="ONYPHE",
         url="https://www.onyphe.io/",
         api_base_url="https://www.onyphe.io/api/v2/summary/{ip|domain|hostname}/{value}",
-        credential_url="https://www.onyphe.io/login/ (Account, API key)",
+        credential_url="https://www.onyphe.io/login/",
+        credential_hint="Account, API key",
         free_tier="A free account allows a few hundred queries per month on the summary endpoints.",
         rate_limit="Published per plan.",
     )

@@ -49,7 +49,8 @@ class ShodanAnalyzer(BaseAnalyzer):
         name="Shodan",
         url="https://www.shodan.io/",
         api_base_url="https://api.shodan.io/shodan/host/{ip}",
-        credential_url="https://account.shodan.io/ (Account, API Key)",
+        credential_url="https://account.shodan.io/",
+        credential_hint="Account, API Key",
         free_tier=(
             "No host lookups: the free plan cannot call this endpoint. A paid membership or an "
             "academic licence is required."
