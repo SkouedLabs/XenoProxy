@@ -134,6 +134,8 @@ class JobSummaryOut(BaseModel):
     # Which entry point submitted it. The account alone cannot say whether the
     # analyst ran this themselves or the assistant ran it for them.
     origin: JobOrigin = JobOrigin.UI
+    # Only set for public submissions: the address the request came from.
+    submitter_ip: str | None = None
     created_at: datetime
     finished_at: datetime | None
     analyzer_count: int
@@ -178,6 +180,8 @@ class JobDetailOut(JobSummaryOut):
     # bytes are never served back.
     file_name: str | None = None
     file_size: int | None = None
+    # The browser's user agent, for public submissions only.
+    submitter_user_agent: str | None = None
     requested_analyzers: list[str]
     requested_connectors: list[str]
     requested_pivots: list[str]

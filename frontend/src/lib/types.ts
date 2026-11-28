@@ -134,6 +134,8 @@ export interface JobSummary {
   requested_by_name: string;
   /** Which entry point submitted it: the interface, a token, the assistant, MCP, or a pivot. */
   origin: JobOrigin;
+  /** Public submissions only: the address the request came from. */
+  submitter_ip?: string | null;
   created_at: string;
   finished_at: string | null;
   analyzer_count: number;
@@ -197,6 +199,8 @@ export interface JobDetail extends JobSummary {
   /** Present when the job was submitted as a file rather than a value. */
   file_name: string | null;
   file_size: number | null;
+  /** Public submissions only: the browser's user agent when the request was sent. */
+  submitter_user_agent?: string | null;
   requested_analyzers: string[];
   requested_connectors: string[];
   requested_pivots: string[];

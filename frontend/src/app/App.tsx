@@ -80,6 +80,7 @@ function AuthenticatedRoutes() {
         <Route path="/scan" element={<NewScanPage />} />
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/jobs/:jobId" element={<JobDetailPage />} />
+        <Route path="/jobs/:jobId/info" element={<RecapPage />} />
         <Route path="/jobs/:jobId/recap" element={<RecapPage />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/settings" element={<SettingsPage />} />

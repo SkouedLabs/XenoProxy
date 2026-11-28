@@ -123,6 +123,8 @@ async def submit(
         requested_by_name="public",
         origin=JobOrigin.PUBLIC,
     )
+    job.submitter_ip = client_ip(request)
+    job.submitter_user_agent = (request.headers.get("user-agent") or "")[:512] or None
     await audit.record(
         session,
         action="job.create_public",

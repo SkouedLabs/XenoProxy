@@ -223,6 +223,7 @@ def test_new_analyzers_declare_alpha_maturity_and_the_rest_stay_stable() -> None
         "apk_info",
         "phone_info",
         "crypto_taint",
+        "refexposer",
     }
     seen = {cls.name: describe(cls)["maturity"] for cls in iter_analyzers()}
     for name in alpha:

@@ -1013,6 +1013,7 @@ def _job_summary(job: Job) -> JobSummaryOut:
         playbook_name=job.playbook_name,
         requested_by_name=job.requested_by_name,
         origin=job.origin,
+        submitter_ip=job.submitter_ip,
         created_at=job.created_at,
         finished_at=job.finished_at,
         analyzer_count=sum(
@@ -1029,6 +1030,7 @@ def _job_detail(job: Job) -> JobDetailOut:
         **_job_summary(job).model_dump(),
         file_name=job.file_name,
         file_size=job.file_size,
+        submitter_user_agent=job.submitter_user_agent,
         requested_analyzers=list(job.requested_analyzers or []),
         requested_connectors=list(job.requested_connectors or []),
         requested_pivots=list(job.requested_pivots or []),

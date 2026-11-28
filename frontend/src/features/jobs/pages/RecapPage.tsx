@@ -1,5 +1,5 @@
 /**
- * Investigation recap: everything the analysis established about one observable.
+ * Investigation info: everything the analysis established about one observable.
  *
  * Built by the server from the stored summaries, so opening it costs no quota.
  * The sections follow the questions an analyst asks in order: what is it, where
@@ -243,7 +243,7 @@ export function RecapPage() {
   if (query.error || !query.data) {
     return (
       <ErrorBanner
-        message={query.error instanceof ApiError ? query.error.message : 'The recap could not be loaded.'}
+        message={query.error instanceof ApiError ? query.error.message : 'The info could not be loaded.'}
         requestId={query.error instanceof ApiError ? query.error.requestId : undefined}
         onRetry={() => void query.refetch()}
       />
@@ -254,8 +254,8 @@ export function RecapPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Home', 'Jobs', recap.subject.observable_value, 'Recap']}
-        title={`Recap of ${recap.subject.observable_value}`}
+        breadcrumb={['Home', 'Jobs', recap.subject.observable_value, 'Info']}
+        title={`Info on ${recap.subject.observable_value}`}
         description="Facts established by every finished source in this investigation."
         actions={
           <Link

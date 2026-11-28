@@ -87,11 +87,17 @@ export function OriginMark({ origin, className }: { origin: JobOrigin; className
 export function Author({
   name,
   origin,
+  address,
+  userAgent,
   className,
   hideName,
 }: {
   name: string;
   origin?: JobOrigin;
+  /** Public submissions: the address the request came from. */
+  address?: string | null;
+  /** Public submissions: the user agent, shown on hover of the address. */
+  userAgent?: string | null;
   className?: string;
   /** On a narrow column the avatar carries it, with the name as a tooltip. */
   hideName?: boolean;
@@ -108,6 +114,14 @@ export function Author({
         </span>
       )}
       {origin ? <OriginMark origin={origin} /> : null}
+      {address ? (
+        <span
+          className="shrink-0 font-mono text-[11px] text-muted"
+          title={userAgent ? `User agent: ${userAgent}` : `Address: ${address}`}
+        >
+          {address}
+        </span>
+      ) : null}
     </span>
   );
 }

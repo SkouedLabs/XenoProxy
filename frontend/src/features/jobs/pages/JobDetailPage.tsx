@@ -264,6 +264,86 @@ function PivotOutcome({ report }: { report: PluginReport }) {
   );
 }
 
+interface ReferentialHit {
+  id: string;
+  name: string;
+  category?: string | null;
+  key?: string | null;
+  total: number;
+  total_capped?: boolean;
+  columns: string[];
+  rows: (string | number | boolean | null)[][];
+  url?: string | null;
+}
+
+/**
+ * What the team's own referentials hold about the observable.
+ *
+ * Internal context reads differently from threat intelligence: it says who owns
+ * the asset or whether it was seen before, not whether it is hostile. One card
+ * per referential, with the matching rows and a link to open it in RefExposer.
+ */
+function ReferentialHits({ hits }: { hits: ReferentialHit[] }) {
+  return (
+    <div className="space-y-3">
+      {hits.map((hit) => (
+        <section
+          key={hit.id}
+          className="overflow-hidden rounded-lg border border-border bg-surface-sunken"
+        >
+          <header className="flex flex-wrap items-center gap-2 border-b border-border-subtle px-3 py-2">
+            <Database className="h-3.5 w-3.5 text-muted" aria-hidden />
+            <h4 className="text-sm font-medium">{hit.name}</h4>
+            {hit.category ? <Badge>{hit.category}</Badge> : null}
+            <span className="text-xs text-muted">
+              {hit.total}
+              {hit.total_capped ? '+' : ''} match{hit.total === 1 && !hit.total_capped ? '' : 'es'}
+              {hit.key ? ` on ${hit.key}` : ''}
+            </span>
+            {hit.url ? (
+              <a
+                href={hit.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="ml-auto inline-flex items-center gap-1 text-xs text-primary hover:underline"
+              >
+                Open
+                <ExternalLink className="h-3 w-3" aria-hidden />
+              </a>
+            ) : null}
+          </header>
+          {hit.rows.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-left text-faint">
+                    {hit.columns.map((column) => (
+                      <th key={column} scope="col" className="px-3 py-1.5 font-medium">
+                        {column}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {hit.rows.map((row, index) => (
+                    <tr key={index} className="border-t border-border-subtle">
+                      {row.map((value, cell) => (
+                        <td key={cell} className="max-w-xs break-words px-3 py-1.5 font-mono">
+                          {value === null || value === undefined ? '' : String(value)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </section>
+      ))}
+    </div>
+  );
+}
+
 function ReportPanel({ jobId, report }: { jobId: string; report: PluginReport }) {
   const summary = report.summary_data ?? {};
   const detailQuery = useQuery({
@@ -358,6 +438,12 @@ function ReportPanel({ jobId, report }: { jobId: string; report: PluginReport })
 
       <EngineDetections detections={summary.detections ?? []} />
 
+      {report.plugin_name === 'refexposer' &&
+      Array.isArray(summary.extra?.referentials) &&
+      (summary.extra.referentials as ReferentialHit[]).length > 0 ? (
+        <ReferentialHits hits={summary.extra.referentials as ReferentialHit[]} />
+      ) : null}
+
       {/* The capture comes back through the API, never from the provider: the
           analyst's address stays private and the content policy stays closed
           to remote images. It is a picture of a hostile page, so it is not
@@ -404,7 +490,8 @@ function ReportPanel({ jobId, report }: { jobId: string; report: PluginReport })
           ))}
       </dl>
 
-      {(summary.links ?? []).filter((link) => link.url).length > 0 ? (
+      {report.plugin_name !== 'refexposer' &&
+      (summary.links ?? []).filter((link) => link.url).length > 0 ? (
         <div className="flex flex-wrap gap-3">
           {(summary.links ?? [])
             .filter((link) => link.url)
@@ -641,10 +728,10 @@ export function JobDetailPage() {
               </Button>
             ) : null}
             <Button
-              onClick={() => navigate(`/jobs/${job.id}/recap`)}
+              onClick={() => navigate(`/jobs/${job.id}/info`)}
               icon={<Network className="h-4 w-4" aria-hidden />}
             >
-              Recap
+              Info
             </Button>
             <Button
               onClick={() => void download('markdown')}
@@ -687,7 +774,12 @@ export function JobDetailPage() {
 
       <VerdictBanner verdict={job.verdict}>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Author name={job.requested_by_name} origin={job.origin} />
+          <Author
+            name={job.requested_by_name}
+            origin={job.origin}
+            address={job.submitter_ip}
+            userAgent={job.submitter_user_agent}
+          />
           {job.file_name ? (
             <Badge tone="primary" title="Submitted as a file; the observable is its digest">
               <Paperclip className="h-3 w-3" aria-hidden />

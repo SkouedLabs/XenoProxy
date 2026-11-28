@@ -3,11 +3,12 @@
  *
  * Same look as the analyst's "New scan" page, without the workspace: no sidebar,
  * one field to check an observable, the caller's remaining allowance, and only the
- * result of the submission made in this tab.
+ * result of the submission made in this tab. The result follows the analysis live
+ * until every source has answered; nothing needs a refresh.
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleAlert, LogIn, Send } from 'lucide-react';
+import { CheckCircle2, CircleAlert, Clock, Loader2, LogIn, Send, XCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -42,8 +43,19 @@ interface PublicSubmission {
   sources: PublicSource[];
 }
 
+// The API sends enum members by name, in upper case.
+const WAITING = new Set(['PENDING', 'RUNNING']);
 const STORAGE_KEY = 'xenoproxy.public.submission';
-const ACTIVE = new Set(['pending', 'queued', 'running']);
+const POLL_MS = 1500;
+
+const SOURCE_LABEL: Record<string, string> = {
+  PENDING: 'waiting',
+  RUNNING: 'checking',
+  SUCCESS: 'answered',
+  FAILED: 'unavailable',
+  SKIPPED: 'not checked',
+  KILLED: 'stopped',
+};
 
 function readStoredId(): string | null {
   try {
@@ -83,6 +95,41 @@ function asVerdict(value: string): Verdict {
   return KNOWN_VERDICTS.has(value) ? (value as Verdict) : 'unknown';
 }
 
+function StatusLine({ submission }: { submission: PublicSubmission }) {
+  const total = submission.sources.length;
+  const done = submission.sources.filter((source) => !WAITING.has(source.status)).length;
+
+  if (WAITING.has(submission.status)) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted" role="status">
+        <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden />
+        {total === 0
+          ? 'Starting the analysis…'
+          : `Checking the sources: ${done} of ${total} answered`}
+      </p>
+    );
+  }
+  if (submission.status === 'SUCCESS') {
+    return (
+      <p className="flex items-center gap-2 text-sm text-success" role="status">
+        <CheckCircle2 className="h-4 w-4" aria-hidden /> Analysis complete.
+      </p>
+    );
+  }
+  if (submission.status === 'KILLED' || submission.status === 'FAILED') {
+    return (
+      <p className="flex items-center gap-2 text-sm text-danger" role="status">
+        <XCircle className="h-4 w-4" aria-hidden /> The analysis could not finish.
+      </p>
+    );
+  }
+  return (
+    <p className="flex items-center gap-2 text-sm text-warning" role="status">
+      <CircleAlert className="h-4 w-4" aria-hidden /> Some sources could not be reached.
+    </p>
+  );
+}
+
 export function PublicPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -101,9 +148,11 @@ export function PublicPage() {
     queryFn: () => api.get<PublicSubmission>(`/public/submissions/${submissionId}`),
     enabled: submissionId !== null,
     retry: false,
+    // Keep polling while the analysis runs, then stop: the result is final.
     refetchInterval: (query) => {
       const data = query.state.data;
-      return data && !ACTIVE.has(data.status) ? false : 3000;
+      if (!data) return POLL_MS;
+      return WAITING.has(data.status) ? POLL_MS : false;
     },
   });
 
@@ -127,6 +176,12 @@ export function PublicPage() {
     if (trimmed) submit.mutate(trimmed);
   };
 
+  const startOver = () => {
+    storeId(null);
+    setSubmissionId(null);
+    queryClient.removeQueries({ queryKey: ['public', 'submission'] });
+  };
+
   const unavailable = quota.error instanceof ApiError ? quota.error : null;
   const blocked = unavailable !== null && [403, 404].includes(unavailable.status);
   const exhausted = quota.data?.remaining === 0;
@@ -139,6 +194,7 @@ export function PublicPage() {
 
   const data = result.data;
   const used = quota.data ? quota.data.limit - quota.data.remaining : 0;
+  const busy = submit.isPending || (data !== undefined && WAITING.has(data.status));
 
   return (
     <div className="min-h-full bg-canvas text-text">
@@ -185,13 +241,13 @@ export function PublicPage() {
                 aria-label="Observable to check"
                 maxLength={2048}
                 spellCheck={false}
-                disabled={exhausted}
+                disabled={exhausted || busy}
                 className="h-14 pr-32 text-base"
               />
               <Button
                 type="submit"
                 className="absolute right-2 top-2 h-10"
-                disabled={!value.trim() || exhausted || submit.isPending}
+                disabled={!value.trim() || exhausted || busy}
               >
                 <Send className="h-4 w-4" aria-hidden />
                 {submit.isPending ? 'Sending…' : 'Check'}
@@ -200,7 +256,10 @@ export function PublicPage() {
           )}
 
           {!blocked ? (
-            <div className="mx-auto mt-4 flex max-w-2xl flex-col items-center gap-2 text-xs text-muted sm:flex-row sm:justify-between" aria-live="polite">
+            <div
+              className="mx-auto mt-4 flex max-w-2xl flex-col items-center gap-2 text-xs text-muted sm:flex-row sm:justify-between"
+              aria-live="polite"
+            >
               {quota.isLoading ? (
                 <Skeleton className="h-4 w-48" />
               ) : quota.data ? (
@@ -229,8 +288,8 @@ export function PublicPage() {
 
         {exhausted && !blocked ? (
           <div className="mx-auto mb-6 flex max-w-2xl items-center gap-2 text-sm text-warning">
-            <CircleAlert className="h-4 w-4" aria-hidden /> You have used this hour's checks. Come
-            back shortly.
+            <Clock className="h-4 w-4" aria-hidden /> You have used this hour's checks. Come back
+            shortly.
           </div>
         ) : null}
 
@@ -240,31 +299,61 @@ export function PublicPage() {
           </div>
         ) : null}
 
+        {result.error && !(result.error instanceof ApiError && result.error.status === 404) ? (
+          <div className="mx-auto mb-6 max-w-2xl">
+            <ErrorBanner
+              message="The result could not be refreshed."
+              onRetry={() => void result.refetch()}
+            />
+          </div>
+        ) : null}
+
         {data ? (
           <Card
             className="mx-auto max-w-2xl"
             title={<span className="break-all font-mono text-base">{data.value}</span>}
             description={<ObservableTypeBadge type={data.type} />}
-            actions={<VerdictBadge verdict={asVerdict(data.verdict)} />}
+            actions={
+              WAITING.has(data.status) ? (
+                <Badge tone="info">analysing</Badge>
+              ) : (
+                <VerdictBadge verdict={asVerdict(data.verdict)} />
+              )
+            }
           >
-            <p className="mb-3 text-xs text-muted">
-              {ACTIVE.has(data.status) ? 'Analysis in progress…' : 'Analysis complete.'}
-            </p>
-            {data.sources.length === 0 ? (
-              <p className="text-sm text-muted">
-                {ACTIVE.has(data.status) ? 'Waiting for the sources…' : 'No source answered.'}
-              </p>
-            ) : (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <StatusLine submission={data} />
+              {!WAITING.has(data.status) ? (
+                <Button variant="secondary" size="sm" onClick={startOver}>
+                  Check another
+                </Button>
+              ) : null}
+            </div>
+
+            {data.sources.length === 0 ? null : (
               <ul className="divide-y divide-border">
-                {data.sources.map((source) => (
-                  <li key={source.name} className="flex items-center justify-between py-2.5 text-sm">
-                    <span className="font-medium">{source.name}</span>
-                    <span className="flex items-center gap-2">
-                      <Badge tone="neutral">{source.status}</Badge>
-                      <VerdictBadge verdict={asVerdict(source.verdict)} />
-                    </span>
-                  </li>
-                ))}
+                {data.sources.map((source) => {
+                  const waiting = WAITING.has(source.status);
+                  return (
+                    <li
+                      key={source.name}
+                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                    >
+                      <span className="flex items-center gap-2 font-medium">
+                        {waiting ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden />
+                        ) : null}
+                        {source.name}
+                      </span>
+                      <span className="flex items-center gap-2">
+                        <span className="text-xs text-muted">
+                          {SOURCE_LABEL[source.status] ?? source.status.toLowerCase()}
+                        </span>
+                        {waiting ? null : <VerdictBadge verdict={asVerdict(source.verdict)} />}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Card>

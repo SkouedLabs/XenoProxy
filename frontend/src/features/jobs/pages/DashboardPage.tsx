@@ -283,6 +283,7 @@ export function DashboardPage() {
                   <Author
                     name={job.requested_by_name}
                     origin={job.origin}
+                    address={job.submitter_ip}
                     className="hidden md:flex"
                   />
                   {/* The badges size to their own text, so each sits in a cell
