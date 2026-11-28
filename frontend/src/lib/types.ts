@@ -136,6 +136,8 @@ export interface JobSummary {
   origin: JobOrigin;
   /** Public submissions only: the address the request came from. */
   submitter_ip?: string | null;
+  /** Set when the job was submitted as a file; the observable is then its digest. */
+  file_name?: string | null;
   created_at: string;
   finished_at: string | null;
   analyzer_count: number;

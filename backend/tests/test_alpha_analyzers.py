@@ -124,6 +124,16 @@ async def test_phishstats_high_score_is_malicious() -> None:
 
 
 @respx.mock
+async def test_phishstats_high_score_on_an_address_is_suspicious_not_malicious() -> None:
+    # A shared host serves many unrelated phishing URLs: an address alone is not malicious.
+    respx.get(url__startswith=_PHISH_URL).mock(
+        return_value=httpx.Response(200, json=[{"ip": "1.1.1.1", "score": 7.7}] * 20)
+    )
+    result = await PhishStatsAnalyzer().execute(classify("1.1.1.1"))
+    assert result.summary.as_dict()["verdict"] == Verdict.SUSPICIOUS.value
+
+
+@respx.mock
 async def test_phishstats_low_score_is_suspicious_not_malicious() -> None:
     respx.get(url__startswith=_PHISH_URL).mock(
         return_value=httpx.Response(200, json=[{"ip": "198.51.100.9", "score": 2.1}])

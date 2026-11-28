@@ -65,6 +65,9 @@ class JobCreate(StrictModel):
 class ObservablePreviewRequest(StrictModel):
     value: str = Field(min_length=1, max_length=2048)
     tlp: Tlp | None = None
+    # The analyst picked a file whose digest is the value. The file-only analyzers
+    # (YARA, File_Info, ...) then become runnable, exactly as on submission.
+    has_sample: bool = False
 
 
 class PluginAvailability(BaseModel):
@@ -136,6 +139,8 @@ class JobSummaryOut(BaseModel):
     origin: JobOrigin = JobOrigin.UI
     # Only set for public submissions: the address the request came from.
     submitter_ip: str | None = None
+    # Only set for a job submitted as a file: its name, shown beside the digest.
+    file_name: str | None = None
     created_at: datetime
     finished_at: datetime | None
     analyzer_count: int

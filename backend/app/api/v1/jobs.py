@@ -99,7 +99,11 @@ async def preview(
     unavailable: list[dict[str, str]] = []
     for kind in PluginKind:
         available, skipped = await orchestrator.candidate_plugins(
-            session, plugin_type=kind, observable_type=observable.type, job_tlp=job_tlp
+            session,
+            plugin_type=kind,
+            observable_type=observable.type,
+            job_tlp=job_tlp,
+            has_sample=payload.has_sample,
         )
         runnable[kind] = available
         unavailable.extend(entry.as_dict() for entry in skipped)
@@ -1014,6 +1018,7 @@ def _job_summary(job: Job) -> JobSummaryOut:
         requested_by_name=job.requested_by_name,
         origin=job.origin,
         submitter_ip=job.submitter_ip,
+        file_name=job.file_name,
         created_at=job.created_at,
         finished_at=job.finished_at,
         analyzer_count=sum(

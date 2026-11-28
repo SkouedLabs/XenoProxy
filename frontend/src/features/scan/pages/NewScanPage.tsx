@@ -113,8 +113,8 @@ export function NewScanPage() {
   }, [raw]);
 
   const previewQuery = useQuery({
-    queryKey: ['preview', debounced],
-    queryFn: () => scanApi.preview(debounced),
+    queryKey: ['preview', debounced, sample !== null],
+    queryFn: () => scanApi.preview(debounced, sample !== null),
     enabled: debounced.length > 0,
     retry: false,
   });

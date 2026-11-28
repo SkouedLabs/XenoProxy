@@ -28,7 +28,8 @@ export interface SubmitPayload {
 }
 
 export const scanApi = {
-  preview: (value: string) => api.post<ObservablePreview>('/jobs/preview', { value }),
+  preview: (value: string, hasSample: boolean) =>
+    api.post<ObservablePreview>('/jobs/preview', { value, has_sample: hasSample }),
   plugins: (pluginType?: PluginType) =>
     api.get<Plugin[]>('/plugins', pluginType ? { plugin_type: pluginType } : undefined),
   playbooks: () => api.get<Playbook[]>('/playbooks'),

@@ -289,6 +289,11 @@ export function JobsPage() {
                         <span className="block truncate font-mono text-xs text-content group-hover:text-primary">
                           {job.observable_value}
                         </span>
+                        {job.file_name ? (
+                          <span className="block truncate text-xs text-muted">
+                            {job.file_name}
+                          </span>
+                        ) : null}
                         {job.tags.length > 0 ? (
                           <span className="mt-1.5 flex flex-wrap gap-1">
                             {job.tags.slice(0, 4).map((entry) => (

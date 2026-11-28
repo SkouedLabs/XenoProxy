@@ -103,3 +103,12 @@ async def test_a_file_job_resolves_connectors_and_pivots_too(no_db, kind) -> Non
         has_sample=True,
     )
     assert isinstance(runnable, list) and isinstance(skipped, list)
+
+
+async def test_the_scan_preview_offers_the_local_analyzers_once_a_file_is_picked(no_db) -> None:
+    # The scan page previews the digest. Without the flag the file analyzers are
+    # hidden, so the analyst could never select them before submitting the file.
+    without, _ = await _analyzers(has_sample=False)
+    with_file, _ = await _analyzers(has_sample=True)
+    assert "yara_local" not in without
+    assert "yara_local" in with_file

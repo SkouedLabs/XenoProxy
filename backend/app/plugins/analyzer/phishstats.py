@@ -29,7 +29,8 @@ class PhishStatsAnalyzer(BaseAnalyzer):
     A feed record is a machine-scored sighting, not a confirmed verdict. The
     verdict is Malicious only when a record reaches the phishscore threshold;
     any lower-scored sighting is Suspicious, and no sighting is Unknown, never
-    Clean, because a feed that does not list a URL has not said it is safe.
+    Clean, because a feed that does not list a URL has not said it is safe. An
+    address is never Malicious on this feed alone: it may be a shared host.
     """
 
     name = "phishstats"
@@ -105,6 +106,11 @@ class PhishStatsAnalyzer(BaseAnalyzer):
         scores = [float(record.get("score") or 0) for record in records]
         top = max(scores)
         verdict = Verdict.MALICIOUS if top >= threshold else Verdict.SUSPICIOUS
+        if observable.type is ObservableType.IP:
+            # An address is where phishing pages are served from, and a shared host (a CDN
+            # or a public resolver) serves a great many unrelated sites. Only the URL itself
+            # can be called malicious from this feed.
+            verdict = Verdict.SUSPICIOUS
         hosts = sorted({str(record["ip"]) for record in records if record.get("ip")})
         countries = sorted(
             {str(record["countrycode"]) for record in records if record.get("countrycode")}
