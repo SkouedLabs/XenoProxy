@@ -210,8 +210,7 @@ class RefExposerAnalyzer(BaseAnalyzer):
                 verdict=hit_verdict,
                 tags=sorted({str(hit["category"]) for hit in hits if hit.get("category")}),
                 headline=(
-                    f"Found in {len(hits)} referential{'s' if len(hits) > 1 else ''}: "
-                    f"{names}{more}"
+                    f"Found in {len(hits)} referential{'s' if len(hits) > 1 else ''}: {names}{more}"
                 ),
                 links=[
                     {"label": f"Open {hit['name']}", "url": hit["url"]}

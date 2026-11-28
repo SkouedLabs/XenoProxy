@@ -50,6 +50,22 @@ class MacroReport:
     rows: list[dict[str, str]] = field(default_factory=list)
 
 
+_OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_ZIP_MAGIC = b"PK\x03\x04"
+_OOXML_PARTS = (b"word/", b"xl/", b"ppt/")
+
+
+def looks_like_office(payload: bytes) -> bool:
+    """Whether the bytes are an OLE (legacy) or OOXML (zip) container.
+
+    Checked before the parser runs: a PE, a PDF or an arbitrary zip is not an Office
+    document, and the parser fails on those in ways that say nothing about the file.
+    """
+    if payload.startswith(_OLE_MAGIC):
+        return True
+    return payload.startswith(_ZIP_MAGIC) and any(part in payload for part in _OOXML_PARTS)
+
+
 def scan_document(payload: bytes) -> MacroReport:
     """Parse and analyse one document. Blocking: call it off the event loop."""
     from oletools import olevba
@@ -138,6 +154,9 @@ class DocInfoAnalyzer(BaseAnalyzer):
             return self.skipped(
                 f"The document is larger than {MAX_DOCUMENT_BYTES // (1024 * 1024)} MiB."
             )
+
+        if not looks_like_office(payload):
+            return self.skipped("Doc_Info analyses Office documents; this file is not one.")
 
         try:
             report = await asyncio.wait_for(

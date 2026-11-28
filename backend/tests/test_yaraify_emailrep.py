@@ -22,8 +22,8 @@ def _yara(*rules: str) -> dict:
     }
 
 
-def _yara_analyzer() -> YaraifyAnalyzer:
-    return YaraifyAnalyzer(secrets={"auth_key": "k" * 16})
+def _yara_analyzer(**options: object) -> YaraifyAnalyzer:
+    return YaraifyAnalyzer(options=dict(options), secrets={"auth_key": "k" * 16})
 
 
 # -- YARAify -----------------------------------------------------------------
@@ -42,7 +42,7 @@ async def test_yaraify_one_rule_is_suspicious() -> None:
 @respx.mock
 async def test_yaraify_several_distinct_rules_are_malicious() -> None:
     respx.post(_YARA_URL).mock(return_value=httpx.Response(200, json=_yara("A", "B", "C", "A")))
-    result = await _yara_analyzer().execute(classify(_SHA256))
+    result = await _yara_analyzer(malicious_rules=3).execute(classify(_SHA256))
     assert result.summary.as_dict()["verdict"] == Verdict.MALICIOUS.value
 
 

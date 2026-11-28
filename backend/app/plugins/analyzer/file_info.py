@@ -61,10 +61,62 @@ _PDF_ACTIONS = re.compile(rb"/(JavaScript|JS|OpenAction|AA|Launch|EmbeddedFile|X
 _PDF_VERSION = re.compile(rb"^%PDF-(\d\.\d)")
 
 
+_PDF_INFO_KEYS = re.compile(
+    rb"/(Title|Author|Subject|Keywords|Creator|Producer|CreationDate|ModDate)\s*"
+    rb"(\((?:\\.|[^\\)]){0,1000}\)|<[0-9A-Fa-f\s]{0,2000}>)",
+    re.DOTALL,
+)
+_PDF_PAGE = re.compile(rb"/Type\s*/Page(?![A-Za-z])")
+_PDF_ENCRYPT = re.compile(rb"/Encrypt(?![A-Za-z])")
+_PDF_XMP = re.compile(rb"/Type\s*/Metadata(?![A-Za-z])")
+_PDF_OBJECT_STREAM = re.compile(rb"/Type\s*/ObjStm(?![A-Za-z])")
+_PDF_VALUE_CAP = 200
+
+
+def _pdf_text(raw: bytes) -> str:
+    """A PDF text string: UTF-16BE behind a BOM, otherwise PDFDocEncoding (read as Latin-1)."""
+    if raw.startswith(b"\xfe\xff"):
+        text = raw[2:].decode("utf-16-be", errors="replace")
+    else:
+        text = raw.decode("latin-1", errors="replace")
+    return "".join(ch if ch.isprintable() else " " for ch in text).strip()[:_PDF_VALUE_CAP]
+
+
+def _pdf_value(token: bytes) -> str:
+    if token.startswith(b"<"):
+        digits = re.sub(rb"\s", b"", token[1:-1])
+        if len(digits) % 2:
+            digits += b"0"
+        return _pdf_text(bytes.fromhex(digits.decode("ascii")))
+    body = token[1:-1]
+    # Unescape the simple forms; octal and line-continuation escapes are rare in metadata.
+    body = re.sub(rb"\\(.)", lambda m: m.group(1), body, flags=re.DOTALL)
+    return _pdf_text(body)
+
+
 def parse_pdf(payload: bytes) -> dict[str, Any]:
+    """Version, active-content keys and the document information, read from the raw bytes.
+
+    Metadata inside compressed object streams is not decompressed: when `object_streams` is
+    true, some of the fields may be missing for that reason rather than because they are
+    absent.
+    """
     version = _PDF_VERSION.match(payload[:16])
     actions = sorted({m.group(1).decode("ascii") for m in _PDF_ACTIONS.finditer(payload)})
-    return {"version": version.group(1).decode("ascii") if version else None, "actions": actions}
+    info: dict[str, str] = {}
+    for match in _PDF_INFO_KEYS.finditer(payload):
+        key = match.group(1).decode("ascii")
+        if key not in info:
+            info[key] = _pdf_value(match.group(2))
+    return {
+        "version": version.group(1).decode("ascii") if version else None,
+        "actions": actions,
+        "info": info,
+        "pages": len(_PDF_PAGE.findall(payload)),
+        "encrypted": bool(_PDF_ENCRYPT.search(payload)),
+        "xmp": bool(_PDF_XMP.search(payload)),
+        "object_streams": bool(_PDF_OBJECT_STREAM.search(payload)),
+    }
 
 
 def image_metadata(payload: bytes) -> dict[str, bool]:

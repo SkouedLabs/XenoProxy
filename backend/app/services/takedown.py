@@ -23,6 +23,13 @@ from app.models.job import ObservableType, Tlp, Verdict
 
 REPORTABLE = frozenset({ObservableType.IP, ObservableType.DOMAIN, ObservableType.URL})
 DRAFTABLE_TLPS = frozenset({Tlp.CLEAR, Tlp.GREEN})
+# Only an observable the analysis found suspicious or malicious is reportable. A draft for
+# a clean or undetermined observable would accuse it of activity nobody established.
+REPORTABLE_VERDICTS = frozenset({Verdict.SUSPICIOUS, Verdict.MALICIOUS})
+_ACTIVITY = {
+    Verdict.MALICIOUS: "malicious activity",
+    Verdict.SUSPICIOUS: "suspicious activity",
+}
 RECIPIENTS = {
     "registrar": "the domain registrar",
     "hosting": "the hosting provider",
@@ -50,13 +57,16 @@ def render_draft(
     evidence: list[Evidence],
     recipient: str,
 ) -> str:
+    if verdict not in REPORTABLE_VERDICTS:
+        raise ValueError(f"No draft for a {verdict.value} observable.")
     kind = observable_type.value
     who = RECIPIENTS[recipient]
+    activity = _ACTIVITY[verdict]
     lines = [
         "DRAFT - NOT SENT. Review before sending.",
         "",
         f"To: [abuse contact for {who}; look it up yourself via WHOIS/RDAP]",
-        f"Subject: Abuse report: {kind} {_clean(value)} used for malicious activity",
+        f"Subject: Abuse report: {kind} {_clean(value)} used for {activity}",
         "",
         "Hello,",
         "",

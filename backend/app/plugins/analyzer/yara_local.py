@@ -5,7 +5,9 @@ is the one file analyzer that is safe at TLP:RED and does not depend on the
 instance being allowed to send samples to providers.
 
 A rule match is a pattern hit, not a verdict. Community rules misfire, so one
-matching rule is Suspicious and several distinct rules are Malicious. A file no
+matching rule is Suspicious and at least five distinct rules (the default, see
+`malicious_rules`) are Malicious: generic community rules fire on ordinary installers,
+so a handful of hits must not be enough to call a file malicious. A file no
 rule matches is Unknown: the loaded rules not recognising a sample says nothing
 about whether it is clean.
 
@@ -56,7 +58,7 @@ class YaraLocalAnalyzer(BaseAnalyzer):
     options_schema: ClassVar[dict[str, Any]] = {
         "malicious_rules": {
             "type": "integer",
-            "default": 3,
+            "default": 5,
             "label": "Distinct matching rules from which the file is Malicious",
         },
     }
@@ -118,7 +120,7 @@ class YaraLocalAnalyzer(BaseAnalyzer):
             )
 
         names = sorted({item["rule"] for item in described})
-        threshold = int(self.option("malicious_rules", 3))
+        threshold = int(self.option("malicious_rules", 5))
         verdict = Verdict.MALICIOUS if len(names) >= threshold else Verdict.SUSPICIOUS
         return self.ok(
             raw,

@@ -29,6 +29,10 @@ def _observable() -> Observable:
     return Observable(value=_SHA, type=ObservableType.FILE)
 
 
+# An OLE (legacy Office) container header: the minimum the pre-parse check accepts.
+_OLE_FILE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"x" * 64
+
+
 def _stub(monkeypatch: pytest.MonkeyPatch, report: MacroReport) -> None:
     monkeypatch.setattr(doc_info, "scan_document", lambda _payload: report)
 
@@ -53,7 +57,7 @@ async def test_auto_run_with_several_suspicious_calls_is_malicious(
             suspicious=["Shell", "CreateObject", "URLDownloadToFile"],
         ),
     )
-    result = await _analyzer(b"x").execute(_observable())
+    result = await _analyzer(_OLE_FILE).execute(_observable())
     summary = result.summary.as_dict()
     assert result.status is ReportStatus.SUCCESS
     assert summary["verdict"] == Verdict.MALICIOUS.value
@@ -62,7 +66,7 @@ async def test_auto_run_with_several_suspicious_calls_is_malicious(
 
 async def test_auto_run_alone_is_suspicious_not_malicious(monkeypatch: pytest.MonkeyPatch) -> None:
     _stub(monkeypatch, MacroReport(kind="OLE", modules=1, autoexec=["AutoOpen"]))
-    result = await _analyzer(b"x").execute(_observable())
+    result = await _analyzer(_OLE_FILE).execute(_observable())
     assert result.summary.as_dict()["verdict"] == Verdict.SUSPICIOUS.value
 
 
@@ -70,13 +74,13 @@ async def test_one_suspicious_call_is_suspicious_not_malicious(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _stub(monkeypatch, MacroReport(kind="OLE", modules=1, suspicious=["Open"]))
-    result = await _analyzer(b"x").execute(_observable())
+    result = await _analyzer(_OLE_FILE).execute(_observable())
     assert result.summary.as_dict()["verdict"] == Verdict.SUSPICIOUS.value
 
 
 async def test_macros_without_indicators_are_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
     _stub(monkeypatch, MacroReport(kind="OLE", modules=2))
-    result = await _analyzer(b"x").execute(_observable())
+    result = await _analyzer(_OLE_FILE).execute(_observable())
     assert result.status is ReportStatus.SUCCESS
     assert result.summary.as_dict()["verdict"] == Verdict.UNKNOWN.value
 
@@ -86,7 +90,7 @@ async def test_threshold_option_is_respected(monkeypatch: pytest.MonkeyPatch) ->
         monkeypatch,
         MacroReport(kind="OLE", modules=1, autoexec=["AutoOpen"], suspicious=["Shell"]),
     )
-    result = await _analyzer(b"x", malicious_keywords=1).execute(_observable())
+    result = await _analyzer(_OLE_FILE, malicious_keywords=1).execute(_observable())
     assert result.summary.as_dict()["verdict"] == Verdict.MALICIOUS.value
 
 
@@ -103,12 +107,30 @@ async def test_a_file_that_is_not_an_office_document_is_skipped() -> None:
     assert result.status is ReportStatus.SKIPPED
 
 
+async def test_a_windows_executable_is_skipped_before_the_parser_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def must_not_run(_payload: bytes) -> MacroReport:
+        raise AssertionError("the parser must not see a non-Office file")
+
+    monkeypatch.setattr(doc_info, "scan_document", must_not_run)
+    pe = b"MZ" + bytes(58) + b"PE\x00\x00" + bytes(200)
+    result = await _analyzer(pe).execute(_observable())
+    assert result.status is ReportStatus.SKIPPED
+
+
+async def test_a_zip_without_office_parts_is_skipped() -> None:
+    result = await _analyzer(b"PK\x03\x04" + b"archive of notes " * 20).execute(_observable())
+    assert result.status is ReportStatus.SKIPPED
+
+
 async def test_a_parser_error_is_a_failure_not_a_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(_payload: bytes) -> MacroReport:
         raise ValueError("malformed stream")
 
     monkeypatch.setattr(doc_info, "scan_document", broken)
-    result = await _analyzer(b"x").execute(_observable())
+    ole = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"x" * 64
+    result = await _analyzer(ole).execute(_observable())
     assert result.status is ReportStatus.FAILED
     assert "ValueError" in (result.error or "")
 

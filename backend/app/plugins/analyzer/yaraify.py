@@ -1,9 +1,9 @@
 """YARAify: community YARA rules that match a file hash, from abuse.ch.
 
 A rule match is a pattern hit, not a verdict on the file. Community rules
-misfire, so a single matching rule is Suspicious; several distinct rules are
-Malicious. A hash that no rule has matched is Unknown: YARAify having nothing to
-say about a sample does not make the sample clean.
+misfire, so a single matching rule is Suspicious; five distinct rules (the default,
+see `malicious_rules`) are Malicious. A hash that no rule has matched is Unknown:
+YARAify having nothing to say about a sample does not make the sample clean.
 
 Contract note: built from the public API documentation and tested against
 mocks only. It has not been exercised against the live service.
@@ -55,7 +55,7 @@ class YaraifyAnalyzer(BaseAnalyzer):
     options_schema: ClassVar[dict[str, Any]] = {
         "malicious_rules": {
             "type": "integer",
-            "default": 3,
+            "default": 5,
             "label": "Distinct matching rules from which the file is Malicious",
         },
     }
@@ -105,7 +105,7 @@ class YaraifyAnalyzer(BaseAnalyzer):
         if not rules:
             return self.not_found("No YARA rule has matched this hash.")
 
-        threshold = int(self.option("malicious_rules", 3))
+        threshold = int(self.option("malicious_rules", 5))
         verdict = Verdict.MALICIOUS if len(rules) >= threshold else Verdict.SUSPICIOUS
         summary = PluginSummary(
             verdict=verdict,

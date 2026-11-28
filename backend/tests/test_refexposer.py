@@ -29,9 +29,7 @@ def _entry(ident: str, name: str, *, rows: int = 1, error: str | None = None) ->
 
 
 def _analyzer(**options: object) -> RefExposerAnalyzer:
-    return RefExposerAnalyzer(
-        options={"base_url": _HOST, **options}, secrets={"api_token": _TOKEN}
-    )
+    return RefExposerAnalyzer(options={"base_url": _HOST, **options}, secrets={"api_token": _TOKEN})
 
 
 @respx.mock

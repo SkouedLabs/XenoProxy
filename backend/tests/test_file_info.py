@@ -189,3 +189,33 @@ async def test_hashes_are_reported_for_the_submitted_bytes() -> None:
 async def test_a_job_without_a_file_is_skipped() -> None:
     result = await _analyzer(None).execute(_observable())
     assert result.status is ReportStatus.SKIPPED
+
+
+def test_the_document_information_is_read_from_a_pdf() -> None:
+    pdf = parse_pdf(
+        b"%PDF-1.7\n1 0 obj << /Title (Menu du jardin) /Author (Jean Dupont) "
+        b"/Producer (LibreOffice 7.6) /CreationDate (D:20261001120000) >> endobj\n"
+        b"2 0 obj << /Type /Page >> endobj\n3 0 obj << /Type /Page >> endobj\n"
+        b"4 0 obj << /Type /Pages /Count 2 >> endobj"
+    )
+    assert pdf["info"] == {
+        "Title": "Menu du jardin",
+        "Author": "Jean Dupont",
+        "Producer": "LibreOffice 7.6",
+        "CreationDate": "D:20261001120000",
+    }
+    assert pdf["pages"] == 2
+    assert pdf["encrypted"] is False
+    assert pdf["object_streams"] is False
+
+
+def test_hex_and_utf16_pdf_strings_are_decoded() -> None:
+    pdf = parse_pdf(b"%PDF-1.5 << /Title <FEFF00410062> /Author <4a6f7a> >>")
+    assert pdf["info"]["Title"] == "Ab"
+    assert pdf["info"]["Author"] == "Joz"
+
+
+def test_an_encrypted_pdf_says_so_and_flags_hidden_object_streams() -> None:
+    pdf = parse_pdf(b"%PDF-1.7 << /Encrypt 5 0 R >> 6 0 obj << /Type /ObjStm >> endobj")
+    assert pdf["encrypted"] is True
+    assert pdf["object_streams"] is True

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
 from app.models.job import ObservableType, Verdict
 from app.services.takedown import REPORTABLE, Evidence, render_draft
 
@@ -50,3 +52,17 @@ def test_only_network_observables_are_reportable() -> None:
     assert {ObservableType.IP, ObservableType.DOMAIN, ObservableType.URL} == REPORTABLE
     assert ObservableType.HASH not in REPORTABLE
     assert ObservableType.CRYPTO not in REPORTABLE
+
+
+def test_the_subject_names_the_verdict_rather_than_always_malicious() -> None:
+    assert "used for malicious activity" in _draft(verdict=Verdict.MALICIOUS)
+    suspicious = _draft(verdict=Verdict.SUSPICIOUS)
+    subject = "Subject: Abuse report: domain evil.example.com used for suspicious activity"
+    assert subject in suspicious
+    assert "malicious activity" not in suspicious
+
+
+def test_a_clean_or_unknown_observable_never_gets_a_draft() -> None:
+    for verdict in (Verdict.CLEAN, Verdict.UNKNOWN):
+        with pytest.raises(ValueError):
+            _draft(verdict=verdict)

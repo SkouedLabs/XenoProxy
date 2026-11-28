@@ -40,6 +40,13 @@ async def takedown_draft(
         )
     if job.observable_type not in takedown.REPORTABLE:
         raise AppError("Only IP, domain and URL observables can be reported.", status_code=422)
+    if job.verdict not in takedown.REPORTABLE_VERDICTS:
+        raise AppError(
+            "A takedown draft needs a suspicious or malicious verdict; this job is "
+            f"{job.verdict.value}.",
+            code="VERDICT_NOT_REPORTABLE",
+            status_code=422,
+        )
     if recipient == "registrar" and job.observable_type is not ObservableType.DOMAIN:
         raise AppError("A registrar report is only for a domain.", status_code=422)
 

@@ -61,8 +61,16 @@ async def test_several_distinct_rules_are_malicious(rules_dir: Path) -> None:
     for name, rule in (("a", _GOOD), ("b", _GOOD_B), ("c", _GOOD_C)):
         (rules_dir / "custom" / f"{name}.yar").write_text(rule)
     payload = b"EVIL_MARKER_A EVIL_MARKER_B EVIL_MARKER_C"
-    result = await _analyzer(payload).execute(_observable())
+    result = await _analyzer(payload, malicious_rules=3).execute(_observable())
     assert result.summary.as_dict()["verdict"] == Verdict.MALICIOUS.value
+
+
+async def test_three_generic_matches_are_not_enough_by_default(rules_dir: Path) -> None:
+    for name, rule in (("a", _GOOD), ("b", _GOOD_B), ("c", _GOOD_C)):
+        (rules_dir / "custom" / f"{name}.yar").write_text(rule)
+    payload = b"EVIL_MARKER_A EVIL_MARKER_B EVIL_MARKER_C"
+    result = await _analyzer(payload).execute(_observable())
+    assert result.summary.as_dict()["verdict"] == Verdict.SUSPICIOUS.value
 
 
 async def test_no_match_is_unknown_not_clean(rules_dir: Path) -> None:
