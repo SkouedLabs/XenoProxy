@@ -26,13 +26,14 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
 
+import httpx
 from joserfc import jwt
 from joserfc.jwk import KeySet
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.errors import AppError, UnauthorizedError
-from app.core.http_client import get, post
+from app.core.http_client import HttpResult, get, post
 from app.core.logging import get_logger
 from app.services import app_settings
 from app.services.settings_sections import OidcSettings
@@ -105,6 +106,28 @@ def _require_config(config: OidcSettings) -> tuple[str, str, str]:
     return config.issuer.rstrip("/"), config.client_id, config.client_secret
 
 
+async def _provider_call(method: str, url: str, **kwargs: Any) -> HttpResult:
+    """Call the identity provider, turning a transport failure into a readable error.
+
+    A certificate the instance does not trust would otherwise surface as a bare 500.
+    """
+    call = get if method == "GET" else post
+    try:
+        return await call(url, allow_private=True, **kwargs)
+    except httpx.HTTPError as exc:
+        reason = str(exc) or exc.__class__.__name__
+        logger.warning("oidc_provider_unreachable", url=url, error=reason)
+        hint = ""
+        if "CERTIFICATE_VERIFY_FAILED" in reason:
+            hint = (
+                " Add the CA that signed the provider certificate, and any intermediate "
+                "the provider does not send, to Settings > Network > CA bundle."
+            )
+        raise OidcNotConfiguredError(
+            f"The identity provider could not be reached: {reason}.{hint}"
+        ) from exc
+
+
 async def _metadata(issuer: str) -> dict[str, Any]:
     """Fetch and cache the provider discovery document."""
     now = time.monotonic()
@@ -112,7 +135,7 @@ async def _metadata(issuer: str) -> dict[str, Any]:
     if cached and now - cached[0] < _CACHE_TTL_SECONDS:
         return cached[1]
 
-    response = await get(f"{issuer}{_DISCOVERY_PATH}", timeout=15, allow_private=True)
+    response = await _provider_call("GET", f"{issuer}{_DISCOVERY_PATH}", timeout=15)
     if not response.ok or not isinstance(response.json_body, dict):
         raise OidcNotConfiguredError("The provider discovery document could not be read.")
     _metadata_cache[issuer] = (now, response.json_body)
@@ -129,7 +152,7 @@ async def _jwks(issuer: str) -> Any:
     jwks_uri = str(metadata.get("jwks_uri") or "")
     if not jwks_uri:
         raise OidcNotConfiguredError("The provider advertises no JWKS endpoint.")
-    response = await get(jwks_uri, timeout=15, allow_private=True)
+    response = await _provider_call("GET", jwks_uri, timeout=15)
     if not response.ok or not isinstance(response.json_body, dict):
         raise OidcNotConfiguredError("The provider signing keys could not be read.")
     key_set = KeySet.import_key_set(response.json_body)
@@ -217,7 +240,8 @@ async def exchange_code(
     if not token_endpoint:
         raise OidcNotConfiguredError("The provider advertises no token endpoint.")
 
-    response = await post(
+    response = await _provider_call(
+        "POST",
         token_endpoint,
         data={
             "grant_type": "authorization_code",
@@ -229,7 +253,6 @@ async def exchange_code(
         },
         headers={"Content-Type": "application/x-www-form-urlencoded"},
         timeout=20,
-        allow_private=True,
     )
     if not response.ok or not isinstance(response.json_body, dict):
         logger.warning("oidc_token_exchange_failed", status_code=response.status_code)
