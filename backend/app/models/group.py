@@ -49,6 +49,10 @@ class Group(Base):
     # holds one of the groups the provider reported, which is how a directory
     # stays the single place memberships are managed.
     external_names: Mapped[list[str]] = mapped_column(ARRAY(String(256)), default=list)
+    # Playbooks the members may run. Empty means the group restricts nothing; once any
+    # of a user's groups names playbooks, the user is limited to the union of them
+    # (administrators are never limited).
+    playbook_names: Mapped[list[str]] = mapped_column(ARRAY(String(128)), default=list)
     # Membership grants the administrator role. Expressed on the group rather
     # than as one configured group name per provider, so a deployment can map
     # several directory groups onto administration without a second setting.

@@ -113,6 +113,22 @@ async def resolve(
     return Resolution(groups=matched, role=role, unmatched=unmatched, matched_by_default=by_default)
 
 
+def allowed_playbooks(user: object) -> set[str] | None:
+    """The playbooks a user may run, or None when nothing restricts them.
+
+    A group naming no playbook restricts nothing. As soon as one of the user's groups
+    names some, the user is limited to the union of what their groups name, so a
+    directory group can be tied to its playbooks without touching the others.
+    Administrators are never limited.
+    """
+    if getattr(user, "role", None) is Role.ADMIN:
+        return None
+    names: set[str] = set()
+    for group in getattr(user, "groups", []) or []:
+        names.update(group.playbook_names or [])
+    return names or None
+
+
 async def preview(session: AsyncSession, provider_groups: list[str]) -> dict[str, object]:
     """What a sign-in reporting these groups would get.
 

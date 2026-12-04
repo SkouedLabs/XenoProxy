@@ -20,6 +20,8 @@ class GroupOut(BaseModel):
     # The names this group answers to in the identity provider or the directory.
     external_names: list[str]
     grants_admin: bool
+    # Playbooks this group's members are limited to; empty restricts nothing.
+    playbook_names: list[str] = []
     # The provider that last signed somebody in through this group. Absent
     # means local: no directory has ever claimed it.
     matched_source: str | None = None
@@ -40,6 +42,8 @@ class GroupWrite(StrictModel):
     external_names: list[str] = Field(default_factory=list, max_length=50)
     # Membership grants the administrator role on every sign-in that maps here.
     grants_admin: bool = False
+    # Playbooks the members may run. Empty means no restriction from this group.
+    playbook_names: list[str] = Field(default_factory=list, max_length=50)
 
 
 class GroupMappingProbe(StrictModel):

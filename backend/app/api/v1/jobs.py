@@ -17,7 +17,7 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import DbSession, client_ip, require
 from app.core import http_client, provenance
 from app.core.config import get_settings
-from app.core.errors import NotFoundError, ValidationFailedError
+from app.core.errors import ForbiddenError, NotFoundError, ValidationFailedError
 from app.core.logging import get_logger
 from app.models.job import (
     Job,
@@ -54,6 +54,7 @@ from app.services import (
     audit,
     detection_graph,
     graph_export,
+    group_mapping,
     job_control,
     orchestrator,
     recap,
@@ -87,7 +88,7 @@ TERMINAL_STATUSES = {
     summary="Classify an observable and list what can run on it",
 )
 async def preview(
-    payload: ObservablePreviewRequest, session: DbSession, _user: AnalystUser
+    payload: ObservablePreviewRequest, session: DbSession, user: AnalystUser
 ) -> ObservablePreview:
     """Drives the scan page: the detected type, and every plugin with its state."""
     load_all()
@@ -111,10 +112,12 @@ async def preview(
     playbooks = (
         await session.execute(select(Playbook).where(Playbook.enabled.is_(True)))
     ).scalars()
+    permitted = group_mapping.allowed_playbooks(user)
     compatible_playbooks = sorted(
         playbook.name
         for playbook in playbooks
-        if not playbook.observable_types or observable.type.value in playbook.observable_types
+        if (not playbook.observable_types or observable.type.value in playbook.observable_types)
+        and (permitted is None or playbook.name in permitted)
     )
 
     return ObservablePreview(
@@ -143,6 +146,13 @@ async def preview(
     )
 
 
+def _require_playbook_allowed(user: User, playbook: str | None) -> None:
+    """A user limited by their groups cannot name a playbook outside them."""
+    permitted = group_mapping.allowed_playbooks(user)
+    if playbook and permitted is not None and playbook not in permitted:
+        raise ForbiddenError("Your groups do not allow this playbook.")
+
+
 @router.post(
     "",
     response_model=JobDetailOut,
@@ -152,6 +162,7 @@ async def preview(
 async def create_job(
     payload: JobCreate, request: Request, session: DbSession, user: WriterUser
 ) -> JobDetailOut:
+    _require_playbook_allowed(user, payload.playbook)
     job_request = await orchestrator.resolve_selection(
         session,
         raw_observable=payload.observable,
@@ -298,6 +309,7 @@ async def create_file_job(
     parsed.pop("observable", None)
     choices = JobCreate.model_validate({**parsed, "observable": observable_hash})
 
+    _require_playbook_allowed(user, choices.playbook)
     job_request = await orchestrator.resolve_selection(
         session,
         raw_observable=observable_hash,
@@ -1033,7 +1045,6 @@ def _job_summary(job: Job) -> JobSummaryOut:
 def _job_detail(job: Job) -> JobDetailOut:
     return JobDetailOut(
         **_job_summary(job).model_dump(),
-        file_name=job.file_name,
         file_size=job.file_size,
         submitter_user_agent=job.submitter_user_agent,
         requested_analyzers=list(job.requested_analyzers or []),

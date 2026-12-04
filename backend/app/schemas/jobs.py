@@ -180,10 +180,8 @@ class SampleOut(BaseModel):
 
 
 class JobDetailOut(JobSummaryOut):
-    # Present when the job was submitted as a file rather than as a value. The
-    # stored path is deliberately absent: it is an internal location, and the
-    # bytes are never served back.
-    file_name: str | None = None
+    # `file_name` comes from the summary. The stored path is deliberately absent:
+    # it is an internal location, and the bytes are never served back.
     file_size: int | None = None
     # The browser's user agent, for public submissions only.
     submitter_user_agent: str | None = None

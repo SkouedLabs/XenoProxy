@@ -224,7 +224,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-full flex-col">
       <header
-        className="glass sticky top-0 z-30 grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-border px-3 sm:px-4"
+        // The side columns may shrink (minmax(0, 1fr)): with a plain 1fr they grow to
+        // their content, and the logo and buttons spill under the search field when the
+        // window narrows. The search column only exists from md up; below it the bar has
+        // two cells, the brand and the actions.
+        className="glass sticky top-0 z-30 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 sm:px-4 md:grid-cols-[minmax(0,1fr)_minmax(12rem,28rem)_minmax(0,1fr)]"
         style={{ height: 'var(--topbar-height)' }}
       >
         <div className="flex min-w-0 items-center gap-3">
@@ -241,15 +245,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <Link
             to="/scan"
-            className="flex items-center gap-2.5 rounded-md px-1 py-1"
+            className="flex min-w-0 items-center gap-2.5 rounded-md px-1 py-1"
             aria-label="XenoProxy home"
           >
-            <LogoMark size={26} />
-            <span className="text-gradient text-base font-bold tracking-[0.16em]">XenoProxy</span>
+            <LogoMark size={26} className="shrink-0" />
+            <span className="truncate text-gradient text-base font-bold tracking-[0.16em]">
+              XenoProxy
+            </span>
           </Link>
         </div>
 
-        <form onSubmit={submitSearch} className="hidden w-[28rem] max-w-full md:block">
+        <form onSubmit={submitSearch} className="hidden min-w-0 w-full max-w-[28rem] md:block">
           <label className="sr-only" htmlFor="global-search">
             Search jobs by observable
           </label>

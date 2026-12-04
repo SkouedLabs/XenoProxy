@@ -24,6 +24,7 @@ import {
   RefreshCw,
   Send,
   History,
+  ChevronDown,
   Sparkles,
   Star,
   StarOff,
@@ -492,7 +493,7 @@ export function NewScanPage() {
         <div className="space-y-4 animate-fade-rise">
           <Card
             title="Playbook"
-            description="A preset pipeline for this observable type. Pick one, or choose sources yourself below."
+            description="A preset pipeline for this observable type. Pick one; sources are under Advanced settings."
             icon={<Wand className="h-4 w-4" aria-hidden />}
             actions={
               playbook ? (
@@ -581,6 +582,24 @@ export function NewScanPage() {
             )}
           </Card>
 
+          {/* The sources and the post-analysis steps are tuning, not the first decision: the
+              playbook answers that. They stay one click away, closed by default. */}
+          <details className="group rounded-lg border border-border bg-surface-raised">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium marker:hidden">
+              <Sparkles className="h-4 w-4 text-muted" aria-hidden />
+              Advanced settings
+              <span className="ml-auto text-xs font-normal text-muted">
+                {selected.length} analyzer(s)
+                {selectedConnectors.length + selectedPivots.length > 0
+                  ? `, ${selectedConnectors.length + selectedPivots.length} after the analysis`
+                  : ''}
+              </span>
+              <ChevronDown
+                className="h-4 w-4 text-muted transition-transform duration-base group-open:rotate-180"
+                aria-hidden
+              />
+            </summary>
+            <div className="space-y-4 border-t border-border-subtle p-3">
           <Card
             title="Analyzers"
             description="Only configured and enabled sources supporting this type are listed."
@@ -722,6 +741,8 @@ export function NewScanPage() {
               ) : null}
             </Card>
           ) : null}
+            </div>
+          </details>
 
           <Card title="Options" icon={<Tag className="h-4 w-4" aria-hidden />}>
             <Field

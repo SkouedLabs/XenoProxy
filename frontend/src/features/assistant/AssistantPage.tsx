@@ -439,14 +439,13 @@ export function AssistantPage() {
       />
 
       {/* The three rails fill the window rather than the document: a chat that
-          scrolls the whole page loses its composer off the bottom. */}
+          scrolls the whole page loses its composer off the bottom. The side rails
+          only exist from lg up, so the column template is responsive too: below
+          lg the chat takes the full width, instead of landing in the rail's column. */}
       <div
-        className="grid h-[calc(100vh-var(--topbar-height)-11rem)] min-h-[32rem] gap-4"
-        style={{
-          gridTemplateColumns: railOpen
-            ? 'var(--assistant-rail) minmax(0, 1fr) var(--assistant-aside)'
-            : 'minmax(0, 1fr) var(--assistant-aside)',
-        }}
+        className={`grid h-[calc(100vh-var(--topbar-height)-11rem)] min-h-[32rem] grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_var(--assistant-aside)] ${
+          railOpen ? 'lg:grid-cols-[var(--assistant-rail)_minmax(0,1fr)_var(--assistant-aside)]' : ''
+        }`}
       >
         <nav
           aria-label="Conversations"

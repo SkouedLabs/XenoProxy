@@ -69,6 +69,7 @@ async def create_group(
         require_mfa=payload.require_mfa,
         external_names=_clean_names(payload.external_names),
         grants_admin=payload.grants_admin,
+        playbook_names=_clean_names(payload.playbook_names),
     )
     session.add(group)
     await session.flush()
@@ -106,6 +107,7 @@ async def update_group(
     group.require_mfa = payload.require_mfa
     group.external_names = _clean_names(payload.external_names)
     group.grants_admin = payload.grants_admin
+    group.playbook_names = _clean_names(payload.playbook_names)
     await audit.record(
         session,
         action="group.update",
@@ -405,6 +407,7 @@ def _group_out(group: Group) -> GroupOut:
         require_mfa=group.require_mfa,
         external_names=list(group.external_names or []),
         grants_admin=group.grants_admin,
+        playbook_names=list(group.playbook_names or []),
         matched_source=group.matched_source,
         matched_at=group.matched_at,
         member_count=len(group.members),
