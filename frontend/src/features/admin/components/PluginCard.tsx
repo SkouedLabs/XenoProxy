@@ -15,10 +15,11 @@ import { BookOpen, ExternalLink, HeartPulse, KeyRound, Link2, Save, Trash2 } fro
 import { useState } from 'react';
 
 import { Badge, Button, Field, Input, Select } from '@/components/ui';
+import { TLP_LEVELS, TlpBadge } from '@/components/ui/TlpBadge';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
-import type { Plugin, PluginType, ProviderInfo } from '@/lib/types';
+import type { Plugin, PluginType, ProviderInfo, Tlp } from '@/lib/types';
 import { adminApi } from '../api';
 
 const TYPE_TONE: Record<PluginType, 'neutral' | 'info' | 'warning'> = {
@@ -288,7 +289,9 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
     },
   });
 
-  const optionEntries = Object.entries(plugin.options_schema ?? {});
+  const optionEntries = Object.entries(plugin.options_schema ?? {}).filter(
+    ([, spec]) => !spec.hidden,
+  );
   // A connector is not cacheable and a pivot's decision is specific to one
   // parent job, so the cache field only means something for an analyzer.
   const showsCache = plugin.plugin_type === 'analyzer';
@@ -308,6 +311,14 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
               </Badge>
             ) : null}
             {plugin.free_tier ? <Badge tone="success">Free tier</Badge> : null}
+            {plugin.tlp_override && TLP_LEVELS.indexOf(plugin.tlp_override) > TLP_LEVELS.indexOf(plugin.max_tlp) ? (
+              <Badge
+                tone="warning"
+                title={`Raised above what the plugin declares (TLP:${plugin.max_tlp.toUpperCase()}): more sensitive jobs may reach its provider.`}
+              >
+                Raised above its declared level
+              </Badge>
+            ) : null}
             {plugin.is_custom ? (
               <Badge tone="primary" title="Provided by an installed plugin package">
                 custom v{plugin.plugin_version}
@@ -335,7 +346,7 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
             {plugin.supported_types.length > 0
               ? `Supports: ${plugin.supported_types.join(', ')}`
               : 'Applies to every observable type'}
-            {` · Up to TLP:${plugin.max_tlp.toUpperCase()}`}
+            {` · Declared up to TLP:${plugin.max_tlp.toUpperCase()}`}
             {plugin.run_on_verdicts && plugin.run_on_verdicts.length > 0
               ? ` · Only on: ${plugin.run_on_verdicts.join(', ')}`
               : null}
@@ -356,7 +367,31 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          <div className="flex items-center gap-2">
+            <TlpBadge
+              tlp={plugin.effective_tlp}
+              className="px-2.5 py-1 text-xs"
+              title={`This plugin runs on jobs up to TLP:${plugin.effective_tlp.toUpperCase()}`}
+            />
+            <Select
+              aria-label={`TLP level of ${plugin.label}`}
+              title="The highest TLP level this plugin may be used at"
+              className="h-8 w-44 text-xs"
+              value={plugin.tlp_override ?? 'default'}
+              disabled={patchMutation.isPending}
+              onChange={(event) =>
+                patchMutation.mutate({ tlp: event.target.value as Tlp | 'default' })
+              }
+            >
+              <option value="default">Default (TLP:{plugin.max_tlp.toUpperCase()})</option>
+              {TLP_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  TLP:{level.toUpperCase()}
+                </option>
+              ))}
+            </Select>
+          </div>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"

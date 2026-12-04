@@ -10,6 +10,7 @@ import type {
   Playbook,
   Plugin,
   PluginType,
+  Tlp,
 } from '@/lib/types';
 
 export interface SubmitPayload {
@@ -25,11 +26,17 @@ export interface SubmitPayload {
   /** Send every request of the job through proxy profiles; none named means all. */
   through_proxy: boolean;
   proxy_profiles: string[];
+  /** Left out, the playbook's level or the instance default applies. */
+  tlp?: Tlp;
 }
 
 export const scanApi = {
-  preview: (value: string, hasSample: boolean) =>
-    api.post<ObservablePreview>('/jobs/preview', { value, has_sample: hasSample }),
+  preview: (value: string, hasSample: boolean, tlp?: Tlp | null) =>
+    api.post<ObservablePreview>('/jobs/preview', {
+      value,
+      has_sample: hasSample,
+      ...(tlp ? { tlp } : {}),
+    }),
   plugins: (pluginType?: PluginType) =>
     api.get<Plugin[]>('/plugins', pluginType ? { plugin_type: pluginType } : undefined),
   playbooks: () => api.get<Playbook[]>('/playbooks'),

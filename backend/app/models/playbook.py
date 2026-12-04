@@ -11,11 +11,12 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, String, func
+from sqlalchemy import Boolean, DateTime, Enum, String, func
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
+from app.models.job import Tlp
 
 
 class Playbook(Base):
@@ -28,6 +29,9 @@ class Playbook(Base):
     analyzers: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list)
     connectors: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list)
     pivots: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list)
+    # The level a scan starts at when it runs this playbook. Each plugin's own cap
+    # still applies on top of it.
+    tlp: Mapped[Tlp] = mapped_column(Enum(Tlp, name="tlp"), default=Tlp.AMBER, nullable=False)
     is_builtin: Mapped[bool] = mapped_column(Boolean, default=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

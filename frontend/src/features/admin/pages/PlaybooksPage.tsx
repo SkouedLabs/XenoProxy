@@ -11,10 +11,11 @@ import { Plus, Save, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { PageHeader } from '@/app/AppShell';
-import { Badge, Button, Card, ErrorBanner, Field, Input, Skeleton } from '@/components/ui';
+import { Badge, Button, Card, ErrorBanner, Field, Input, Select, Skeleton } from '@/components/ui';
+import { TLP_LEVELS, TlpBadge } from '@/components/ui/TlpBadge';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError } from '@/lib/api-client';
-import type { ObservableType, Playbook, PluginType } from '@/lib/types';
+import type { ObservableType, Playbook, PluginType, Tlp } from '@/lib/types';
 import { adminApi, type PlaybookPayload } from '../api';
 
 const OBSERVABLE_TYPES: ObservableType[] = ['ip', 'domain', 'url', 'hash', 'file', 'phone', 'crypto', 'generic'];
@@ -26,6 +27,7 @@ const EMPTY: PlaybookPayload = {
   analyzers: [],
   connectors: [],
   pivots: [],
+  tlp: 'amber',
   enabled: true,
 };
 
@@ -115,6 +117,25 @@ function PlaybookForm({
             setDraft((previous) => ({ ...previous, description: event.target.value }))
           }
         />
+      </Field>
+      <Field
+        label="TLP level"
+        htmlFor="playbook-tlp"
+        hint="The level a scan starts at when it runs this playbook. The analyst can still change it, and each plugin keeps its own cap."
+      >
+        <Select
+          id="playbook-tlp"
+          value={draft.tlp}
+          onChange={(event) =>
+            setDraft((previous) => ({ ...previous, tlp: event.target.value as Tlp }))
+          }
+        >
+          {TLP_LEVELS.map((level) => (
+            <option key={level} value={level}>
+              TLP:{level.toUpperCase()}
+            </option>
+          ))}
+        </Select>
       </Field>
 
       <fieldset className="mb-4">
@@ -273,6 +294,7 @@ export function PlaybooksPage() {
                     analyzers: editing.analyzers,
                     connectors: editing.connectors ?? [],
                     pivots: editing.pivots ?? [],
+                    tlp: editing.tlp ?? 'amber',
                     enabled: editing.enabled,
                   }
             }
@@ -324,6 +346,7 @@ export function PlaybooksPage() {
               description={playbook.description}
               actions={
                 <>
+                  <TlpBadge tlp={playbook.tlp} className="px-2.5 py-1 text-xs" />
                   <Button onClick={() => setEditing(playbook)}>Edit</Button>
                   {playbook.is_builtin ? null : (
                     <Button

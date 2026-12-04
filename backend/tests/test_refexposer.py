@@ -106,3 +106,84 @@ async def test_missing_base_url_is_a_configuration_error() -> None:
     )
     assert result.status is not ReportStatus.SUCCESS
     assert "base URL" in (result.error or "")
+
+
+def _watch(**verdicts: str) -> list[dict]:
+    return [{"id": ident, "name": ident, "verdict": verdict} for ident, verdict in verdicts.items()]
+
+
+@respx.mock
+async def test_each_watched_referential_gives_its_own_verdict() -> None:
+    respx.get(f"{_HOST}/api/search").mock(
+        return_value=httpx.Response(
+            200, json={"results": [_entry("allow", "Allow-list"), _entry("block", "Blocklist")]}
+        )
+    )
+    only_allow = await _analyzer(watchlist=_watch(allow="clean")).execute(classify("203.0.113.9"))
+    assert only_allow.summary.as_dict()["verdict"] == Verdict.CLEAN.value
+    only_block = await _analyzer(watchlist=_watch(block="malicious")).execute(
+        classify("203.0.113.9")
+    )
+    assert only_block.summary.as_dict()["verdict"] == Verdict.MALICIOUS.value
+
+
+@respx.mock
+async def test_most_severe_watched_verdict_wins_and_unwatched_are_ignored() -> None:
+    respx.get(f"{_HOST}/api/search").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [_entry("allow", "Allow"), _entry("block", "Block"), _entry("x", "X")]
+            },
+        )
+    )
+    result = await _analyzer(watchlist=_watch(allow="clean", block="malicious")).execute(
+        classify("203.0.113.9")
+    )
+    summary = result.summary.as_dict()
+    assert summary["verdict"] == Verdict.MALICIOUS.value
+    refs = summary["extra"]["referentials"]
+    assert [r["id"] for r in refs] == ["allow", "block"]
+    assert {r["id"]: r["verdict"] for r in refs} == {"allow": "clean", "block": "malicious"}
+
+
+@respx.mock
+async def test_a_watch_list_without_a_match_is_not_found() -> None:
+    respx.get(f"{_HOST}/api/search").mock(
+        return_value=httpx.Response(200, json={"results": [_entry("x", "X")]})
+    )
+    result = await _analyzer(watchlist=_watch(allow="clean")).execute(classify("203.0.113.9"))
+    assert result.summary.as_dict()["verdict"] == Verdict.UNKNOWN.value
+
+
+@respx.mock
+async def test_available_referentials_are_listed_with_the_token() -> None:
+    route = respx.get(f"{_HOST}/api/referentials").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {"id": "b", "name": "Beta", "category": "assets", "rows": 12},
+                {"id": "a", "name": "Alpha"},
+                {"name": "no id"},
+            ],
+        )
+    )
+    listed = await _analyzer().list_referentials()
+    assert [r["id"] for r in listed] == ["a", "b"]
+    assert listed[1]["rows"] == 12
+    assert route.calls[0].request.headers["authorization"] == f"Bearer {_TOKEN}"
+
+
+def test_watch_list_is_cleaned() -> None:
+    from app.plugins.analyzer.refexposer import parse_watchlist
+
+    cleaned = parse_watchlist(
+        [
+            {"id": "A", "verdict": "MALICIOUS"},
+            {"id": "a", "verdict": "clean"},
+            {"id": "b", "verdict": "nonsense"},
+            {"id": ""},
+            "junk",
+        ]
+    )
+    assert [(e["id"], e["verdict"]) for e in cleaned] == [("a", "clean"), ("b", "unknown")]

@@ -47,6 +47,7 @@ export const scanFormSchema = z
     force_rescan: z.boolean(),
     through_proxy: z.boolean(),
     proxy_profiles: z.array(z.string().min(1).max(64)).max(20),
+    tlp: z.enum(['clear', 'green', 'amber', 'red']).optional(),
   })
   .refine((value) => value.analyzers.length > 0 || value.playbook !== null, {
     message: 'Select at least one analyzer or a playbook.',

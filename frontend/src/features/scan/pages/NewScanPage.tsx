@@ -15,7 +15,7 @@
  * choice, not something an analyst trips over.
  */
 
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import {
   CircleAlert,
   GitBranch,
@@ -48,12 +48,13 @@ import {
   Skeleton,
   Toggle,
 } from '@/components/ui';
+import { TLP_LEVELS, TlpBadge } from '@/components/ui/TlpBadge';
 import { useToast } from '@/components/ui/Toast';
 import { ObservableTypeBadge, VerdictBadge } from '@/components/ui/verdict';
 import { LogoMark } from '@/components/ui/Logo';
 import { ApiError } from '@/lib/api-client';
 import { formatRelative, formatTtl } from '@/lib/format';
-import type { Plugin } from '@/lib/types';
+import type { Plugin, Tlp } from '@/lib/types';
 import { scanApi, type SubmitPayload } from '../api';
 import { fieldErrors, parseTags, scanFormSchema } from '../schemas';
 
@@ -98,6 +99,9 @@ export function NewScanPage() {
   const [selectedConnectors, setSelectedConnectors] = useState<string[]>([]);
   const [selectedPivots, setSelectedPivots] = useState<string[]>([]);
   const [playbook, setPlaybook] = useState<string | null>(null);
+  // The analyst's level for this scan. Null means the instance default; choosing a
+  // playbook sets it to the playbook's level, and the analyst may then change it.
+  const [tlp, setTlp] = useState<Tlp | null>(null);
   const [tagInput, setTagInput] = useState('');
   const [forceRescan, setForceRescan] = useState(false);
   const [throughProxy, setThroughProxy] = useState(false);
@@ -114,10 +118,12 @@ export function NewScanPage() {
   }, [raw]);
 
   const previewQuery = useQuery({
-    queryKey: ['preview', debounced, sample !== null],
-    queryFn: () => scanApi.preview(debounced, sample !== null),
+    queryKey: ['preview', debounced, sample !== null, tlp],
+    queryFn: () => scanApi.preview(debounced, sample !== null, tlp),
     enabled: debounced.length > 0,
     retry: false,
+    // Changing the level refetches what can run; the page keeps its shape meanwhile.
+    placeholderData: keepPreviousData,
   });
 
   const pluginsQuery = useQuery({ queryKey: ['plugins'], queryFn: () => scanApi.plugins() });
@@ -170,13 +176,21 @@ export function NewScanPage() {
    * do not want without abandoning the preset. The backend honours the explicit
    * list over the playbook's for exactly this reason.
    */
-  function choosePlaybook(entry: { name: string; analyzers: string[] } | null) {
+  function choosePlaybook(entry: { name: string; analyzers: string[]; tlp?: Tlp } | null) {
     if (entry === null) {
       setPlaybook(null);
       setSelected([]);
+      setTlp(null);
       return;
     }
     setPlaybook(entry.name);
+    if (entry.tlp !== undefined && entry.tlp !== (tlp ?? preview?.tlp)) {
+      // The level changes what can run. The list is pruned once the new preview
+      // arrives, so it is kept whole until then.
+      setTlp(entry.tlp);
+      setSelected(entry.analyzers);
+      return;
+    }
     const runnable = new Set(compatible.map((plugin) => plugin.name));
     setSelected(entry.analyzers.filter((analyzer) => runnable.has(analyzer)));
   }
@@ -201,7 +215,7 @@ export function NewScanPage() {
 
   // Keep only selections that remain valid when the observable type changes.
   useEffect(() => {
-    if (!preview) return;
+    if (!preview || previewQuery.isPlaceholderData) return;
     const allowedAnalyzers = new Set(preview.compatible_analyzers);
     const allowedConnectors = new Set(preview.compatible_connectors);
     const allowedPivots = new Set(preview.compatible_pivots);
@@ -211,7 +225,7 @@ export function NewScanPage() {
     setPlaybook((current) =>
       current && preview.compatible_playbooks.includes(current) ? current : null,
     );
-  }, [preview]);
+  }, [preview, previewQuery.isPlaceholderData]);
 
   const tags = useMemo(() => parseTags(tagInput), [tagInput]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -278,6 +292,7 @@ export function NewScanPage() {
       playbook,
       tags,
       force_rescan: forceRescan,
+      tlp: tlp ?? undefined,
       through_proxy: throughProxy,
       proxy_profiles: throughProxy
         ? chosenProxies.filter((name) =>
@@ -409,9 +424,24 @@ export function NewScanPage() {
                 <Badge tone="neutral">{preview.hash_algorithm.toUpperCase()}</Badge>
               ) : null}
               {preview.is_private ? <Badge tone="warning">Non-routable</Badge> : null}
-              <Badge tone="neutral" title="Caps which sources may run and who may read the job">
-                TLP:{preview.tlp.toUpperCase()}
-              </Badge>
+              <TlpBadge
+                tlp={preview.tlp}
+                className="px-2.5 py-1 text-xs"
+                title="Caps which sources may run and who may read the job"
+              />
+              <select
+                aria-label="TLP level of this scan"
+                title="TLP level of this scan"
+                value={tlp ?? preview.tlp}
+                onChange={(event) => setTlp(event.target.value as Tlp)}
+                className="h-7 rounded-md border border-border bg-surface-sunken px-1.5 text-xs focus:border-primary focus:outline-none"
+              >
+                {TLP_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    TLP:{level.toUpperCase()}
+                  </option>
+                ))}
+              </select>
             </div>
           ) : previewError ? (
             <div className="w-full text-left">
@@ -553,6 +583,7 @@ export function NewScanPage() {
                       }
                       title={entry.name}
                       description={entry.description}
+                      aside={<TlpBadge tlp={entry.tlp} />}
                       badges={
                         <>
                           {user?.default_playbook === entry.name ? (
@@ -652,6 +683,7 @@ export function NewScanPage() {
                     title={plugin.label}
                     description={plugin.description}
                     badges={plugin.free_tier ? <Badge tone="success">Free</Badge> : null}
+                    aside={<TlpBadge tlp={plugin.effective_tlp} />}
                     footer={`Cache ${formatTtl(plugin.cache_ttl_seconds)}`}
                   />
                 ))}
@@ -702,6 +734,7 @@ export function NewScanPage() {
                         onToggle={() => toggleIn(setSelectedConnectors, plugin.name)}
                         title={plugin.label}
                         description={plugin.description}
+                        aside={<TlpBadge tlp={plugin.effective_tlp} />}
                         footer={
                           plugin.run_on_verdicts && plugin.run_on_verdicts.length > 0
                             ? `Only on: ${plugin.run_on_verdicts.join(', ')}`
@@ -731,6 +764,7 @@ export function NewScanPage() {
                         onToggle={() => toggleIn(setSelectedPivots, plugin.name)}
                         title={plugin.label}
                         description={plugin.description}
+                        aside={<TlpBadge tlp={plugin.effective_tlp} />}
                         footer={`Up to ${plugin.max_children ?? 1} child job(s)${
                           plugin.child_playbook ? `, running “${plugin.child_playbook}”` : ''
                         }`}

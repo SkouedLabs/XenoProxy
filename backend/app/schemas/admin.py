@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.models.job import PluginKind
+from app.models.job import PluginKind, Tlp
 from app.models.user import AuthSource, Role
 from app.schemas.common import StrictModel
 
@@ -56,7 +56,11 @@ class PluginOut(BaseModel):
     provider: ProviderInfoOut
     is_custom: bool
     plugin_version: str
+    # What the plugin declares, what an administrator set (if anything), and the
+    # level it actually runs under.
     max_tlp: str
+    tlp_override: str | None = None
+    effective_tlp: str = "amber"
     # Connector and pivot declarations. Absent for an analyzer.
     run_on_verdicts: list[str] = Field(default_factory=list)
     run_on_partial_failure: bool | None = None
@@ -82,6 +86,8 @@ class PluginConfigUpdate(StrictModel):
     timeout_seconds: int | None = Field(default=None, ge=5, le=900)
     cache_ttl_seconds: int | None = Field(default=None, ge=0, le=2592000)
     options: dict[str, Any] | None = None
+    # A level, or "default" to go back to the plugin's declared one.
+    tlp: Literal["clear", "green", "amber", "red", "default"] | None = None
 
 
 class SecretUpdate(StrictModel):
@@ -107,6 +113,7 @@ class PlaybookOut(BaseModel):
     analyzers: list[str]
     connectors: list[str]
     pivots: list[str]
+    tlp: Tlp = Tlp.AMBER
     is_builtin: bool
     enabled: bool
     updated_at: datetime
@@ -119,6 +126,7 @@ class PlaybookWrite(StrictModel):
     analyzers: list[str] = Field(min_length=1, max_length=30)
     connectors: list[str] = Field(default_factory=list, max_length=10)
     pivots: list[str] = Field(default_factory=list, max_length=10)
+    tlp: Tlp = Tlp.AMBER
     enabled: bool = True
 
 

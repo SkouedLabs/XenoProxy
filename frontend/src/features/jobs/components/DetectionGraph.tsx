@@ -4,8 +4,9 @@
  * Read left to right. The observable you submitted is on the left, then the sources
  * that looked at it, then what they found, then what those findings led to (an
  * address a DNS lookup returned, the ports and networks found on that address...).
- * Selecting any element lights up the path from the start and lists it as a chain,
- * so "this address came from the DNS lookup" is something you read, not infer.
+ * Selecting any element lights up the path from the start and everything it led to, and
+ * lists the path as a chain, so "this address came from the DNS lookup" is something you
+ * read, not infer.
  *
  * The relations are also available as a table underneath, because a drawing is
  * neither searchable nor readable by everyone.
@@ -133,7 +134,31 @@ export function DetectionGraph({ graph }: { graph: DetectionGraphData }) {
     () => (selected && placed.has(selected) ? chainTo(selected, byId) : []),
     [selected, placed, byId],
   );
-  const pathIds = new Set(chain.map((node) => node.id));
+  // Everything connected to the selection: the chain back to the start, and what the
+  // selection led to in turn. Both directions are lit, so a source shows the findings
+  // and pivots it produced, not only where it sits.
+  const pathIds = useMemo(() => {
+    const ids = new Set(chain.map((node) => node.id));
+    if (!selected || !placed.has(selected)) return ids;
+    const children = new Map<string, string[]>();
+    for (const node of graph.nodes) {
+      if (!node.via) continue;
+      const list = children.get(node.via.from) ?? [];
+      list.push(node.id);
+      children.set(node.via.from, list);
+    }
+    const queue = [selected];
+    while (queue.length > 0) {
+      const current = queue.shift() as string;
+      for (const child of children.get(current) ?? []) {
+        if (!ids.has(child) && placed.has(child)) {
+          ids.add(child);
+          queue.push(child);
+        }
+      }
+    }
+    return ids;
+  }, [chain, graph.nodes, selected, placed]);
   const onPath = (source: string, target: string) =>
     pathIds.has(source) && pathIds.has(target) && byId.get(target)?.via?.from === source;
   const focus = chain.length > 0 ? chain[chain.length - 1] : undefined;

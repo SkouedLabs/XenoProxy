@@ -52,6 +52,7 @@ from app.schemas.jobs import (
 from app.services import (
     archives,
     audit,
+    captures,
     detection_graph,
     graph_export,
     group_mapping,
@@ -1114,13 +1115,21 @@ async def report_screenshot(
     if not source:
         raise NotFoundError("This report carries no screenshot.", code="NO_SCREENSHOT")
 
-    result = await http_client.get_bytes(source, timeout=30, max_bytes=_MAX_SCREENSHOT_BYTES)
-    if result is None:
-        raise NotFoundError("The provider did not return the screenshot.", code="NO_SCREENSHOT")
-
-    content, content_type = result
-    if content_type.split(";")[0].strip().lower() not in _IMAGE_TYPES:
-        raise NotFoundError("The provider did not answer with an image.", code="NO_SCREENSHOT")
+    if source.startswith(captures.REF_PREFIX):
+        # Taken by this instance for this job: the image is already here.
+        capture = await captures.job_capture(
+            session, job.id, source.removeprefix(captures.REF_PREFIX)
+        )
+        if capture is None or capture.image is None:
+            raise NotFoundError("The screenshot is no longer available.", code="NO_SCREENSHOT")
+        content, content_type = capture.image, "image/png"
+    else:
+        result = await http_client.get_bytes(source, timeout=30, max_bytes=_MAX_SCREENSHOT_BYTES)
+        if result is None:
+            raise NotFoundError("The provider did not return the screenshot.", code="NO_SCREENSHOT")
+        content, content_type = result
+        if content_type.split(";")[0].strip().lower() not in _IMAGE_TYPES:
+            raise NotFoundError("The provider did not answer with an image.", code="NO_SCREENSHOT")
 
     return Response(
         content=content,

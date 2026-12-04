@@ -161,6 +161,10 @@ class PluginResult:
     execution_time_ms: int = 0
     # Observables a pivot derived from the job. Empty for every other type.
     derived: list[DerivedObservable] = field(default_factory=list)
+    # A screenshot the plugin took, as the screenshot service replied (image bytes
+    # plus checked metadata). The orchestrator keeps it as a capture of the job and
+    # never serialises it into the report: the bytes stay out of raw_output.
+    capture: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

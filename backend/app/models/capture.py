@@ -35,6 +35,11 @@ class Capture(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     requested_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    # Set when the screenshot analyzer took the picture for a job. A standalone
+    # request from the workspace leaves it empty.
+    job_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("jobs.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     url: Mapped[str] = mapped_column(String(2048), nullable=False)
     # The TLP value ("clear" ... "red"), stored as text: the level caps the proxies used.
     tlp: Mapped[str] = mapped_column(String(16), nullable=False)

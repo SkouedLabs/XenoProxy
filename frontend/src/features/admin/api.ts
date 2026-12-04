@@ -7,6 +7,7 @@ import type {
   HealthCheckResult,
   Page,
   Playbook,
+  Tlp,
   Plugin,
   PluginType,
   Role,
@@ -38,6 +39,8 @@ export interface PluginConfigPatch {
   timeout_seconds?: number;
   cache_ttl_seconds?: number;
   options?: Record<string, unknown>;
+  /** A level, or "default" to return to the plugin's declared one. */
+  tlp?: Tlp | 'default';
 }
 
 export interface PlaybookPayload {
@@ -47,6 +50,7 @@ export interface PlaybookPayload {
   analyzers: string[];
   connectors: string[];
   pivots: string[];
+  tlp: Tlp;
   enabled: boolean;
 }
 

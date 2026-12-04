@@ -54,6 +54,9 @@ class PluginConfig(Base):
     max_concurrency: Mapped[int] = mapped_column(Integer, default=4)
     # Highest TLP this plugin may be used at, overriding the class default.
     max_tlp: Mapped[Tlp] = mapped_column(Enum(Tlp, name="tlp"), default=Tlp.AMBER, nullable=False)
+    # An administrator's own level for this plugin, in either direction. Kept apart
+    # from `max_tlp` because startup realigns that one with the declaration.
+    tlp_override: Mapped[Tlp | None] = mapped_column(Enum(Tlp, name="tlp"), nullable=True)
     options: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     # Last health probe, so the Admin list can show a reachability column
     # without probing every provider on page load.

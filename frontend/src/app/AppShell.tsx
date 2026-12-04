@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CircleHelp,
   Clipboard,
+  Database,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -73,6 +74,12 @@ const ADMIN_NAV: NavItem[] = [
     label: 'Plugin packages',
     icon: <Puzzle className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'plugins:manage',
+  },
+  {
+    to: '/admin/refexposer',
+    label: 'RefExposer',
+    icon: <Database className="h-[18px] w-[18px]" aria-hidden />,
+    permission: 'analyzers:manage',
   },
   {
     to: '/admin/yara',

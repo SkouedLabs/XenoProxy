@@ -96,14 +96,23 @@ async def endpoint_is_internal(url: str) -> bool:
     return bool(found) and all(_is_internal_address(item) for item in found)
 
 
-def effective_cap(declared: Tlp, trusted_max: Tlp | None, options: dict) -> Tlp:
+def effective_cap(
+    declared: Tlp,
+    trusted_max: Tlp | None,
+    options: dict,
+    override: Tlp | None = None,
+) -> Tlp:
     """The cap a plugin runs under, once an administrator's trust choice is applied.
 
     A plugin may declare a higher cap (`trusted_max`) that only an administrator can
     switch on, with the `trusted_internal` option. Planning uses it; the plugin then
     re-checks its own destination when it runs, so a switch never widens what
     actually leaves the deployment.
+
+    An administrator's explicit `override` wins over both, in either direction.
     """
+    if override is not None:
+        return override
     if trusted_max is not None and bool(options.get(TRUSTED_OPTION)):
         return trusted_max
     return declared

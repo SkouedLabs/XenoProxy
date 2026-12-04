@@ -25,7 +25,7 @@ class _Configs(dict):
     """Every plugin is configured and enabled unless a test says otherwise."""
 
     def __missing__(self, key: str) -> SimpleNamespace:
-        return SimpleNamespace(enabled=True, max_tlp=Tlp.RED, options={})
+        return SimpleNamespace(enabled=True, max_tlp=Tlp.RED, options={}, tlp_override=None)
 
     def get(self, key, default=None):
         return self[key]

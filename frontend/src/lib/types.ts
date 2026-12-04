@@ -289,6 +289,7 @@ export interface OptionSpec {
   label?: string;
   enum?: string[];
   user_overridable?: boolean;
+  hidden?: boolean;
 }
 
 export interface Plugin {
@@ -307,7 +308,12 @@ export interface Plugin {
   provider: ProviderInfo;
   is_custom: boolean;
   plugin_version: string;
+  /** What the plugin declares. */
   max_tlp: Tlp;
+  /** An administrator's own level, or null when the declaration applies. */
+  tlp_override?: Tlp | null;
+  /** The level it actually runs under. */
+  effective_tlp: Tlp;
   /** Connector and pivot declarations; absent on an analyzer. */
   run_on_verdicts?: Verdict[];
   run_on_partial_failure?: boolean | null;
@@ -363,6 +369,8 @@ export interface Playbook {
   analyzers: string[];
   connectors: string[];
   pivots: string[];
+  /** The level a scan starts at when it runs this playbook. */
+  tlp: Tlp;
   is_builtin: boolean;
   enabled: boolean;
   updated_at: string;
@@ -651,4 +659,31 @@ export interface YaraOverview {
   pull_enabled: boolean;
   status: { source?: string; state?: string; error?: string; files?: number; compiled?: number };
   sources: YaraSource[];
+}
+
+export type RefexposerVerdict = 'unknown' | 'clean' | 'suspicious' | 'malicious';
+
+export interface RefexposerAvailable {
+  id: string;
+  name: string;
+  category: string | null;
+  rows: number | null;
+  description: string;
+  watched: boolean;
+}
+
+export interface RefexposerWatched {
+  id: string;
+  name: string;
+  verdict: RefexposerVerdict;
+  /** null when the instance could not be queried. */
+  available: boolean | null;
+}
+
+export interface RefexposerOverview {
+  enabled: boolean;
+  base_url: string;
+  watchlist: RefexposerWatched[];
+  available: RefexposerAvailable[];
+  error: string | null;
 }

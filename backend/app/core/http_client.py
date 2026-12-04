@@ -213,7 +213,12 @@ def capture_proxy(tlp: Any) -> str | None:
     assigned to it applies. TLP:RED has no direct fallback: it needs a profile
     approved for RED, or the capture is refused.
     """
-    with analyzer_scope("screenshot", tlp):
+    if _scope.get() is None:
+        with analyzer_scope("screenshot", tlp):
+            profile = _chosen_profile()
+    else:
+        # Inside the analyzer's own run, the job's chosen profiles already apply.
+        # Re-entering the scope here would discard them.
         profile = _chosen_profile()
     if profile is not None:
         return profile.proxy

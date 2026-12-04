@@ -7,8 +7,12 @@ rows, so an analyst sees "this IP is the VPN gateway of customer X" next to the
 threat intelligence.
 
 A match is context, not a verdict: being in an internal table says nothing about
-maliciousness by itself. The verdict is therefore Unknown unless the operator sets
-the `hit_verdict` option (for example `clean` for an allow-list referential).
+maliciousness by itself. The verdict is therefore Unknown unless the operator says
+otherwise. The operator keeps a watch list (Admin, RefExposer): the referentials
+Xeno may look at, each with the verdict a match gives (an allow-list says Clean, a
+blocklist says Malicious). When several watched referentials match, the most severe
+verdict wins. With an empty watch list the older `referentials` and `hit_verdict`
+options apply to every match.
 
 The instance is self-hosted, so its address is an option and private addresses are
 allowed by default. The token is read-only and only sees the referentials it was
@@ -41,6 +45,28 @@ _MAX_ROWS = 5
 _MAX_COLUMNS = 12
 _MAX_CELL = 200
 _ALLOWED_HIT_VERDICTS = {"unknown", "clean", "suspicious", "malicious"}
+_SEVERITY = {"unknown": 0, "clean": 1, "suspicious": 2, "malicious": 3}
+
+
+def parse_watchlist(raw: Any) -> list[dict[str, str]]:
+    """The stored watch list, cleaned: one entry per referential id, a known verdict each."""
+    entries: dict[str, dict[str, str]] = {}
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            ident = str(item.get("id") or "").strip()
+            if not ident or len(ident) > 128:
+                continue
+            verdict = str(item.get("verdict") or "unknown").lower()
+            if verdict not in _ALLOWED_HIT_VERDICTS:
+                verdict = "unknown"
+            entries[ident.lower()] = {
+                "id": ident,
+                "name": str(item.get("name") or ident)[:200],
+                "verdict": verdict,
+            }
+    return list(entries.values())
 
 
 def _wanted(raw: Any) -> set[str] | None:
@@ -107,13 +133,22 @@ class RefExposerAnalyzer(BaseAnalyzer):
         "referentials": {
             "type": "string",
             "default": "all",
-            "label": "Referentials to search: all, or a comma-separated list of ids or names",
+            "label": (
+                "Referentials to search when the watch list is empty: "
+                "all, or a comma-separated list of ids or names"
+            ),
         },
         "hit_verdict": {
             "type": "string",
             "default": "unknown",
             "enum": ["unknown", "clean", "suspicious", "malicious"],
-            "label": "Verdict given when the observable is found (unknown keeps it as context)",
+            "label": "Verdict given on a match when the watch list is empty",
+        },
+        "watchlist": {
+            "type": "array",
+            "default": [],
+            "hidden": True,
+            "label": "Watched referentials and their verdicts (managed in Admin, RefExposer)",
         },
         "max_results": {
             "type": "integer",
@@ -146,19 +181,58 @@ class RefExposerAnalyzer(BaseAnalyzer):
     documentation_url = ""
     maturity = "alpha"
 
-    async def run(self, observable: Observable) -> PluginResult:
+    def _base_url(self) -> str:
         base = str(self.option("base_url", "") or "").strip().rstrip("/")
         if not base:
             raise PluginConfigurationError(
                 "Set the base URL of your RefExposer instance in the analyzer options."
             )
+        return base
+
+    async def list_referentials(self) -> list[dict[str, Any]]:
+        """The referentials this token may read, as RefExposer lists them."""
+        base = self._base_url()
+        response = await http_client.get(
+            f"{base}/api/referentials",
+            headers={
+                "Accept": "application/json",
+                "Authorization": f"Bearer {self.secret('api_token')}",
+            },
+            timeout=self.timeout,
+            allow_private=bool(self.option("allow_private_target", True)),
+        )
+        if response.status_code in (401, 403):
+            raise PluginQuotaError("RefExposer rejected the API token.")
+        if not response.ok or not isinstance(response.json_body, list):
+            raise PluginConfigurationError(
+                f"RefExposer did not return its referentials (HTTP {response.status_code})."
+            )
+        available: list[dict[str, Any]] = []
+        for entry in response.json_body:
+            if not isinstance(entry, dict) or not entry.get("id"):
+                continue
+            rows = entry.get("rows", entry.get("row_count"))
+            available.append(
+                {
+                    "id": str(entry["id"]),
+                    "name": str(entry.get("name") or entry["id"]),
+                    "category": entry.get("category"),
+                    "rows": rows if isinstance(rows, int) and not isinstance(rows, bool) else None,
+                    "description": str(entry.get("description") or "")[:300],
+                }
+            )
+        return sorted(available, key=lambda item: item["name"].lower())
+
+    async def run(self, observable: Observable) -> PluginResult:
+        base = self._base_url()
         allow_private = bool(self.option("allow_private_target", True))
+        watchlist = {w["id"].lower(): w for w in parse_watchlist(self.option("watchlist", []))}
         try:
             per_ref = max(1, min(int(self.option("max_results", _MAX_ROWS)), 50))
         except (TypeError, ValueError):
             per_ref = _MAX_ROWS
         hit_name = str(self.option("hit_verdict", "unknown") or "unknown").lower()
-        hit_verdict = Verdict(hit_name) if hit_name in _ALLOWED_HIT_VERDICTS else Verdict.UNKNOWN
+        hit_name_default = hit_name if hit_name in _ALLOWED_HIT_VERDICTS else "unknown"
 
         response = await http_client.get(
             f"{base}/api/search",
@@ -184,10 +258,13 @@ class RefExposerAnalyzer(BaseAnalyzer):
         if not isinstance(results, list):
             return self.failed("RefExposer returned an unreadable answer.")
 
-        wanted = _wanted(self.option("referentials", "all"))
+        wanted = None if watchlist else _wanted(self.option("referentials", "all"))
         hits: list[dict[str, Any]] = []
         for entry in results:
             if not isinstance(entry, dict) or entry.get("error"):
+                continue
+            watched = watchlist.get(str(entry.get("id") or "").lower())
+            if watchlist and watched is None:
                 continue
             if wanted is not None and not (
                 str(entry.get("id") or "").lower() in wanted
@@ -197,18 +274,21 @@ class RefExposerAnalyzer(BaseAnalyzer):
             total = entry.get("total")
             if not entry.get("rows") and not (isinstance(total, int) and total > 0):
                 continue
-            hits.append(_referential(entry, base))
+            hit = _referential(entry, base)
+            hit["verdict"] = watched["verdict"] if watched else hit_name_default
+            hits.append(hit)
 
         raw = {"q": observable.value, "referentials": hits}
         if not hits:
             return self.not_found("No referential holds this observable.")
 
+        verdict = Verdict(max((hit["verdict"] for hit in hits), key=_SEVERITY.__getitem__))
         names = ", ".join(hit["name"] for hit in hits[:3])
         more = f" and {len(hits) - 3} more" if len(hits) > 3 else ""
         return self.ok(
             raw,
             PluginSummary(
-                verdict=hit_verdict,
+                verdict=verdict,
                 tags=sorted({str(hit["category"]) for hit in hits if hit.get("category")}),
                 headline=(
                     f"Found in {len(hits)} referential{'s' if len(hits) > 1 else ''}: {names}{more}"

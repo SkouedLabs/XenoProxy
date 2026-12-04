@@ -33,6 +33,8 @@ from app.models.job import Tlp
 logger = get_logger(__name__)
 
 MAX_URL_LENGTH = 2048
+# A report's screenshot_url in this form names a capture kept for the job it belongs to.
+REF_PREFIX = "capture:"
 MAX_PNG_BYTES = 4 * 1024 * 1024
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # A page is given the service's whole navigation budget plus a margin for the
@@ -144,6 +146,59 @@ async def _call_service(url: str, proxy: dict[str, str] | None) -> dict[str, Any
     if not isinstance(payload, dict):
         raise CaptureError("The screenshot service answered with something unreadable.")
     return payload
+
+
+async def capture_page(url: str, proxy_url: str | None) -> dict[str, Any]:
+    """Make one capture and return the checked reply, without storing it.
+
+    The screenshot analyzer calls this inside the job's own run and stores the
+    image with the job, so the caller decides what happens to the result.
+    """
+    reply = await _call_service(url, playwright_proxy_fields(proxy_url))
+    return parse_service_reply(reply)
+
+
+def record_for_job(
+    session: AsyncSession,
+    *,
+    job_id: uuid.UUID,
+    user_id: uuid.UUID,
+    requested_by: str,
+    url: str,
+    tlp: str,
+    reply: dict[str, Any],
+) -> Capture:
+    """Keep a capture taken for a job, owned by the job's requester."""
+    capture = Capture(
+        user_id=user_id,
+        job_id=job_id,
+        requested_by=requested_by,
+        url=url,
+        tlp=tlp,
+        status=CaptureStatus.DONE,
+        final_url=reply["final_url"],
+        title=reply["title"],
+        width=reply["width"],
+        height=reply["height"],
+        image=reply["image"],
+        image_sha256=hashlib.sha256(reply["image"]).hexdigest(),
+        blocked_requests=reply["blocked_requests"],
+        finished_at=datetime.now(UTC),
+    )
+    session.add(capture)
+    return capture
+
+
+async def job_capture(session: AsyncSession, job_id: uuid.UUID, capture_id: str) -> Capture | None:
+    """A finished image kept for this job, or None. The caller checks the job first."""
+    try:
+        parsed = uuid.UUID(capture_id)
+    except ValueError:
+        return None
+    capture = await session.get(Capture, parsed)
+    if capture is None or capture.job_id != job_id or capture.image is None:
+        return None
+    return capture
 
 
 async def run(session_factory: async_sessionmaker[AsyncSession], capture_id: uuid.UUID) -> None:

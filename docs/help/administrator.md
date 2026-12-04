@@ -355,6 +355,17 @@ in its definition is wrong.
 Rules are only read and compiled. A rule cannot run code, and the scan never executes the
 sample.
 
+## RefExposer: referentials and verdicts (alpha)
+
+The RefExposer analyzer searches your own reference tables. Set the base URL and the API token in Admin, Plugins & keys, enable it, then open Admin, RefExposer.
+
+The page lists the referentials the token can read. Press Watch to add one to the watch list, then choose the verdict a match in that referential gives: Clean for an allow-list, Malicious for a blocklist, Suspicious, or Unknown to keep the match as context only. Changes apply at once.
+
+- Only watched referentials are searched. When several match, the most severe verdict wins (Malicious, then Suspicious, then Clean, then Unknown).
+- With an empty watch list the analyzer searches everything the token can read, and the older `referentials` and `hit_verdict` options apply.
+- The token only sees what it was granted in RefExposer. A watched referential the token can no longer read is flagged and simply never matches.
+- The listing and the searches reach your RefExposer instance only; nothing is sent elsewhere.
+
 ## File inspection
 
 Every uploaded file is read on the instance and recorded with its hashes, format, size and

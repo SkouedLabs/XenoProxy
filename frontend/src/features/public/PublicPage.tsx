@@ -5,6 +5,10 @@
  * one field to check an observable, the caller's remaining allowance, and only the
  * result of the submission made in this tab. The result follows the analysis live
  * until every source has answered; nothing needs a refresh.
+ *
+ * The recent checks of this browser are listed below the form. The list lives in this
+ * browser only: the server keys submissions by a random identifier and never by the
+ * address or the account, so nothing identifies the person on the server side.
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -46,7 +50,16 @@ interface PublicSubmission {
 // The API sends enum members by name, in upper case.
 const WAITING = new Set(['PENDING', 'RUNNING']);
 const STORAGE_KEY = 'xenoproxy.public.submission';
+const HISTORY_KEY = 'xenoproxy.public.history';
+const HISTORY_LIMIT = 10;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const POLL_MS = 1500;
+
+interface HistoryEntry {
+  id: string;
+  value: string;
+  at: string;
+}
 
 const SOURCE_LABEL: Record<string, string> = {
   PENDING: 'waiting',
@@ -72,6 +85,41 @@ function storeId(id: string | null): void {
   } catch {
     // Without storage the result is simply not kept across a reload.
   }
+}
+
+function isHistoryEntry(entry: unknown): entry is HistoryEntry {
+  if (typeof entry !== 'object' || entry === null) return false;
+  const candidate = entry as Record<string, unknown>;
+  return (
+    typeof candidate.id === 'string' &&
+    UUID_PATTERN.test(candidate.id) &&
+    typeof candidate.value === 'string' &&
+    typeof candidate.at === 'string'
+  );
+}
+
+function readHistory(): HistoryEntry[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(isHistoryEntry).slice(0, HISTORY_LIMIT) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeHistory(entries: HistoryEntry[]): void {
+  try {
+    if (entries.length > 0) window.localStorage.setItem(HISTORY_KEY, JSON.stringify(entries));
+    else window.localStorage.removeItem(HISTORY_KEY);
+  } catch {
+    // Without storage the history is simply not kept across a visit.
+  }
+}
+
+function formatWhen(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
 }
 
 function formatReset(seconds: number): string {
@@ -135,6 +183,7 @@ export function PublicPage() {
   const queryClient = useQueryClient();
   const [value, setValue] = useState('');
   const [submissionId, setSubmissionId] = useState<string | null>(readStoredId);
+  const [history, setHistory] = useState<HistoryEntry[]>(readHistory);
 
   const quota = useQuery({
     queryKey: ['public', 'quota'],
@@ -162,6 +211,19 @@ export function PublicPage() {
     onSuccess: (created) => {
       storeId(created.id);
       setSubmissionId(created.id);
+      const entry: HistoryEntry = {
+        id: created.id,
+        value: created.value,
+        at: new Date().toISOString(),
+      };
+      setHistory((previous) => {
+        const next = [entry, ...previous.filter((item) => item.id !== created.id)].slice(
+          0,
+          HISTORY_LIMIT,
+        );
+        writeHistory(next);
+        return next;
+      });
       queryClient.setQueryData(['public', 'submission', created.id], created);
       setValue('');
     },
@@ -190,7 +252,23 @@ export function PublicPage() {
   if (result.error instanceof ApiError && result.error.status === 404 && submissionId) {
     storeId(null);
     setSubmissionId(null);
+    setHistory((previous) => {
+      const next = previous.filter((item) => item.id !== submissionId);
+      writeHistory(next);
+      return next;
+    });
   }
+
+  const reopen = (id: string) => {
+    storeId(id);
+    setSubmissionId(id);
+    queryClient.removeQueries({ queryKey: ['public', 'submission'] });
+  };
+
+  const clearHistory = () => {
+    writeHistory([]);
+    setHistory([]);
+  };
 
   const data = result.data;
   const used = quota.data ? quota.data.limit - quota.data.remaining : 0;
@@ -357,6 +435,34 @@ export function PublicPage() {
               </ul>
             )}
           </Card>
+        ) : null}
+
+        {history.length > 0 ? (
+          <section className="mx-auto mt-10 max-w-2xl" aria-labelledby="public-history">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h2 id="public-history" className="text-sm font-medium text-muted">
+                Your recent checks
+              </h2>
+              <Button variant="ghost" size="sm" onClick={clearHistory}>
+                Clear history
+              </Button>
+            </div>
+            <ul className="divide-y divide-border rounded-lg border border-border bg-surface-raised">
+              {history.map((entry) => (
+                <li key={entry.id}>
+                  <button
+                    type="button"
+                    onClick={() => reopen(entry.id)}
+                    aria-current={entry.id === submissionId ? 'true' : undefined}
+                    className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm hover:bg-surface-hover focus-visible:shadow-focus focus-visible:outline-none"
+                  >
+                    <span className="min-w-0 truncate font-mono">{entry.value}</span>
+                    <span className="shrink-0 text-xs text-muted">{formatWhen(entry.at)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         ) : null}
       </main>
     </div>

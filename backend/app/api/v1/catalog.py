@@ -23,6 +23,7 @@ from app.repositories import plugin_configs
 from app.schemas.admin import PlaybookOut, PluginOut, SecretUpdate
 from app.schemas.common import MessageResponse
 from app.services import plugin_runtime, secrets_vault
+from app.services import tlp as tlp_policy
 from app.services.secrets_vault import SecretTooShortError
 
 router = APIRouter(tags=["catalog"])
@@ -52,6 +53,13 @@ async def build_plugin_views(
         views.append(
             PluginOut(
                 **declaration,
+                tlp_override=config.tlp_override.value if config and config.tlp_override else None,
+                effective_tlp=tlp_policy.effective_cap(
+                    config.max_tlp if config else cls.max_tlp,
+                    cls.trusted_internal_max_tlp,
+                    dict(config.options or {}) if config else {},
+                    config.tlp_override if config else None,
+                ).value,
                 enabled=bool(config and config.enabled),
                 configured=not missing,
                 missing_secrets=missing,

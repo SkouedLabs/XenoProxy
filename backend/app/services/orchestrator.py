@@ -64,6 +64,7 @@ from app.plugins.base.registry import get_plugin, iter_plugins
 from app.repositories import plugin_configs
 from app.services import (
     cache,
+    captures,
     job_control,
     plugin_runtime,
     secrets_vault,
@@ -188,7 +189,10 @@ async def candidate_plugins(
             continue
 
         max_tlp = tlp_policy.effective_cap(
-            config.max_tlp, cls.trusted_internal_max_tlp, config.options or {}
+            config.max_tlp,
+            cls.trusted_internal_max_tlp,
+            config.options or {},
+            config.tlp_override,
         )
         if not tlp_policy.allows(job_tlp, max_tlp):
             skipped.append(
@@ -291,7 +295,8 @@ async def resolve_selection(
     settings = get_settings()
     stored_settings = await settings_store.load_all(session)
 
-    effective_tlp = tlp or Tlp(stored_settings["default_tlp"])
+    default_tlp = Tlp(stored_settings["default_tlp"])
+    effective_tlp = tlp or default_tlp
     effective_mode = scan_mode or ScanMode(stored_settings["default_scan_mode"])
     if scan_check_minutes is None:
         configured = int(stored_settings["default_scan_check_minutes"])
@@ -309,6 +314,9 @@ async def resolve_selection(
 
     if playbook_name:
         playbook = await _load_playbook(session, playbook_name, observable)
+        # The playbook's level is the scan's default; an explicit one still wins.
+        if tlp is None:
+            effective_tlp = playbook.tlp
         # A playbook supplies the default list of each phase, and an explicit
         # list for a phase replaces it rather than adding to it. Unioning them
         # would make a playbook's plugins impossible to remove: the interface
@@ -1055,7 +1063,39 @@ async def _store_result(
     report.derived_observables = [entry.as_dict() for entry in result.derived]
     report.spawned_job_ids = spawned_job_ids or []
     report.finished_at = datetime.now(UTC)
+    if result.capture is not None:
+        await _keep_capture(session, report, result.capture)
     await session.commit()
+
+
+async def _keep_capture(session: AsyncSession, report: PluginReport, reply: dict[str, Any]) -> None:
+    """Keep a plugin's screenshot with its job and point the report at it.
+
+    The report's summary names the capture as `capture:<id>`; the job's screenshot
+    route resolves that name against this job only. A job without a requester has
+    nobody to own the image, so the picture is dropped and the report says so.
+    """
+    job = await session.get(Job, report.job_id)
+    summary = dict(report.summary_data or {})
+    raw = dict(report.raw_output or {})
+    if job is None or job.requested_by_id is None:
+        summary["screenshot_url"] = None
+        raw["image_stored"] = False
+    else:
+        capture = captures.record_for_job(
+            session,
+            job_id=job.id,
+            user_id=job.requested_by_id,
+            requested_by=job.requested_by_name,
+            url=str(reply["requested_url"]),
+            tlp=job.tlp.value,
+            reply=reply,
+        )
+        await session.flush()
+        summary["screenshot_url"] = f"{captures.REF_PREFIX}{capture.id}"
+        raw["image_stored"] = True
+    report.summary_data = summary
+    report.raw_output = raw
 
 
 async def _kill_pending(session_factory: SessionFactory, job_id: uuid.UUID) -> None:

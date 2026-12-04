@@ -10,6 +10,7 @@ import { InstanceSettingsPage } from '@/features/admin/settings/SettingsPage';
 import { AssistantPage } from '@/features/assistant/AssistantPage';
 import { AuditPage } from '@/features/admin/pages/AuditPage';
 import { PlaybooksPage } from '@/features/admin/pages/PlaybooksPage';
+import { RefexposerPage } from '@/features/admin/pages/RefexposerPage';
 import { YaraRulesPage } from '@/features/admin/pages/YaraRulesPage';
 import { PluginPackagesPage } from '@/features/admin/pages/PluginPackagesPage';
 import { UsersPage } from '@/features/admin/pages/UsersPage';
@@ -115,6 +116,14 @@ function AuthenticatedRoutes() {
           element={
             <RequirePermission permission="plugins:manage">
               <PluginPackagesPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/admin/refexposer"
+          element={
+            <RequirePermission permission="analyzers:manage">
+              <RefexposerPage />
             </RequirePermission>
           }
         />

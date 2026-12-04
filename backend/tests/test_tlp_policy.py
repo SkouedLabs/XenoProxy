@@ -135,6 +135,12 @@ def test_the_trust_switch_only_lifts_a_plugin_that_declares_a_higher_cap() -> No
     assert tlp.effective_cap(Tlp.AMBER, Tlp.RED, {"trusted_internal": True}) is Tlp.RED
 
 
+def test_an_administrator_override_wins_in_both_directions() -> None:
+    assert tlp.effective_cap(Tlp.AMBER, None, {}, Tlp.RED) is Tlp.RED
+    assert tlp.effective_cap(Tlp.AMBER, Tlp.RED, {"trusted_internal": True}, Tlp.GREEN) is Tlp.GREEN
+    assert tlp.effective_cap(Tlp.AMBER, None, {}, None) is Tlp.AMBER
+
+
 def test_only_reviewed_plugins_can_be_trusted_up_to_red() -> None:
     load_all()
     lifted = {cls.name for cls in iter_plugins() if cls.trusted_internal_max_tlp is not None}

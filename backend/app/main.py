@@ -31,6 +31,7 @@ from app.api.v1 import (
     passwords,
     plugins,
     public,
+    refexposer,
     takedown,
     yara,
 )
@@ -120,6 +121,7 @@ def create_app() -> FastAPI:
     v1.include_router(admin.router)
     v1.include_router(plugins.router)
     v1.include_router(yara.router)
+    v1.include_router(refexposer.router)
     v1.include_router(blocklist.router)
     v1.include_router(passwords.router)
     v1.include_router(takedown.router)

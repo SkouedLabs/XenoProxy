@@ -512,6 +512,7 @@ export function SelectTile({
   title,
   description,
   badges,
+  aside,
   footer,
   multiple = true,
   disabled,
@@ -522,6 +523,8 @@ export function SelectTile({
   title: ReactNode;
   description?: ReactNode;
   badges?: ReactNode;
+  /** Pinned to the right edge of the tile, such as a TLP label. */
+  aside?: ReactNode;
   footer?: ReactNode;
   /** Checkbox semantics by default; a radio when only one may be chosen. */
   multiple?: boolean;
@@ -574,6 +577,7 @@ export function SelectTile({
         ) : null}
         {footer ? <span className="mt-1.5 block text-xs text-faint">{footer}</span> : null}
       </span>
+      {aside ? <span className="shrink-0 self-start">{aside}</span> : null}
     </button>
   );
 }

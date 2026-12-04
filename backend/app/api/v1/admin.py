@@ -15,7 +15,7 @@ from app.api.deps import DbSession, client_ip, require
 from app.api.v1.catalog import build_plugin_views
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationFailedError
 from app.models.audit import AuditEvent
-from app.models.job import PluginKind
+from app.models.job import PluginKind, Tlp
 from app.models.playbook import Playbook
 from app.models.user import User
 from app.plugins import load_all
@@ -88,6 +88,9 @@ async def update_plugin(
     if payload.cache_ttl_seconds is not None:
         config.cache_ttl_seconds = payload.cache_ttl_seconds
         changes["cache_ttl_seconds"] = payload.cache_ttl_seconds
+    if payload.tlp is not None:
+        config.tlp_override = None if payload.tlp == "default" else Tlp(payload.tlp)
+        changes["tlp"] = payload.tlp
     if payload.options is not None:
         allowed = set(cls.options_schema or {})
         unknown = set(payload.options) - allowed
@@ -250,6 +253,7 @@ async def create_playbook(
         analyzers=payload.analyzers,
         connectors=payload.connectors,
         pivots=payload.pivots,
+        tlp=payload.tlp,
         enabled=payload.enabled,
         is_builtin=False,
     )
@@ -266,6 +270,7 @@ async def create_playbook(
             "analyzers": payload.analyzers,
             "connectors": payload.connectors,
             "pivots": payload.pivots,
+            "tlp": payload.tlp.value,
         },
     )
     return PlaybookOut.model_validate(playbook, from_attributes=True)
@@ -293,6 +298,7 @@ async def update_playbook(
     playbook.analyzers = payload.analyzers
     playbook.connectors = payload.connectors
     playbook.pivots = payload.pivots
+    playbook.tlp = payload.tlp
     playbook.enabled = payload.enabled
     await audit.record(
         session,
@@ -305,6 +311,7 @@ async def update_playbook(
             "analyzers": payload.analyzers,
             "connectors": payload.connectors,
             "pivots": payload.pivots,
+            "tlp": payload.tlp.value,
         },
     )
     return PlaybookOut.model_validate(playbook, from_attributes=True)
