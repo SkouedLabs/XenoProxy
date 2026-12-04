@@ -366,6 +366,16 @@ The page lists the referentials the token can read. Press Watch to add one to th
 - The token only sees what it was granted in RefExposer. A watched referential the token can no longer read is flagged and simply never matches.
 - The listing and the searches reach your RefExposer instance only; nothing is sent elsewhere.
 
+### Pushing verdicts into RefExposer (alpha)
+
+The `refexposer_export` connector writes each analysis into an internal referential of RefExposer, one row per observable, updated on every new analysis. Set the base URL and the token in Admin, Plugins & keys, then enable it.
+
+- The referential (default id `xenoproxy-verdicts`) is created by Xeno when it is missing. The token must belong to an administrator or advanced RefExposer account for that.
+- Only Malicious and Suspicious verdicts are pushed by default; change the `verdicts` option to widen it.
+- Every TLP level is pushed, RED included, because the target is your own instance. At TLP:RED the instance must be on a private address, otherwise the export is skipped. Switch off the trusted internal option to apply the usual cap.
+- This referential is never offered in the watch list above, and saving it there is refused: Xeno would otherwise find its own verdicts and call them a match. In the "search everything" mode (empty watch list) it would still be found, so keep a watch list.
+- Tested on mocks only, not against a live RefExposer.
+
 ## File inspection
 
 Every uploaded file is read on the instance and recorded with its hashes, format, size and

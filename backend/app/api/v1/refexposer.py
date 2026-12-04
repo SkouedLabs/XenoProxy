@@ -19,6 +19,10 @@ from app.models.user import User
 from app.plugins import load_all
 from app.plugins.analyzer.refexposer import RefExposerAnalyzer, parse_watchlist
 from app.plugins.base.plugin import PluginConfigurationError, PluginQuotaError
+from app.plugins.connector.refexposer_export import (
+    DEFAULT_REFERENTIAL_ID,
+    RefExposerExportConnector,
+)
 from app.repositories import plugin_configs
 from app.services import audit, plugin_runtime
 
@@ -37,6 +41,13 @@ class WatchedReferential(BaseModel):
 
 class WatchlistWrite(BaseModel):
     items: list[WatchedReferential] = Field(default_factory=list, max_length=200)
+
+
+async def _export_target(session: DbSession) -> str:
+    """Identifier of the referential the export connector writes to."""
+    config = await plugin_configs.get(session, RefExposerExportConnector.name)
+    value = (config.options or {}).get("referential_id") if config else None
+    return str(value or DEFAULT_REFERENTIAL_ID).strip()
 
 
 async def _overview(session: DbSession) -> dict[str, Any]:
@@ -59,6 +70,10 @@ async def _overview(session: DbSession) -> dict[str, Any]:
         error = str(exc)
     except Exception:
         error = "RefExposer could not be reached."
+    export_target = (await _export_target(session)).lower()
+    # The referential Xeno writes to is never offered: watching it would make the analyzer
+    # find the verdicts the connector pushed and call them a match.
+    available = [entry for entry in available if entry["id"].lower() != export_target]
     for entry in available:
         entry["watched"] = entry["id"].lower() in watched
 
@@ -94,6 +109,12 @@ async def put_watchlist(
         if not key or key in seen:
             raise ValidationFailedError(f"The referential '{item.id}' appears twice or is empty.")
         seen.add(key)
+    export_target = (await _export_target(session)).lower()
+    if export_target in seen:
+        raise ValidationFailedError(
+            f"The referential '{export_target}' receives the exported verdicts "
+            "and cannot be watched."
+        )
     entries = parse_watchlist([item.model_dump() for item in payload.items])
     # A new dict: the JSON column only notices a replaced value.
     config.options = {**(config.options or {}), "watchlist": entries}

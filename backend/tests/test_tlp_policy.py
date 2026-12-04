@@ -144,4 +144,4 @@ def test_an_administrator_override_wins_in_both_directions() -> None:
 def test_only_reviewed_plugins_can_be_trusted_up_to_red() -> None:
     load_all()
     lifted = {cls.name for cls in iter_plugins() if cls.trusted_internal_max_tlp is not None}
-    assert lifted == {"misp_export"}
+    assert lifted == {"misp_export", "refexposer_export"}

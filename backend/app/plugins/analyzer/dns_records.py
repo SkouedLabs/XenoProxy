@@ -160,10 +160,36 @@ class RdapAnalyzer(BaseAnalyzer):
             "re-validated against the SSRF rules."
         ),
     )
+    options_schema: ClassVar[dict[str, Any]] = {
+        "recent_days": {
+            "type": "integer",
+            "default": 30,
+            "label": "A domain registered fewer than this many days ago is flagged as recent",
+        },
+        "recent_verdict": {
+            "type": "string",
+            "enum": ["suspicious", "malicious"],
+            "default": "suspicious",
+            "label": "Verdict given to a recently registered domain",
+        },
+    }
     max_tlp = Tlp.AMBER
     free_tier = True
     default_timeout = 30
     default_cache_ttl = 86400
+
+    def _recent_days(self) -> int:
+        try:
+            return min(3650, max(1, int(self.option("recent_days", 30))))
+        except (TypeError, ValueError):
+            return 30
+
+    def _recent_verdict(self) -> Verdict:
+        return (
+            Verdict.MALICIOUS
+            if self.option("recent_verdict") == "malicious"
+            else Verdict.SUSPICIOUS
+        )
 
     async def _query(self, path: str) -> HttpResult:
         # rdap.org is a bootstrap service: it redirects to the authoritative registry.
@@ -229,16 +255,16 @@ class RdapAnalyzer(BaseAnalyzer):
 
         registered = events.get("registration")
         age_days = _age_in_days(registered)
+        recent_days = self._recent_days()
+        is_recent = age_days is not None and age_days < recent_days
         tags = [str(status) for status in raw.get("status") or []]
-        if age_days is not None and age_days < 30:
+        if is_recent:
             tags.append("recently-registered")
 
         return self.ok(
             raw,
             PluginSummary(
-                verdict=Verdict.SUSPICIOUS
-                if age_days is not None and age_days < 30
-                else Verdict.UNKNOWN,
+                verdict=self._recent_verdict() if is_recent else Verdict.UNKNOWN,
                 tags=tags,
                 country=raw.get("country"),
                 organisation=registrar or raw.get("name"),
@@ -261,6 +287,7 @@ class RdapAnalyzer(BaseAnalyzer):
                     "start_address": raw.get("startAddress"),
                     "end_address": raw.get("endAddress"),
                     "age_days": age_days,
+                    "recent_days": recent_days,
                 },
             ),
         )

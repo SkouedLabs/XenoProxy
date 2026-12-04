@@ -298,8 +298,8 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
 
   return (
     <article className="card">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-4">
-        <div className="min-w-0">
+      <header className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold">{plugin.label}</h3>
             <Badge tone={TYPE_TONE[plugin.plugin_type]} title={TYPE_EXPLANATION[plugin.plugin_type]}>
@@ -339,10 +339,10 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
             ) : null}
           </div>
 
-          <p className="mt-1 text-xs text-muted">{plugin.description}</p>
+          <p className="mt-1 break-words text-xs text-muted">{plugin.description}</p>
           <p className="mt-1 text-xs text-muted">{TYPE_EXPLANATION[plugin.plugin_type]}</p>
 
-          <p className="mt-1 text-xs text-muted">
+          <p className="mt-1 break-words text-xs text-muted">
             {plugin.supported_types.length > 0
               ? `Supports: ${plugin.supported_types.join(', ')}`
               : 'Applies to every observable type'}
@@ -355,29 +355,64 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
           </p>
 
           {plugin.health_checked_at ? (
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-1 break-words text-xs text-muted">
               Last probe {formatDateTime(plugin.health_checked_at)}
               {plugin.health_detail ? `: ${plugin.health_detail}` : null}
             </p>
           ) : null}
           {plugin.updated_by ? (
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-1 break-words text-xs text-muted">
               Last change by {plugin.updated_by} on {formatDateTime(plugin.updated_at)}
             </p>
           ) : null}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-          <div className="flex items-center gap-2">
-            <TlpBadge
-              tlp={plugin.effective_tlp}
-              className="px-2.5 py-1 text-xs"
-              title={`This plugin runs on jobs up to TLP:${plugin.effective_tlp.toUpperCase()}`}
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="h-4 w-4"
+              checked={plugin.enabled}
+              disabled={patchMutation.isPending || plugin.missing_secrets.length > 0}
+              onChange={(event) => patchMutation.mutate({ enabled: event.target.checked })}
             />
+            Enabled
+          </label>
+          <Button
+            variant="ghost"
+            size="sm"
+            loading={healthMutation.isPending}
+            onClick={() => healthMutation.mutate()}
+            icon={<HeartPulse className="h-4 w-4" aria-hidden />}
+            aria-label={`Probe whether ${plugin.label} is reachable`}
+          >
+            Probe
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setExpanded((previous) => !previous)}>
+            {expanded ? 'Hide settings' : 'Settings'}
+          </Button>
+        </div>
+      </header>
+
+      {expanded ? (
+        <div className="p-4">
+          <ProviderBlock provider={plugin.provider} documentationUrl={plugin.documentation_url} />
+
+          <h4 className="field-label">Sharing level (TLP)</h4>
+          <div className="mb-4 flex flex-col gap-2 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-sm">
+                This plugin runs on jobs up to{' '}
+                <TlpBadge tlp={plugin.effective_tlp} className="px-2 py-0.5 text-xs" />
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                Its declared maximum is TLP:{plugin.max_tlp.toUpperCase()}. A higher level sends
+                more sensitive jobs to its provider.
+              </p>
+            </div>
             <Select
               aria-label={`TLP level of ${plugin.label}`}
-              title="The highest TLP level this plugin may be used at"
-              className="h-8 w-44 text-xs"
+              className="h-9 w-full text-sm sm:w-56"
               value={plugin.tlp_override ?? 'default'}
               disabled={patchMutation.isPending}
               onChange={(event) =>
@@ -392,34 +427,6 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
               ))}
             </Select>
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="h-4 w-4"
-              checked={plugin.enabled}
-              disabled={patchMutation.isPending || plugin.missing_secrets.length > 0}
-              onChange={(event) => patchMutation.mutate({ enabled: event.target.checked })}
-            />
-            Enabled
-          </label>
-          <Button
-            variant="ghost"
-            loading={healthMutation.isPending}
-            onClick={() => healthMutation.mutate()}
-            icon={<HeartPulse className="h-4 w-4" aria-hidden />}
-            aria-label={`Probe whether ${plugin.label} is reachable`}
-          >
-            Probe
-          </Button>
-          <Button variant="ghost" onClick={() => setExpanded((previous) => !previous)}>
-            {expanded ? 'Hide settings' : 'Settings'}
-          </Button>
-        </div>
-      </header>
-
-      {expanded ? (
-        <div className="p-4">
-          <ProviderBlock provider={plugin.provider} documentationUrl={plugin.documentation_url} />
 
           {plugin.secrets.length > 0 ? (
             <>
