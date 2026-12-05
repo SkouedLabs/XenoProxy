@@ -141,7 +141,7 @@ export function YaraRulesPage() {
                       {source.pulled ? (
                         <p className="mt-1 text-xs text-muted">
                           {source.files} file(s), pulled{' '}
-                          {source.pulled_at ? new Date(source.pulled_at).toLocaleString() : ''}
+                          {source.pulled_at ? new Date(source.pulled_at).toLocaleString('en-US') : ''}
                           {source.rejected.length > 0
                             ? ` · ${source.rejected.length} file(s) left out`
                             : ''}

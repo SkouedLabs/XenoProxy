@@ -187,3 +187,74 @@ def test_watch_list_is_cleaned() -> None:
         ]
     )
     assert [(e["id"], e["verdict"]) for e in cleaned] == [("a", "clean"), ("b", "unknown")]
+
+
+def _tagged_entry() -> dict:
+    return {
+        "id": "assets",
+        "name": "Assets",
+        "category": "inventory",
+        "total": 2,
+        "columns": [{"name": "ip", "type": "VARCHAR"}, {"name": "customer", "type": "VARCHAR"}],
+        "rows": [
+            {"ip": "203.0.113.9", "customer": "Acme", "vip": True, "critical": "no"},
+            {"ip": "203.0.113.9", "customer": "Acme", "vip": False, "critical": "oui"},
+        ],
+    }
+
+
+@respx.mock
+async def test_chosen_columns_become_tags_and_flags() -> None:
+    respx.get(f"{_HOST}/api/search").mock(
+        return_value=httpx.Response(200, json={"results": [_tagged_entry()]})
+    )
+    watch = [
+        {
+            "id": "assets",
+            "name": "Assets",
+            "verdict": "clean",
+            "tag_columns": ["customer", "vip", "critical", "missing"],
+        }
+    ]
+    result = await _analyzer(watchlist=watch).execute(classify("203.0.113.9"))
+    summary = result.summary.as_dict()
+    assert summary["verdict"] == Verdict.CLEAN.value
+    assert set(summary["tags"]) == {"inventory", "customer:Acme", "vip", "critical"}
+    refs = summary["extra"]["referentials"]
+    assert refs[0]["columns"] == ["ip", "customer"]
+    assert refs[0]["rows"][0] == ["203.0.113.9", "Acme"]
+
+
+@respx.mock
+async def test_no_tag_column_means_no_extra_tag() -> None:
+    respx.get(f"{_HOST}/api/search").mock(
+        return_value=httpx.Response(200, json={"results": [_tagged_entry()]})
+    )
+    watch = [{"id": "assets", "name": "Assets", "verdict": "unknown"}]
+    result = await _analyzer(watchlist=watch).execute(classify("203.0.113.9"))
+    assert result.summary.as_dict()["tags"] == ["inventory"]
+
+
+@respx.mock
+async def test_columns_of_a_referential_are_listed() -> None:
+    route = respx.get(f"{_HOST}/api/referentials/assets").mock(
+        return_value=httpx.Response(
+            200, json={"columns": [{"name": "ip", "type": "VARCHAR"}, {"name": "vip"}, "plain", {}]}
+        )
+    )
+    columns = await _analyzer().list_columns("assets")
+    assert columns == [
+        {"name": "ip", "type": "VARCHAR"},
+        {"name": "vip", "type": ""},
+        {"name": "plain", "type": ""},
+    ]
+    assert route.calls[0].request.headers["authorization"] == f"Bearer {_TOKEN}"
+
+
+def test_tag_columns_are_cleaned() -> None:
+    from app.plugins.analyzer.refexposer import parse_watchlist
+
+    cleaned = parse_watchlist(
+        [{"id": "a", "tag_columns": ["x", "x", " ", "y", "z", "u", "v", "w", 3]}]
+    )
+    assert cleaned[0]["tag_columns"] == ["x", "y", "z", "u", "v"]

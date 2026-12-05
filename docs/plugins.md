@@ -178,6 +178,20 @@ a file: a submission can be published, or tip off whoever watches the infrastruc
 Verified against mocks only. The endpoints follow each provider's documented API, and none
 of them has been run against a live account or instance yet.
 
+### Skouedlabs RDAP Proxy (alpha)
+
+`skouedlabs_rdap` asks your own RDAP/WHOIS proxy for an IP address, a domain (or a URL's
+host), a CIDR range or an AS number (`AS64496`). One call to `/api/v1/lookup` returns both
+protocols; each can fail alone, and the report says which one answered (`rdap-only`,
+`whois-only`). A subdomain is walked up until a registered name answers.
+
+- Set the proxy URL in Admin, Plugins & keys. The token is optional: set it only when the
+  proxy runs with authentication on. It is sent as `Authorization: Bearer`.
+- The verdict is Unknown: registration data is context. A domain registered fewer than
+  `recent_days` days ago gets the `recent_verdict` (Suspicious by default), as with `rdap`.
+- The proxy queries public registries, so the cap is TLP:AMBER.
+- Tested on mocks only, not against a live proxy.
+
 ### Leaked credentials (alpha)
 
 `dehashed` looks an **email address** up in Dehashed's leaked-record index. A hit is

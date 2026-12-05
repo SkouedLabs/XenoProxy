@@ -237,6 +237,7 @@ def test_new_analyzers_declare_alpha_maturity_and_the_rest_stay_stable() -> None
         "opencti_lookup",
         "splunk_lookup",
         "screenshot",
+        "skouedlabs_rdap",
     }
     seen = {cls.name: describe(cls)["maturity"] for cls in iter_analyzers()}
     for name in alpha:

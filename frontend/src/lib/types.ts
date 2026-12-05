@@ -676,8 +676,15 @@ export interface RefexposerWatched {
   id: string;
   name: string;
   verdict: RefexposerVerdict;
+  /** Columns whose values become tags (or flags for yes/no columns) on a match. */
+  tag_columns: string[];
   /** null when the instance could not be queried. */
   available: boolean | null;
+}
+
+export interface RefexposerColumn {
+  name: string;
+  type: string;
 }
 
 export interface RefexposerOverview {

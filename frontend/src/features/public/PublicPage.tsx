@@ -121,7 +121,7 @@ function writeHistory(entries: HistoryEntry[]): void {
 
 function formatWhen(iso: string): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('en-US');
 }
 
 function formatReset(seconds: number): string {

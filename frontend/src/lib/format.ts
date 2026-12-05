@@ -1,11 +1,11 @@
-/** Locale-aware formatting helpers. Dates arrive in UTC and are shown locally. */
+/** Formatting helpers. The UI is in English, so the output is pinned to en-US whatever the browser language: dates arrive in UTC and are shown locally. */
 
-const dateTime = new Intl.DateTimeFormat(undefined, {
+const dateTime = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'medium',
   timeStyle: 'short',
 });
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const relative = new Intl.RelativeTimeFormat('en-US', { numeric: 'auto' });
 
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—';
@@ -50,7 +50,7 @@ export function formatTtl(seconds: number): string {
 }
 
 export function formatNumber(value: number): string {
-  return new Intl.NumberFormat().format(value);
+  return new Intl.NumberFormat('en-US').format(value);
 }
 
 /**

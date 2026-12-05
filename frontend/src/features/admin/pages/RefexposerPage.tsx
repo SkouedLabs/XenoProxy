@@ -15,7 +15,7 @@ import { Badge, Button, ErrorBanner, Input, Skeleton } from '@/components/ui';
 import { VERDICT_FILL, VERDICT_RAIL } from '@/components/ui/verdict';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError, api } from '@/lib/api-client';
-import type { RefexposerOverview, RefexposerVerdict } from '@/lib/types';
+import type { RefexposerColumn, RefexposerOverview, RefexposerVerdict } from '@/lib/types';
 
 const KEY = ['admin', 'refexposer'];
 const VERDICTS: RefexposerVerdict[] = ['unknown', 'clean', 'suspicious', 'malicious'];
@@ -36,6 +36,80 @@ interface Entry {
   id: string;
   name: string;
   verdict: RefexposerVerdict;
+  tag_columns: string[];
+}
+
+const MAX_TAG_COLUMNS = 5;
+
+function TagColumnPicker({
+  entry,
+  disabled,
+  onChange,
+}: {
+  entry: Entry;
+  disabled: boolean;
+  onChange: (columns: string[]) => void;
+}) {
+  const columns = useQuery({
+    queryKey: [...KEY, 'columns', entry.id],
+    queryFn: () =>
+      api.get<{ id: string; columns: RefexposerColumn[] }>(
+        `/admin/refexposer/referentials/${encodeURIComponent(entry.id)}/columns`,
+      ),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const chosen = new Set(entry.tag_columns);
+  const toggle = (name: string) =>
+    onChange(
+      chosen.has(name) ? entry.tag_columns.filter((c) => c !== name) : [...entry.tag_columns, name],
+    );
+
+  return (
+    <div className="mt-3">
+      <p className="mb-1.5 text-xs font-medium text-muted">
+        Tag columns{' '}
+        <span className="font-normal text-faint">
+          (a value becomes the tag column:value, a yes/no column becomes a flag)
+        </span>
+      </p>
+      {columns.isLoading ? (
+        <Skeleton className="h-6" />
+      ) : columns.error || !columns.data ? (
+        <p className="text-xs text-muted">
+          {chosen.size > 0 ? `Tagging with: ${entry.tag_columns.join(', ')}. ` : ''}
+          The columns could not be listed.
+        </p>
+      ) : (
+        <div
+          role="group"
+          aria-label={`Tag columns of ${entry.name}`}
+          className="flex flex-wrap gap-1.5"
+        >
+          {columns.data.columns.map((column) => {
+            const active = chosen.has(column.name);
+            return (
+              <button
+                key={column.name}
+                type="button"
+                title={column.type || undefined}
+                aria-pressed={active}
+                disabled={disabled || (!active && chosen.size >= MAX_TAG_COLUMNS)}
+                onClick={() => toggle(column.name)}
+                className={`rounded-pill border px-2.5 py-1 font-mono text-xs transition-colors disabled:opacity-50 ${
+                  active
+                    ? 'border-transparent bg-surface-sunken text-text shadow-sm ring-1 ring-border-strong'
+                    : 'border-border text-muted hover:bg-surface-hover hover:text-text'
+                }`}
+              >
+                {column.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -113,7 +187,13 @@ export function RefexposerPage() {
 
   const data = query.data;
   const watched: Entry[] = useMemo(
-    () => (data?.watchlist ?? []).map(({ id, name, verdict }) => ({ id, name, verdict })),
+    () =>
+      (data?.watchlist ?? []).map(({ id, name, verdict, tag_columns }) => ({
+        id,
+        name,
+        verdict,
+        tag_columns: tag_columns ?? [],
+      })),
     [data],
   );
   const watchedIds = useMemo(
@@ -134,6 +214,8 @@ export function RefexposerPage() {
 
   const setVerdict = (id: string, verdict: RefexposerVerdict) =>
     save.mutate(watched.map((entry) => (entry.id === id ? { ...entry, verdict } : entry)));
+  const setTagColumns = (id: string, tag_columns: string[]) =>
+    save.mutate(watched.map((entry) => (entry.id === id ? { ...entry, tag_columns } : entry)));
   const unwatch = (id: string) => save.mutate(watched.filter((entry) => entry.id !== id));
   const watch = (entry: Entry) => save.mutate([...watched, entry]);
 
@@ -276,6 +358,13 @@ export function RefexposerPage() {
                         onChange={(verdict) => setVerdict(entry.id, verdict)}
                       />
                     </div>
+                    {readable === false ? null : (
+                      <TagColumnPicker
+                        entry={entry}
+                        disabled={save.isPending}
+                        onChange={(columns) => setTagColumns(entry.id, columns)}
+                      />
+                    )}
                   </li>
                 );
               })}
@@ -336,7 +425,7 @@ export function RefexposerPage() {
                         <p className="mt-0.5 break-all text-xs text-muted">
                           {entry.category ? `${entry.category} · ` : ''}
                           {entry.rows !== null
-                            ? `${entry.rows.toLocaleString()} rows`
+                            ? `${entry.rows.toLocaleString('en-US')} rows`
                             : 'rows unknown'}
                         </p>
                       </div>
@@ -346,7 +435,12 @@ export function RefexposerPage() {
                         icon={<Plus className="h-3.5 w-3.5" aria-hidden />}
                         disabled={save.isPending}
                         onClick={() =>
-                          watch({ id: entry.id, name: entry.name, verdict: 'unknown' })
+                          watch({
+                            id: entry.id,
+                            name: entry.name,
+                            verdict: 'unknown',
+                            tag_columns: [],
+                          })
                         }
                       >
                         Watch

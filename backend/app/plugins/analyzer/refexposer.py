@@ -46,6 +46,11 @@ _MAX_COLUMNS = 12
 _MAX_CELL = 200
 _ALLOWED_HIT_VERDICTS = {"unknown", "clean", "suspicious", "malicious"}
 _SEVERITY = {"unknown": 0, "clean": 1, "suspicious": 2, "malicious": 3}
+_MAX_TAG_COLUMNS = 5
+_MAX_TAGS_PER_COLUMN = 10
+_MAX_TAG = 80
+_TRUE = {"true", "yes", "oui", "y", "1"}
+_FALSE = {"false", "no", "non", "n", "0", ""}
 
 
 def parse_watchlist(raw: Any) -> list[dict[str, str]]:
@@ -65,8 +70,64 @@ def parse_watchlist(raw: Any) -> list[dict[str, str]]:
                 "id": ident,
                 "name": str(item.get("name") or ident)[:200],
                 "verdict": verdict,
+                "tag_columns": parse_tag_columns(item.get("tag_columns")),
             }
     return list(entries.values())
+
+
+def parse_tag_columns(raw: Any) -> list[str]:
+    """The columns whose values become tags: unique, bounded, never empty."""
+    columns: list[str] = []
+    if isinstance(raw, list):
+        for item in raw:
+            name = str(item or "").strip()
+            if name and len(name) <= 128 and name not in columns:
+                columns.append(name)
+    return columns[:_MAX_TAG_COLUMNS]
+
+
+def column_names(raw: Any) -> list[str]:
+    """Column names from RefExposer, which sends `{name, type}` objects (or plain strings)."""
+    names: list[str] = []
+    for item in raw or []:
+        name = item.get("name") if isinstance(item, dict) else item
+        if name not in (None, ""):
+            names.append(str(name))
+    return names
+
+
+def column_tags(rows: list[Any], columns: list[str]) -> list[str]:
+    """Tags read from the chosen columns of the matched rows.
+
+    A yes/no column is a flag: the column name when a row says yes. Any other value
+    becomes `column:value`. Empty cells give nothing.
+    """
+    tags: list[str] = []
+    for column in columns:
+        seen = 0
+        for row in rows:
+            if not isinstance(row, dict) or column not in row:
+                continue
+            value = row[column]
+            if value is None:
+                continue
+            if isinstance(value, bool) or str(value).strip().lower() in _TRUE | _FALSE:
+                if value is True or str(value).strip().lower() in _TRUE:
+                    tag = column
+                else:
+                    continue
+            else:
+                text = " ".join(str(value).split())
+                if not text:
+                    continue
+                tag = f"{column}:{text}"
+            tag = tag[:_MAX_TAG]
+            if tag not in tags:
+                tags.append(tag)
+                seen += 1
+            if seen >= _MAX_TAGS_PER_COLUMN:
+                break
+    return tags
 
 
 def _wanted(raw: Any) -> set[str] | None:
@@ -85,7 +146,7 @@ def _cell(value: Any) -> Any:
 
 
 def _referential(entry: dict[str, Any], base: str) -> dict[str, Any]:
-    columns = [str(c) for c in (entry.get("columns") or [])][:_MAX_COLUMNS]
+    columns = column_names(entry.get("columns"))[:_MAX_COLUMNS]
     rows: list[list[Any]] = []
     for row in (entry.get("rows") or [])[:_MAX_ROWS]:
         if isinstance(row, dict):
@@ -223,6 +284,33 @@ class RefExposerAnalyzer(BaseAnalyzer):
             )
         return sorted(available, key=lambda item: item["name"].lower())
 
+    async def list_columns(self, referential_id: str) -> list[dict[str, str]]:
+        """The columns of one referential, for the tag picker in Admin."""
+        base = self._base_url()
+        response = await http_client.get(
+            f"{base}/api/referentials/{quote(referential_id, safe='')}",
+            headers={
+                "Accept": "application/json",
+                "Authorization": f"Bearer {self.secret('api_token')}",
+            },
+            timeout=self.timeout,
+            allow_private=bool(self.option("allow_private_target", True)),
+        )
+        if response.status_code in (401, 403):
+            raise PluginQuotaError("RefExposer rejected the API token.")
+        if not response.ok or not isinstance(response.json_body, dict):
+            raise PluginConfigurationError(
+                f"RefExposer did not return this referential (HTTP {response.status_code})."
+            )
+        columns: list[dict[str, str]] = []
+        for item in response.json_body.get("columns") or []:
+            name = item.get("name") if isinstance(item, dict) else item
+            if name in (None, ""):
+                continue
+            kind = item.get("type") if isinstance(item, dict) else ""
+            columns.append({"name": str(name), "type": str(kind or "")})
+        return columns
+
     async def run(self, observable: Observable) -> PluginResult:
         base = self._base_url()
         allow_private = bool(self.option("allow_private_target", True))
@@ -276,6 +364,11 @@ class RefExposerAnalyzer(BaseAnalyzer):
                 continue
             hit = _referential(entry, base)
             hit["verdict"] = watched["verdict"] if watched else hit_name_default
+            hit["tags"] = (
+                column_tags(entry.get("rows") or [], watched.get("tag_columns") or [])
+                if watched
+                else []
+            )
             hits.append(hit)
 
         raw = {"q": observable.value, "referentials": hits}
@@ -289,7 +382,10 @@ class RefExposerAnalyzer(BaseAnalyzer):
             raw,
             PluginSummary(
                 verdict=verdict,
-                tags=sorted({str(hit["category"]) for hit in hits if hit.get("category")}),
+                tags=sorted(
+                    {str(hit["category"]) for hit in hits if hit.get("category")}
+                    | {tag for hit in hits for tag in hit.get("tags", [])}
+                ),
                 headline=(
                     f"Found in {len(hits)} referential{'s' if len(hits) > 1 else ''}: {names}{more}"
                 ),

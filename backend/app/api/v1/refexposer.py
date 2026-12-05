@@ -37,6 +37,9 @@ class WatchedReferential(BaseModel):
     id: str = Field(min_length=1, max_length=128)
     name: str = Field(default="", max_length=200)
     verdict: VerdictName = "unknown"
+    tag_columns: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(
+        default_factory=list, max_length=5
+    )
 
 
 class WatchlistWrite(BaseModel):
@@ -95,6 +98,25 @@ async def get_overview(session: DbSession, _user: RefExposerAdmin) -> dict[str, 
     return await _overview(session)
 
 
+@router.get(
+    "/referentials/{ref_id}/columns", response_model=dict, summary="Columns of a referential"
+)
+async def get_columns(ref_id: str, session: DbSession, _user: RefExposerAdmin) -> dict[str, Any]:
+    load_all()
+    built = await plugin_runtime.build(session, RefExposerAnalyzer.name, require_enabled=False)
+    if built is None:
+        raise NotFoundError("RefExposer has no stored configuration yet.")
+    plugin = built.plugin
+    assert isinstance(plugin, RefExposerAnalyzer)
+    try:
+        columns = await plugin.list_columns(ref_id)
+    except (PluginConfigurationError, PluginQuotaError) as exc:
+        raise ValidationFailedError(str(exc)) from exc
+    except Exception as exc:
+        raise ValidationFailedError("RefExposer could not be reached.") from exc
+    return {"id": ref_id, "columns": columns}
+
+
 @router.put("/watchlist", response_model=dict, summary="Replace the watch list")
 async def put_watchlist(
     payload: WatchlistWrite, request: Request, session: DbSession, user: RefExposerAdmin
@@ -126,7 +148,13 @@ async def put_watchlist(
         actor_id=user.id,
         target=RefExposerAnalyzer.name,
         ip_address=client_ip(request),
-        details={"watched": [f"{entry['id']}={entry['verdict']}" for entry in entries]},
+        details={
+            "watched": [
+                f"{entry['id']}={entry['verdict']}"
+                + (f" tags:{','.join(entry['tag_columns'])}" if entry["tag_columns"] else "")
+                for entry in entries
+            ]
+        },
     )
     await session.flush()
     return await _overview(session)

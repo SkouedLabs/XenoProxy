@@ -361,6 +361,8 @@ The RefExposer analyzer searches your own reference tables. Set the base URL and
 
 The page lists the referentials the token can read. Press Watch to add one to the watch list, then choose the verdict a match in that referential gives: Clean for an allow-list, Malicious for a blocklist, Suspicious, or Unknown to keep the match as context only. Changes apply at once.
 
+Each watched referential also lists its columns. Select up to five to turn their values into tags on the result: a text value becomes `column:value` (for example `customer:Acme`), and a yes/no column becomes a flag named after the column when a matching row says yes. Empty cells give nothing, and at most ten values per column are kept. Tags come from the matched rows only, so a referential with masked personal data gives the masked value. Tested on mocks only.
+
 - Only watched referentials are searched. When several match, the most severe verdict wins (Malicious, then Suspicious, then Clean, then Unknown).
 - With an empty watch list the analyzer searches everything the token can read, and the older `referentials` and `hit_verdict` options apply.
 - The token only sees what it was granted in RefExposer. A watched referential the token can no longer read is flagged and simply never matches.
@@ -375,6 +377,14 @@ The `refexposer_export` connector writes each analysis into an internal referent
 - Every TLP level is pushed, RED included, because the target is your own instance. At TLP:RED the instance must be on a private address, otherwise the export is skipped. Switch off the trusted internal option to apply the usual cap.
 - This referential is never offered in the watch list above, and saving it there is refused: Xeno would otherwise find its own verdicts and call them a match. In the "search everything" mode (empty watch list) it would still be found, so keep a watch list.
 - Tested on mocks only, not against a live RefExposer.
+
+## Skouedlabs RDAP Proxy (alpha)
+
+The `skouedlabs_rdap` analyzer reads RDAP and WHOIS through your own RDAP proxy. In Admin, Plugins & keys, set the proxy URL (for example `https://rdap.internal`) and, only if the proxy has authentication on, a token (`rdp_...`, created with the proxy's CLI). Then enable it.
+
+- A 401 without a token means the proxy wants one; with a token, that the token was refused.
+- A 429 is the proxy's own rate limit (60 a minute by default); raise it on the proxy or give the token an unlimited rate.
+- Private addresses are allowed by default, since the proxy usually runs on the internal network.
 
 ## File inspection
 
