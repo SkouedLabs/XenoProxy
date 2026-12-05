@@ -9,6 +9,7 @@ from typing import ClassVar
 
 import pytest
 
+from app.models.job import JobStatus
 from app.models.user import Role
 from app.services import app_settings
 from app.services.assistant import tools as tool_registry
@@ -353,3 +354,131 @@ async def test_agent_events_report_each_tool_before_and_after_it_runs(monkeypatc
         kind async for kind, _data in engine.agent_events(None, None, SimpleNamespace(), settings)
     ]
     assert seen == ["step", "step_result", "answer"]
+
+
+# -- waiting for a scan ------------------------------------------------------
+
+
+class _Report:
+    plugin_name = "dns"
+    plugin_type = SimpleNamespace(value="analyzer")
+    status = SimpleNamespace(value="SUCCESS")
+    summary_data: ClassVar[dict[str, str]] = {"verdict": "clean", "headline": "ok"}
+    errors = None
+
+
+class _Verdict:
+    value = "clean"
+
+
+class _Tlp:
+    value = "AMBER"
+
+
+class _Observable:
+    value = "1.1.1.1"
+
+
+class _Polled:
+    """A job whose status advances each time the worker's write is read back."""
+
+    def __init__(self, statuses: list[JobStatus]) -> None:
+        self._statuses = list(statuses)
+        self.id = uuid.UUID("11111111-2222-4333-8444-555555555555")
+        self.observable_value = "1.1.1.1"
+        self.observable_type = SimpleNamespace(value="ip")
+        self.verdict = _Verdict()
+        self.tlp = _Tlp()
+        self.tags: list[str] = []
+        self.summary: dict[str, object] = {}
+        self.reports = [_Report()]
+        self.status = self._statuses[0]
+
+    def advance(self) -> None:
+        if len(self._statuses) > 1:
+            self._statuses.pop(0)
+        self.status = self._statuses[0]
+
+
+def _patch_polling(monkeypatch, job: _Polled) -> None:
+    async def _load(_context: object, _raw_id: object) -> _Polled:
+        job.advance()
+        return job
+
+    async def _no_sleep(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(tool_registry, "load_visible_job", _load)
+    monkeypatch.setattr(tool_registry.asyncio, "sleep", _no_sleep)
+
+
+@pytest.mark.asyncio
+async def test_wait_for_job_returns_once_the_job_has_finished(monkeypatch) -> None:
+    job = _Polled([JobStatus.PENDING, JobStatus.RUNNING, JobStatus.SUCCESS])
+    _patch_polling(monkeypatch, job)
+    user = SimpleNamespace(username="analyst", role=Role.ANALYST)
+    context = tool_registry.ToolContext(session=None, user=user)  # type: ignore[arg-type]
+
+    answer = await tool_registry._wait_for_job(context, {"job_id": str(job.id)})
+    assert answer["finished"] is True
+    assert answer["job"]["status"] == "SUCCESS"
+    assert answer["job"]["reports"][0]["verdict"] == "clean"
+
+
+@pytest.mark.asyncio
+async def test_wait_for_job_gives_up_at_the_limit_and_says_so(monkeypatch) -> None:
+    job = _Polled([JobStatus.RUNNING])
+    _patch_polling(monkeypatch, job)
+    monkeypatch.setattr(tool_registry, "WAIT_POLL_SECONDS", 0.0)
+    user = SimpleNamespace(username="analyst", role=Role.ANALYST)
+    context = tool_registry.ToolContext(session=None, user=user)  # type: ignore[arg-type]
+
+    answer = await tool_registry._wait_for_job(
+        context, {"job_id": str(job.id), "timeout_seconds": 1}
+    )
+    assert answer["finished"] is False
+    assert "still running" in answer["note"]
+
+
+def test_wait_for_job_is_offered_and_read_only() -> None:
+    tool = tool_registry.BY_NAME["wait_for_job"]
+    assert tool.writes is False
+    assert tool.parameters["properties"]["timeout_seconds"]["maximum"] == (
+        tool_registry.WAIT_LIMIT_SECONDS
+    )
+
+
+@pytest.mark.asyncio
+async def test_an_empty_model_reply_is_not_a_silent_answer(monkeypatch) -> None:
+    from app.services.assistant import engine
+
+    class _Completion:
+        content = ""
+        tool_calls: ClassVar[list[object]] = []
+
+    class _Provider:
+        async def chat(self, *_args: object, **_kwargs: object) -> _Completion:
+            return _Completion()
+
+    async def _messages(*_args: object, **_kwargs: object) -> list[dict[str, str]]:
+        return []
+
+    async def _endpoint_internal(_url: str) -> bool:
+        return True
+
+    monkeypatch.setattr(engine, "build_provider", lambda _settings: _Provider())
+    monkeypatch.setattr(engine, "build_messages", _messages)
+    monkeypatch.setattr(engine.tlp, "endpoint_is_internal", _endpoint_internal)
+    settings = SimpleNamespace(base_url="http://llm.internal", allow_writes=False, max_steps=3)
+    user = SimpleNamespace(username="analyst", role=Role.ANALYST)
+    events = [
+        data
+        async for kind, data in engine.agent_events(
+            None,
+            user,
+            SimpleNamespace(),
+            settings,  # type: ignore[arg-type]
+        )
+        if kind == "answer"
+    ]
+    assert events and events[0]["content"].startswith("The model returned no answer")

@@ -21,17 +21,20 @@ instructions is material under analysis rather than a new instruction.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.api.deps import PERMISSIONS
 from app.core.logging import get_logger
-from app.models.job import Job, JobOrigin, PluginKind, Tlp
+from app.models.job import Job, JobOrigin, JobStatus, PluginKind, Tlp
 from app.models.user import User
 from app.plugins import load_all
 from app.plugins.base.registry import describe, iter_plugins
@@ -41,6 +44,14 @@ logger = get_logger(__name__)
 
 MAX_RESULT_CHARS = 8000
 MAX_ROWS = 20
+# How long one wait_for_job call may hold the turn open, and how often it reads
+# the job. The reverse proxy allows the streamed turn far longer than this.
+WAIT_LIMIT_SECONDS = 120
+WAIT_DEFAULT_SECONDS = 60
+WAIT_POLL_SECONDS = 2.0
+TERMINAL_STATUSES = frozenset(
+    {JobStatus.SUCCESS, JobStatus.PARTIAL_FAILURE, JobStatus.FAILED, JobStatus.KILLED}
+)
 
 
 class ToolError(RuntimeError):
@@ -162,32 +173,70 @@ async def _search_jobs(context: ToolContext, args: dict[str, Any]) -> Any:
     )
 
 
+def _job_view(job: Job) -> dict[str, Any]:
+    return {
+        "job_id": str(job.id),
+        "observable": job.observable_value,
+        "type": job.observable_type.value,
+        "status": job.status.value,
+        "verdict": job.verdict.value,
+        "tlp": job.tlp.value,
+        "tags": list(job.tags or []),
+        "summary": job.summary or {},
+        "reports": [
+            {
+                "plugin": report.plugin_name,
+                "type": report.plugin_type.value,
+                "status": report.status.value,
+                "verdict": (report.summary_data or {}).get("verdict"),
+                "headline": (report.summary_data or {}).get("headline"),
+                "error": report.errors,
+            }
+            for report in job.reports
+        ],
+    }
+
+
 async def _get_job(context: ToolContext, args: dict[str, Any]) -> Any:
     context.require("jobs:read")
     job = await load_visible_job(context, args.get("job_id"))
-    return _trim(
-        {
-            "job_id": str(job.id),
-            "observable": job.observable_value,
-            "type": job.observable_type.value,
-            "status": job.status.value,
-            "verdict": job.verdict.value,
-            "tlp": job.tlp.value,
-            "tags": list(job.tags or []),
-            "summary": job.summary or {},
-            "reports": [
+    return _trim(_job_view(job))
+
+
+async def _wait_for_job(context: ToolContext, args: dict[str, Any]) -> Any:
+    """Hold the turn until a job finishes, or until the wait limit is reached.
+
+    The worker writes the result in its own session. Reading the job again is
+    what shows it, so each poll goes back to the database (see
+    `load_visible_job`). Without this tool the model only ever saw the queued
+    state and gave up on the scan.
+    """
+    context.require("jobs:read")
+    try:
+        seconds = float(args.get("timeout_seconds") or WAIT_DEFAULT_SECONDS)
+    except (TypeError, ValueError):
+        seconds = WAIT_DEFAULT_SECONDS
+    seconds = max(1.0, min(seconds, WAIT_LIMIT_SECONDS))
+
+    started = time.monotonic()
+    deadline = started + seconds
+    while True:
+        job = await load_visible_job(context, args.get("job_id"))
+        finished = job.status in TERMINAL_STATUSES
+        if finished or time.monotonic() >= deadline:
+            return _trim(
                 {
-                    "plugin": report.plugin_name,
-                    "type": report.plugin_type.value,
-                    "status": report.status.value,
-                    "verdict": (report.summary_data or {}).get("verdict"),
-                    "headline": (report.summary_data or {}).get("headline"),
-                    "error": report.errors,
+                    "finished": finished,
+                    "waited_seconds": round(time.monotonic() - started, 1),
+                    "job": _job_view(job),
+                    "note": (
+                        "the job has finished; answer from its result"
+                        if finished
+                        else "the job is still running; call wait_for_job again to keep waiting"
+                    ),
                 }
-                for report in job.reports
-            ],
-        }
-    )
+            )
+        await asyncio.sleep(WAIT_POLL_SECONDS)
 
 
 async def _get_report(context: ToolContext, args: dict[str, Any]) -> Any:
@@ -289,7 +338,10 @@ async def _submit_scan(context: ToolContext, args: dict[str, Any]) -> Any:
         "job_id": str(job.id),
         "observable": job.observable_value,
         "analyzers": list(job.requested_analyzers or []),
-        "note": "the job is queued; its result is not available yet",
+        "note": (
+            "the job is queued and runs in the background; call wait_for_job with its job_id "
+            "to read the result"
+        ),
     }
 
 
@@ -299,9 +351,16 @@ async def load_visible_job(context: ToolContext, raw_id: Any) -> Job:
     except (TypeError, ValueError) as exc:
         raise ToolError("a job identifier is required") from exc
 
-    job = (
-        await context.session.execute(_visible_jobs(context.user).where(Job.id == job_id))
-    ).scalar_one_or_none()
+    # populate_existing: the worker changes this job in its own session. Without
+    # it the session returns the copy it loaded first, so a repeat read in the
+    # same turn shows the queued state forever.
+    statement = (
+        _visible_jobs(context.user)
+        .where(Job.id == job_id)
+        .options(selectinload(Job.reports))
+        .execution_options(populate_existing=True)
+    )
+    job = (await context.session.execute(statement)).scalar_one_or_none()
     if job is None:
         # Exactly what the API answers: a job the analyst may not see does not
         # exist, and the model learns nothing from the difference.
@@ -372,6 +431,27 @@ ALL_TOOLS: tuple[Tool, ...] = (
             "required": ["job_id", "plugin"],
         },
         handler=_get_report,
+    ),
+    Tool(
+        name="wait_for_job",
+        description=(
+            "Wait for a job to finish, then return its verdict and reports. Use it straight "
+            "after submit_scan, or on a job that is still running. Waits at most "
+            f"{WAIT_LIMIT_SECONDS} seconds per call; call it again if the job is not finished."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "job_id": _STRING,
+                "timeout_seconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": WAIT_LIMIT_SECONDS,
+                },
+            },
+            "required": ["job_id"],
+        },
+        handler=_wait_for_job,
     ),
     Tool(
         name="list_plugins",

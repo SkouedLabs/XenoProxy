@@ -23,6 +23,8 @@ import { ObservableTypeBadge, VerdictBadge } from '@/components/ui/verdict';
 import { ApiError, api } from '@/lib/api-client';
 import type { Verdict } from '@/lib/types';
 
+import { PublicApiDoc } from './PublicApiDoc';
+
 interface PublicQuota {
   limit: number;
   remaining: number;
@@ -464,6 +466,10 @@ export function PublicPage() {
             </ul>
           </section>
         ) : null}
+
+        {blocked ? null : (
+          <PublicApiDoc limit={quota.data?.limit} windowSeconds={quota.data?.window_seconds} />
+        )}
       </main>
     </div>
   );

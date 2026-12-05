@@ -258,7 +258,12 @@ async def agent_events(
     for step in range(int(settings.max_steps)):
         completion = await provider.chat(messages, tools=schemas)
         if not completion.tool_calls:
-            yield "answer", {"content": completion.content, "steps": steps}
+            # An empty reply would reach the analyst as nothing at all: the turn
+            # looks dead. Say so, and keep the steps that did run visible.
+            content = (completion.content or "").strip() or (
+                "The model returned no answer. The steps above show what ran."
+            )
+            yield "answer", {"content": content, "steps": steps}
             return
 
         # The identifier is settled once and used on both sides of the
