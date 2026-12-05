@@ -499,8 +499,11 @@ export function NewScanPage() {
                     to={`/jobs/${job.id}`}
                     className="group flex items-center gap-3 rounded-lg border border-border bg-surface-raised px-3 py-2 transition-colors duration-fast ease-out hover:border-border-strong"
                   >
-                    <span className="min-w-0 flex-1 truncate text-left font-mono text-xs group-hover:text-primary">
-                      {job.observable_value}
+                    <span
+                      className="min-w-0 flex-1 truncate text-left font-mono text-xs group-hover:text-primary"
+                      title={job.file_name ? job.observable_value : undefined}
+                    >
+                      {job.file_name ?? job.observable_value}
                     </span>
                     <span className="hidden shrink-0 sm:block">
                       <ObservableTypeBadge type={job.observable_type} />

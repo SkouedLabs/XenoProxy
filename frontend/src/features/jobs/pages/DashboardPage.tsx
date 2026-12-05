@@ -277,8 +277,11 @@ export function DashboardPage() {
                     className={`absolute inset-y-0 left-0 w-[3px] ${VERDICT_RAIL[job.verdict]}`}
                     aria-hidden
                   />
-                  <span className="min-w-0 truncate font-mono text-xs group-hover:text-primary">
-                    {job.observable_value}
+                  <span
+                    className="min-w-0 truncate font-mono text-xs group-hover:text-primary"
+                    title={job.file_name ? job.observable_value : undefined}
+                  >
+                    {job.file_name ?? job.observable_value}
                   </span>
                   <Author
                     name={job.requested_by_name}
