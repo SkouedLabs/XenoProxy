@@ -58,3 +58,7 @@ desktop.ini
 
 # Local test notebook, never versioned
 CAHIER_DE_TESTS.local.md
+*.pfx
+logs/
+build/
+coverage/

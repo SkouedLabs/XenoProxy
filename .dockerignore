@@ -35,3 +35,6 @@ CLAUDE.md
 **/playwright-report
 **/test-results
 **/*.tsbuildinfo
+
+AGENTS.md
+.cursor/
