@@ -23,13 +23,7 @@ import { adminApi, type UserPayload } from '../api';
 
 const ROLES: Role[] = ['analyst', 'admin'];
 
-function CredentialOnce({
-  account,
-  onDismiss,
-}: {
-  account: UserCreated;
-  onDismiss: () => void;
-}) {
+function CredentialOnce({ account, onDismiss }: { account: UserCreated; onDismiss: () => void }) {
   const toast = useToast();
   return (
     <Card className="mb-4">
@@ -261,12 +255,7 @@ function GroupPicker({
         ))}
       </div>
       <div className="mt-3 flex justify-end">
-        <Button
-          variant="primary"
-          loading={saving}
-          disabled={!dirty}
-          onClick={() => onSave(chosen)}
-        >
+        <Button variant="primary" loading={saving} disabled={!dirty} onClick={() => onSave(chosen)}>
           Save the membership
         </Button>
       </div>
@@ -503,20 +492,19 @@ export function UsersPage() {
                       </p>
                     ) : null}
 
-                    {account.auth_source === 'local' ? (
-                      <GroupPicker
-                        account={account}
-                        groups={groups}
-                        saving={groupsMutation.isPending}
-                        onSave={(groupIds) => groupsMutation.mutate({ id: account.id, groupIds })}
-                      />
-                    ) : (
+                    <GroupPicker
+                      account={account}
+                      groups={groups}
+                      saving={groupsMutation.isPending}
+                      onSave={(groupIds) => groupsMutation.mutate({ id: account.id, groupIds })}
+                    />
+                    {account.auth_source !== 'local' ? (
                       <p className="text-xs text-muted">
-                        This identity comes from {account.auth_source}: its groups and role are
-                        recomputed from the provider on every sign-in, so they are not edited
-                        here. Map them in Admin, Groups.
+                        This identity comes from {account.auth_source}: when the provider reports a
+                        group that is mapped in Admin, Groups, its membership and role are
+                        recomputed at the next sign-in and replace what is set here.
                       </p>
-                    )}
+                    ) : null}
 
                     <div className="flex flex-wrap gap-2">
                       {account.auth_source === 'local' ? (

@@ -55,3 +55,13 @@ def test_administrators_are_never_limited() -> None:
     from app.services.group_mapping import allowed_playbooks
 
     assert allowed_playbooks(_Account(Role.ADMIN, _Group("triage"))) is None
+
+
+def test_oidc_groups_claim_accepts_lists_strings_and_nested_paths() -> None:
+    from app.services.oidc import extract_groups
+
+    assert extract_groups({"groups": ["a", "b"]}, "groups") == ["a", "b"]
+    assert extract_groups({"groups": "a, b c"}, "groups") == ["a", "b", "c"]
+    assert extract_groups({"realm_access": {"roles": ["r1"]}}, "realm_access.roles") == ["r1"]
+    assert extract_groups({"roles": ["x"]}, "groups") == ["x"]
+    assert extract_groups({"groups": 3}, "groups") == []

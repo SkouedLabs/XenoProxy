@@ -58,7 +58,7 @@ class PulsediveAnalyzer(BaseAnalyzer):
     provider = ProviderInfo(
         name="Pulsedive",
         url="https://pulsedive.com/",
-        api_base_url="https://pulsedive.com/api/v1/info.php?indicator={value}",
+        api_base_url="https://pulsedive.com/api/info.php?indicator={value}",
         credential_url="https://pulsedive.com/account",
         credential_hint="API key",
         free_tier="Free account: around 50 lookups a day.",
@@ -76,7 +76,7 @@ class PulsediveAnalyzer(BaseAnalyzer):
 
     async def run(self, observable: Observable) -> PluginResult:
         response = await http_client.get(
-            "https://pulsedive.com/api/v1/info.php",
+            "https://pulsedive.com/api/info.php",
             params={
                 "indicator": observable.value,
                 "pretty": "0",

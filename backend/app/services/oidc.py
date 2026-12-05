@@ -20,6 +20,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 from dataclasses import dataclass
@@ -286,8 +287,21 @@ async def exchange_code(
     if not isinstance(expiry, int) or expiry < int(time.time()):
         raise UnauthorizedError("The identity token has expired.")
 
-    groups_claim = claims.get(config.groups_claim) or claims.get("roles") or []
-    groups = [str(group) for group in groups_claim] if isinstance(groups_claim, list) else []
+    groups = extract_groups(claims, config.groups_claim)
+    if not groups and metadata.get("userinfo_endpoint") and response.json_body.get("access_token"):
+        groups = await _userinfo_groups(
+            str(metadata["userinfo_endpoint"]),
+            str(response.json_body["access_token"]),
+            config.groups_claim,
+            str(claims.get("sub") or ""),
+        )
+    logger.info(
+        "oidc_groups_reported",
+        claim=config.groups_claim,
+        count=len(groups),
+        groups=groups[:20],
+        claim_names=sorted(str(key) for key in claims)[:40],
+    )
 
     username = str(
         claims.get("preferred_username") or claims.get("email") or claims.get("sub") or ""
@@ -299,6 +313,62 @@ async def exchange_code(
         display_name=str(claims["name"]) if claims.get("name") else None,
         groups=groups,
     )
+
+
+def _claim_values(value: object) -> list[str]:
+    """A claim as a list of names: a list, or a string split on commas and spaces."""
+    if isinstance(value, str):
+        return [part for part in re.split(r"[,\s]+", value) if part]
+    if isinstance(value, list):
+        return [str(item) for item in value if isinstance(item, str | int) and str(item)]
+    return []
+
+
+def _claim_at(claims: dict[str, object], path: str) -> object:
+    """A claim by its exact name first, then by a dotted path (`realm_access.roles`)."""
+    if path in claims:
+        return claims[path]
+    node: object = claims
+    for part in path.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node
+
+
+def extract_groups(claims: dict[str, object], claim: str) -> list[str]:
+    """The group names an identity token or userinfo answer reports.
+
+    The configured claim wins, a dotted path reaches nested claims such as
+    Keycloak's `realm_access.roles`, a single string is split on commas and
+    spaces, and `roles` is the fallback some providers use instead of `groups`.
+    """
+    for name in (claim.strip(), "roles"):
+        if not name:
+            continue
+        values = _claim_values(_claim_at(claims, name))
+        if values:
+            return values
+    return []
+
+
+async def _userinfo_groups(endpoint: str, access_token: str, claim: str, subject: str) -> list[str]:
+    """Ask the userinfo endpoint when the identity token carries no groups."""
+    try:
+        reply = await _provider_call(
+            "GET", endpoint, headers={"Authorization": f"Bearer {access_token}"}, timeout=15
+        )
+    except Exception as exc:
+        logger.warning("oidc_userinfo_failed", error=str(exc))
+        return []
+    body = reply.json_body
+    if not reply.ok or not isinstance(body, dict):
+        return []
+    # A userinfo answer for another subject must never grant anything.
+    if str(body.get("sub") or "") != subject:
+        logger.warning("oidc_userinfo_subject_mismatch")
+        return []
+    return extract_groups(body, claim)
 
 
 def safe_next_path(candidate: str | None) -> str:
