@@ -14,6 +14,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HOME=/tmp
 
+# The base ships the browsers and their libraries, not the Python package that
+# drives them. The version must equal the image tag, or Playwright looks for a
+# browser build that is not on disk. The system Python is externally managed
+# (PEP 668), and this image holds nothing else to protect.
+RUN pip install --no-cache-dir --break-system-packages playwright==1.55.0
+
 WORKDIR /app
 COPY --chown=1000:1000 guard.py service.py ./
 
