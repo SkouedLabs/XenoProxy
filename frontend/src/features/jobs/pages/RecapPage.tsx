@@ -8,7 +8,16 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Globe, KeyRound, MapPin, Network, ScrollText, Server } from 'lucide-react';
+import {
+  ArrowLeft,
+  Camera,
+  Globe,
+  KeyRound,
+  MapPin,
+  Network,
+  ScrollText,
+  Server,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
@@ -18,7 +27,7 @@ import { JobStatusBadge, ReportStatusBadge, VerdictBadge } from '@/components/ui
 import { ApiError } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
 import { jobsApi } from '../api';
-import type { Recap } from '../api';
+import type { Recap, RecapScreenshot } from '../api';
 import { RelationGraph } from '../components/RelationGraph';
 
 function ValueList({ values, empty = 'None found.' }: { values: string[]; empty?: string }) {
@@ -166,6 +175,43 @@ function RegistrationSection({ recap }: { recap: Recap }) {
   );
 }
 
+function ScreenshotSection({ screenshots }: { screenshots: RecapScreenshot[] }) {
+  return (
+    <Card title="Screenshots" icon={<Camera className="h-4 w-4" aria-hidden />}>
+      {/* Served from this instance, like the job's own capture: a picture of a
+          hostile page is never loaded from the page's host, and nothing in it is
+          clickable. The page address is printed as text for the same reason. */}
+      <ul className="grid gap-4 md:grid-cols-2">
+        {screenshots.map((shot) => (
+          <li
+            key={shot.report_id}
+            className="overflow-hidden rounded-lg border border-border bg-surface-sunken"
+          >
+            <img
+              src={`/api/v1/jobs/${shot.job_id}/reports/${shot.report_id}/screenshot`}
+              alt={`Page capture of ${shot.observable_value} by ${shot.plugin_name}`}
+              loading="lazy"
+              className="max-h-72 w-full object-contain object-top"
+            />
+            <div className="space-y-0.5 border-t border-border-subtle px-3 py-2 text-xs">
+              <p className="font-medium">{shot.title ?? shot.observable_value}</p>
+              {shot.final_url ? (
+                <p className="break-all font-mono text-muted">{shot.final_url}</p>
+              ) : null}
+              <p className="text-faint">
+                <Link to={`/jobs/${shot.job_id}`} className="text-primary hover:underline">
+                  {shot.observable_value}
+                </Link>{' '}
+                · {shot.plugin_name}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 function VerdictsSection({ recap }: { recap: Recap }) {
   if (recap.verdicts.length === 0) {
     return (
@@ -270,6 +316,7 @@ export function RecapPage() {
 
       <div className="space-y-5">
         <SubjectSection recap={recap} />
+        {recap.screenshots.length > 0 ? <ScreenshotSection screenshots={recap.screenshots} /> : null}
         <NetworkSection recap={recap} />
         <CertificateSection recap={recap} />
         <RegistrationSection recap={recap} />

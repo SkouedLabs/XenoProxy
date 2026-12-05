@@ -70,6 +70,16 @@ export interface RecapVerdictLine {
   links: { label?: string; url?: string }[];
 }
 
+export interface RecapScreenshot {
+  job_id: string;
+  report_id: string;
+  observable_value: string;
+  plugin_name: string;
+  title: string | null;
+  final_url: string | null;
+  headline: string | null;
+}
+
 export interface Recap {
   subject: {
     job_id: string;
@@ -102,6 +112,8 @@ export interface Recap {
   };
   registration: { registrars: string[]; contacts: string[]; prefixes: string[] };
   verdicts: RecapVerdictLine[];
+  /** Captures kept for the investigation, shown as images. */
+  screenshots: RecapScreenshot[];
   graph: RelationGraphData;
 }
 

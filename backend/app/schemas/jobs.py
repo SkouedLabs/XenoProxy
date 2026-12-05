@@ -291,11 +291,24 @@ class XenoScoreOut(BaseModel):
     unscored: list[str]
 
 
+class RecapScreenshot(BaseModel):
+    """A page capture kept for the job. Its image is read from the report's screenshot route."""
+
+    job_id: uuid.UUID
+    report_id: uuid.UUID
+    observable_value: str
+    plugin_name: str
+    title: str | None
+    final_url: str | None
+    headline: str | None
+
+
 class RecapOut(BaseModel):
     subject: RecapSubject
     network: RecapNetwork
     certificates: RecapCertificates
     registration: RecapRegistration
     verdicts: list[RecapVerdictLine]
+    screenshots: list[RecapScreenshot] = []
     graph: GraphOut
     xeno_score: XenoScoreOut | None = None

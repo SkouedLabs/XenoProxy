@@ -149,3 +149,33 @@ def test_the_recap_groups_facts_by_kind() -> None:
     assert recap["network"]["domains"] == ["one.one.one.one"]
     assert recap["network"]["asns"] == ["AS13335"]
     assert recap["subject"]["reports"] == 1
+
+
+def test_captures_kept_for_the_job_are_listed_and_provider_images_are_not() -> None:
+    capture_report = _report(
+        "https://example.com/",
+        kind=ObservableType.URL,
+        plugin="screenshot",
+        summary={
+            "headline": "Page captured at 1280 x 800: Example",
+            "screenshot_url": "capture:0b0c0d0e-0000-4000-8000-000000000001",
+            "extra": {"title": "Example", "final_url": "https://example.com/home"},
+        },
+    )
+    provider_report = _report(
+        "example.com",
+        kind=ObservableType.DOMAIN,
+        plugin="urlscan",
+        summary={"screenshot_url": "https://urlscan.io/screenshots/abc.png"},
+    )
+    job = _job("https://example.com/", [capture_report, provider_report], ObservableType.URL)
+    job.reports[0].id = uuid.UUID("11111111-1111-4111-8111-111111111111")
+    recap = build_recap(job, [job])
+
+    assert len(recap["screenshots"]) == 1
+    entry = recap["screenshots"][0]
+    assert entry["plugin_name"] == "screenshot"
+    assert entry["report_id"] == job.reports[0].id
+    assert entry["job_id"] == job.id
+    assert entry["title"] == "Example"
+    assert entry["final_url"] == "https://example.com/home"

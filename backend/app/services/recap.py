@@ -14,6 +14,7 @@ from typing import Any
 
 from app.models.job import Job, PluginReport, ReportStatus
 from app.services import xeno_score
+from app.services.captures import REF_PREFIX as CAPTURE_REF_PREFIX
 
 MAX_NODES = 400
 MAX_EDGES = 1200
@@ -391,6 +392,27 @@ def _verdict_line(job: Job, report: PluginReport) -> dict[str, Any]:
     }
 
 
+def _screenshot_entry(job: Job, report: PluginReport) -> dict[str, Any] | None:
+    """A capture this instance kept for the job, or None.
+
+    Only captures are listed: they are served from this instance. A picture that a
+    provider hosts is left to the report, where it is fetched on demand.
+    """
+    summary: dict[str, Any] = report.summary_data or {}
+    if not str(summary.get("screenshot_url") or "").startswith(CAPTURE_REF_PREFIX):
+        return None
+    extra = summary.get("extra") if isinstance(summary.get("extra"), dict) else {}
+    return {
+        "job_id": job.id,
+        "report_id": report.id,
+        "observable_value": report.observable_value,
+        "plugin_name": report.plugin_name,
+        "title": str(extra.get("title") or "")[:240] or None,
+        "final_url": str(extra.get("final_url") or "")[:2048] or None,
+        "headline": str(summary.get("headline") or "")[:240] or None,
+    }
+
+
 def build_recap(root: Job, jobs: list[Job]) -> dict[str, Any]:
     """Facts and graph for a job and the pivots it spawned, as the API returns them."""
     graph = build_graph(root, jobs)
@@ -436,6 +458,12 @@ def build_recap(root: Job, jobs: list[Job]) -> dict[str, Any]:
             "prefixes": graph.labels("prefix"),
         },
         "verdicts": [_verdict_line(job, report) for job in jobs for report in job.reports],
+        "screenshots": [
+            entry
+            for job in jobs
+            for report in job.reports
+            if (entry := _screenshot_entry(job, report)) is not None
+        ],
         "graph": graph.as_dict(),
         # Scored on the root observable only: pivots are other observables.
         "xeno_score": xeno_score.compute(list(root.reports)).as_dict(),
