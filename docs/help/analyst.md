@@ -141,7 +141,15 @@ curl -s "$HOST/api/v1/jobs/$ID/reports/virustotal/raw" -H "Authorization: Bearer
 
 # A report to attach to a ticket
 curl -s "$HOST/api/v1/jobs/$ID/export?format=markdown" -H "Authorization: Bearer $TOKEN"
+
+# A standalone, printable HTML report (also the "HTML report" button on the job page)
+curl -s "$HOST/api/v1/jobs/$ID/export?format=html" -H "Authorization: Bearer $TOKEN" -o report.html
 ```
+
+The HTML report is one self-contained file: no script, no remote asset, every value
+escaped. Local page captures are embedded; screenshots hosted by a provider are not.
+On the job page, click a screenshot to enlarge it (`+` / `-` / `0` to zoom, double-click
+to toggle, `Esc` to close).
 
 `verdict` is `clean`, `suspicious`, `malicious` or `unknown`: the worst one any analyzer
 reported. `GET /api/v1/jobs/{id}/recap` gives the facts and the relation graph, and

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import uuid
 from dataclasses import dataclass
@@ -64,7 +65,7 @@ from app.services import (
     uploads,
 )
 from app.services import samples as sample_records
-from app.services.export import job_to_markdown
+from app.services.export import HTML_CSP, job_to_html, job_to_markdown
 from app.services.observables import classify, refang
 
 logger = get_logger(__name__)
@@ -864,15 +865,51 @@ async def update_tags(
     return _job_detail(job)
 
 
-@router.get("/{job_id}/export", summary="Export a job as JSON or Markdown")
+async def _stored_captures(session: DbSession, job: Any) -> dict[str, str]:
+    """Inline data URIs for the captures this instance already holds for the job.
+
+    A capture from a provider is never fetched during an export: the file would
+    then reach the provider's host at download time, and the report is only ever
+    a picture of what the instance kept.
+    """
+    images: dict[str, str] = {}
+    for report in job.reports:
+        source = str((report.summary_data or {}).get("screenshot_url") or "")
+        if not source.startswith(captures.REF_PREFIX):
+            continue
+        capture = await captures.job_capture(
+            session, job.id, source.removeprefix(captures.REF_PREFIX)
+        )
+        if capture is None or capture.image is None:
+            continue
+        if len(capture.image) > _MAX_SCREENSHOT_BYTES:
+            continue
+        encoded = base64.b64encode(capture.image).decode("ascii")
+        images[str(report.id)] = f"data:image/png;base64,{encoded}"
+    return images
+
+
+@router.get("/{job_id}/export", summary="Export a job as JSON, Markdown or HTML")
 async def export_job(
     job_id: uuid.UUID,
     session: DbSession,
     user: ExporterUser,
-    export_format: Annotated[str, Query(alias="format", pattern="^(json|markdown)$")] = "json",
+    export_format: Annotated[str, Query(alias="format", pattern="^(json|markdown|html)$")] = "json",
 ) -> Response:
     job = await _load_job(session, job_id, user)
     stem = f"xenoproxy-{job.observable_type.value}-{job.id}"
+
+    if export_format == "html":
+        return Response(
+            content=job_to_html(job, await _stored_captures(session, job)),
+            media_type="text/html; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{stem}.html"',
+                "Content-Security-Policy": HTML_CSP,
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
+        )
 
     if export_format == "markdown":
         return Response(

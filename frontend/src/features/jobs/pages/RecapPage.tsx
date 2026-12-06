@@ -24,6 +24,7 @@ import { Link, useParams } from 'react-router-dom';
 import { PageHeader } from '@/app/AppShell';
 import { Badge, Card, EmptyState, ErrorBanner, Skeleton, Stat } from '@/components/ui';
 import { JobStatusBadge, ReportStatusBadge, VerdictBadge } from '@/components/ui/verdict';
+import { ScreenshotViewer } from '@/components/ui/ScreenshotViewer';
 import { ApiError } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
 import { jobsApi } from '../api';
@@ -141,7 +142,10 @@ function CertificateSection({ recap }: { recap: Recap }) {
             </thead>
             <tbody>
               {certificates.certificates.map((cert, index) => (
-                <tr key={`${String(cert.label)}-${index}`} className="border-t border-border-subtle">
+                <tr
+                  key={`${String(cert.label)}-${index}`}
+                  className="border-t border-border-subtle"
+                >
                   <td className="break-all py-1 pr-3 font-mono">{String(cert.label)}</td>
                   <td className="break-all py-1 pr-3">{String(cert.issuer ?? '—')}</td>
                   <td className="py-1 pr-3">{String(cert.not_before ?? cert.validity ?? '—')}</td>
@@ -187,11 +191,10 @@ function ScreenshotSection({ screenshots }: { screenshots: RecapScreenshot[] }) 
             key={shot.report_id}
             className="overflow-hidden rounded-lg border border-border bg-surface-sunken"
           >
-            <img
+            <ScreenshotViewer
               src={`/api/v1/jobs/${shot.job_id}/reports/${shot.report_id}/screenshot`}
               alt={`Page capture of ${shot.observable_value} by ${shot.plugin_name}`}
-              loading="lazy"
-              className="max-h-72 w-full object-contain object-top"
+              thumbClassName="max-h-72"
             />
             <div className="space-y-0.5 border-t border-border-subtle px-3 py-2 text-xs">
               <p className="font-medium">{shot.title ?? shot.observable_value}</p>
@@ -240,10 +243,7 @@ function VerdictsSection({ recap }: { recap: Recap }) {
             </div>
             {line.headline ? <p className="mt-1 text-sm text-muted">{line.headline}</p> : null}
             <div className="mt-1.5 flex flex-wrap gap-3 text-xs">
-              <Link
-                to={`/jobs/${line.job_id}`}
-                className="text-primary hover:underline"
-              >
+              <Link to={`/jobs/${line.job_id}`} className="text-primary hover:underline">
                 {line.observable_value}
               </Link>
               {line.links.map((link) =>
@@ -289,7 +289,9 @@ export function RecapPage() {
   if (query.error || !query.data) {
     return (
       <ErrorBanner
-        message={query.error instanceof ApiError ? query.error.message : 'The info could not be loaded.'}
+        message={
+          query.error instanceof ApiError ? query.error.message : 'The info could not be loaded.'
+        }
         requestId={query.error instanceof ApiError ? query.error.requestId : undefined}
         onRetry={() => void query.refetch()}
       />
@@ -316,7 +318,9 @@ export function RecapPage() {
 
       <div className="space-y-5">
         <SubjectSection recap={recap} />
-        {recap.screenshots.length > 0 ? <ScreenshotSection screenshots={recap.screenshots} /> : null}
+        {recap.screenshots.length > 0 ? (
+          <ScreenshotSection screenshots={recap.screenshots} />
+        ) : null}
         <NetworkSection recap={recap} />
         <CertificateSection recap={recap} />
         <RegistrationSection recap={recap} />

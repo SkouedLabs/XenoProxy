@@ -35,6 +35,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '@/app/AppShell';
 import { Badge, Button, Card, ErrorBanner, Skeleton } from '@/components/ui';
 import { JsonViewer } from '@/components/ui/JsonViewer';
+import { ScreenshotViewer } from '@/components/ui/ScreenshotViewer';
 import { useToast } from '@/components/ui/Toast';
 import {
   JobStatusBadge,
@@ -450,11 +451,9 @@ function ReportPanel({ jobId, report }: { jobId: string; report: PluginReport })
           enlarged on hover and nothing in it is clickable. */}
       {summary.screenshot_url ? (
         <figure className="overflow-hidden rounded-lg border border-border bg-surface-sunken">
-          <img
+          <ScreenshotViewer
             src={`/api/v1/jobs/${jobId}/reports/${report.id}/screenshot`}
             alt={`Page capture taken by ${report.plugin_name}`}
-            loading="lazy"
-            className="max-h-96 w-full object-contain object-top"
           />
           <figcaption className="flex items-center gap-1.5 border-t border-border-subtle px-3 py-1.5 text-[11px] text-faint">
             <Camera className="h-3 w-3" aria-hidden />
@@ -596,7 +595,7 @@ export function JobDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [exporting, setExporting] = useState<'json' | 'markdown' | null>(null);
+  const [exporting, setExporting] = useState<'json' | 'markdown' | 'html' | null>(null);
 
   const query = useQuery({
     queryKey: ['job', jobId],
@@ -664,7 +663,7 @@ export function JobDetailPage() {
     return { done, total: job.reports.length };
   }, [job]);
 
-  async function download(format: 'json' | 'markdown') {
+  async function download(format: 'json' | 'markdown' | 'html') {
     setExporting(format);
     try {
       await jobsApi.download(jobId, format);
@@ -739,6 +738,13 @@ export function JobDetailPage() {
               icon={<FileText className="h-4 w-4" aria-hidden />}
             >
               Markdown
+            </Button>
+            <Button
+              onClick={() => void download('html')}
+              loading={exporting === 'html'}
+              icon={<FileText className="h-4 w-4" aria-hidden />}
+            >
+              HTML report
             </Button>
             <Button
               onClick={() => void download('json')}

@@ -132,6 +132,8 @@ export interface JobFilters {
   derived?: boolean;
 }
 
+const EXPORT_EXTENSION = { json: 'json', markdown: 'md', html: 'html' } as const;
+
 export const jobsApi = {
   list: (filters: JobFilters) => api.get<Page<JobSummary>>('/jobs', { ...filters }),
   get: (jobId: string) => api.get<JobDetail>(`/jobs/${jobId}`),
@@ -149,9 +151,9 @@ export const jobsApi = {
   retryReport: (jobId: string, reportId: string) =>
     api.post<JobDetail>(`/jobs/${jobId}/reports/${reportId}/retry`),
   stats: () => api.get<JobStats>('/jobs/stats/overview'),
-  download: (jobId: string, format: 'json' | 'markdown') =>
+  download: (jobId: string, format: 'json' | 'markdown' | 'html') =>
     apiDownload(
       `/jobs/${jobId}/export?format=${format}`,
-      `xenoproxy-${jobId}.${format === 'json' ? 'json' : 'md'}`,
+      `xenoproxy-${jobId}.${EXPORT_EXTENSION[format]}`,
     ),
 };
