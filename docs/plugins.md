@@ -178,6 +178,30 @@ a file: a submission can be published, or tip off whoever watches the infrastruc
 Verified against mocks only. The endpoints follow each provider's documented API, and none
 of them has been run against a live account or instance yet.
 
+### Your own threat intelligence (alpha)
+
+Two analyzers ask platforms you run yourself what they already know. Both are off the
+public internet by default, and both skip records that XenoProxy wrote itself, so a verdict
+is not read back as independent evidence.
+
+- `opencti_lookup` (OpenCTI): searches the observable in your platform and reads the score
+  (`x_opencti_score`) and confidence its analysts recorded. A score from `malicious_score`
+  (70 by default) is Malicious, from `suspicious_score` (40) Suspicious, and below that the
+  `low_score_verdict` option applies (Clean by default, or Unknown). No record is Unknown.
+  The platform URL and an API token of a user or connector account are required. Hashes are
+  searched under their MD5, SHA-1 or SHA-256 key. Records labelled `xenoproxy` or
+  `xenoproxy-verdict-*` (written by the OpenCTI export connector) are ignored.
+- `splunk_lookup` (Splunk): one exact-match search per lookup table you configure, in the
+  form `lookup:field:verdict`, comma-separated, for example
+  `threat_ips:ip:malicious,corp_assets:ip:unknown`. Each table gives the verdict you chose
+  for it, and the worst one wins: a threat feed says Malicious, an allow-list says Clean, an
+  inventory says Unknown (context only). The value is escaped and `*` is not a wildcard.
+  The management URL (port 8089 by default) and a token with read access to the lookups are
+  required. Nothing is indexed or written.
+
+Both are TLP:AMBER at most, and both are verified against mocks only: neither has been run
+against a live platform yet.
+
 ### Skouedlabs RDAP Proxy (alpha)
 
 `skouedlabs_rdap` asks your own RDAP/WHOIS proxy for an IP address, a domain (or a URL's

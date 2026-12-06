@@ -9,7 +9,7 @@ from app.models.job import ReportStatus, Verdict
 from app.plugins.analyzer.otx import OtxAnalyzer
 from app.services.observables import classify
 
-_KEY = "otx-test-key-0123456789"
+_KEY = "placeholder-otx"
 
 
 def _pulses(count: int) -> dict:

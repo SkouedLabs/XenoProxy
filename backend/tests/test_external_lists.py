@@ -194,3 +194,39 @@ def test_hard_block_wins_over_an_imported_list(lists_dir: Path) -> None:
     assert result.malicious_score == 100
     external = [veto for veto in result.explanation.vetoes if veto.kind == "external_list"]
     assert external and not external[0].applied
+
+
+def test_a_second_import_of_the_same_list_is_refused_while_one_runs(lists_dir: Path) -> None:
+    assert external_lists.begin_import("nsrl") is True
+    assert external_lists.begin_import("nsrl") is False
+    assert external_lists.is_importing("nsrl")
+    assert external_lists.status()["lists"][1]["importing"] is True
+    external_lists.finish_import("nsrl")
+    assert external_lists.begin_import("nsrl") is True
+    external_lists.finish_import("nsrl")
+
+
+def test_a_failed_background_import_is_reported_in_the_status(lists_dir: Path) -> None:
+    import asyncio
+
+    from app.api.v1 import xeno_lists
+
+    bad = _write(lists_dir, "broken.csv", "1,example.com\n")
+    external_lists.begin_import("tranco")
+    asyncio.run(xeno_lists._run_import("tranco", bad, 0))  # top_n 0 is refused
+    tranco = external_lists.status()["lists"][0]
+    assert tranco["importing"] is False
+    assert "top_n must be between" in (tranco["last_error"] or "")
+
+
+def test_a_successful_background_import_clears_the_running_flag(lists_dir: Path) -> None:
+    import asyncio
+
+    from app.api.v1 import xeno_lists
+
+    source = _write(lists_dir, "ok.csv", "1,example.com\n")
+    external_lists.begin_import("tranco")
+    asyncio.run(xeno_lists._run_import("tranco", source, 5))
+    tranco = external_lists.status()["lists"][0]
+    assert tranco["loaded"] is True
+    assert tranco["importing"] is False and tranco["last_error"] is None

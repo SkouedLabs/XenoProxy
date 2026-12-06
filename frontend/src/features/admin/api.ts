@@ -59,11 +59,19 @@ export interface PlaybookPayload {
 export const adminApi = {
   /** The Xeno-Score reference lists (Tranco, NSRL) and the files waiting to import. */
   xenoScoreLists: () => api.get<XenoReferenceLists>('/admin/xeno-score/lists'),
+  /** Starts the import in the background; follow it with `xenoScoreLists`. */
   importXenoScoreList: (id: XenoReferenceList['id'], body: { file: string; top_n?: number }) =>
-    api.post<XenoReferenceLists & { entries: number }>(
+    api.post<XenoReferenceLists & { started: boolean }>(
       `/admin/xeno-score/lists/${id}/import`,
       body,
     ),
+  /** The entry an observable matches on a reference list, for the score preview. */
+  xenoScoreListMatch: (id: XenoReferenceList['id'], value: string, kind: string) =>
+    api.get<{ matched: string | null }>('/admin/xeno-score/lists/match', {
+      list_id: id,
+      value,
+      kind,
+    }),
   clearXenoScoreList: (id: XenoReferenceList['id']) =>
     api.delete<XenoReferenceLists>(`/admin/xeno-score/lists/${id}`),
   /** Every plugin, or only those of one type. */

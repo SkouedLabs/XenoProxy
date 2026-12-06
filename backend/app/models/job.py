@@ -217,6 +217,9 @@ class PluginReport(Base):
     execution_time_ms: Mapped[int | None] = mapped_column(Integer)
     from_cache: Mapped[bool] = mapped_column(Boolean, default=False)
     cached_from_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # How the plugin's requests left: a proxy profile name, "direct" or "cache". None when
+    # no request was made, or for a report written before this was recorded.
+    route: Mapped[str | None] = mapped_column(String(64))
     # Observables a pivot derived, and the child jobs they produced.
     derived_observables: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     spawned_job_ids: Mapped[list[uuid.UUID]] = mapped_column(

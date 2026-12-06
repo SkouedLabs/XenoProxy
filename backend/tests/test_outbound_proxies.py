@@ -172,3 +172,61 @@ def test_a_new_password_replaces_the_stored_one_and_removed_profiles_are_dropped
     }
     merged = app_settings.merge_secrets("network", incoming, current)
     assert merged["proxy_passwords"] == {"egress": "rotated-pass"}
+
+
+def _route_of(analyzer: str, tlp: Tlp | str = Tlp.AMBER, through=(), direct_url="") -> str | None:
+    with http_client.analyzer_scope(analyzer, tlp, through) as trace:
+        http_client._client_kwargs(5.0, url="https://api.example.com/")
+        if direct_url:
+            http_client._client_kwargs(5.0, url=direct_url)
+        return trace.label
+
+
+def test_route_records_the_assigned_profile_name_only():
+    http_client.set_network(_network())
+    label = _route_of("shodan")
+    assert label == "egress"
+    assert "s3cret" not in label and "internal" not in label
+
+
+def test_route_records_the_default_profile():
+    http_client.set_network(_network())
+    assert _route_of("greynoise") == "gateway"
+
+
+def test_route_records_a_job_forced_profile():
+    http_client.set_network(_network())
+    assert _route_of("greynoise", through=("tor",)) == "tor"
+
+
+def test_route_is_direct_without_any_proxy():
+    http_client.set_network(None)
+    assert _route_of("greynoise") == "direct"
+
+
+def test_route_is_empty_when_no_request_is_made():
+    http_client.set_network(_network())
+    with http_client.analyzer_scope("yara_local", Tlp.AMBER) as trace:
+        pass
+    assert trace.label is None
+
+
+def test_route_is_mixed_when_requests_differ():
+    http_client.set_network(_network(proxy_default="gateway"))
+    # A bypassed host leaves directly while the other request uses the proxy.
+    network = _network(proxy_assignments={})
+    http_client.set_network(network)
+    with http_client.analyzer_scope("greynoise", Tlp.AMBER) as trace:
+        http_client._client_kwargs(5.0, url="https://api.example.com/")
+        http_client._note_route("direct")
+    assert trace.label == http_client.MIXED_ROUTE
+
+
+def test_red_without_an_approved_profile_is_still_refused_and_records_nothing():
+    http_client.set_network(_network())
+    with (
+        http_client.analyzer_scope("otx", Tlp.RED) as trace,
+        pytest.raises(OutboundRequestError),
+    ):
+        http_client._client_kwargs(5.0, url="https://api.example.com/")
+    assert trace.label is None

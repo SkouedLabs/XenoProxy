@@ -115,6 +115,7 @@ class PluginReportOut(BaseModel):
     errors: str | None
     execution_time_ms: int | None
     from_cache: bool
+    route: str | None = None
     derived_observables: list[dict[str, Any]]
     spawned_job_ids: list[uuid.UUID]
     created_at: datetime

@@ -22,6 +22,10 @@
 6. Tick **Send every request through a proxy** (off by default, shown only when the
    administrator configured proxy profiles) and pick the profiles. Several profiles are
    spread over the analyzers; one profile carries everything. Page captures are not covered.
+   Whatever you choose, the job page shows how the search actually left: a summary beside the
+   verdict (for example "6 via tor · 2 direct · 1 from cache") and a small badge on each
+   plugin card. A warning colour means a request went out directly. Local plugins send
+   nothing and carry no badge, and a job run before this was recorded shows no summary.
 7. Run the analysis. The job page updates itself until every plugin finishes.
    **Stop** halts a run you launched by mistake: nothing further starts, and the
    results already in are kept.
@@ -46,6 +50,21 @@ reliabilities, decay and lists.
 The overview groups the reports by phase — Analyzers, then Exports, then Pivots
 — in the order they ran. Each plugin also has its own tab with the normalised
 summary and the raw provider payload underneath.
+
+**Registration date.** On a domain job the banner shows "Registered <date> · N days ago"
+when an analyzer read the registration date (`dns_records` or `skouedlabs_rdap` today). The
+age is counted when you open the page, not when the scan ran, so an old job does not show a
+stale age. Hover the badge to see which plugin read the date. A young domain is a useful
+signal, but the date is registry data: it is context, not a verdict.
+
+**The detection graph.** The "Relations" view draws the job as a left-to-right graph: the
+observable, the sources that looked at it, what they found, and what that led to. Select an
+element to light up the path back to the start and everything it led to; the path is also
+written out as a chain, with the step and plugin that reached each element. Use the chips
+above the graph to hide or show element kinds. Ports, technologies and tags are hidden by
+default because one address can expose dozens of them. A dashed outline is a source that
+returned no result. The same relations are listed in a table underneath, so the graph is
+never the only way to read them.
 
 A plugin marked **Failed** did not answer: no credential, a timeout, or the
 provider's quota. The rest of the job is unaffected and the job shows as

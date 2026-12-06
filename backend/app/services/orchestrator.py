@@ -740,9 +740,9 @@ async def _run_analyzer(
     report.status = ReportStatus.RUNNING
     await session.commit()
 
-    with http_client.analyzer_scope(plugin_name, plan.tlp, plan.proxy_profiles):
+    with http_client.analyzer_scope(plugin_name, plan.tlp, plan.proxy_profiles) as trace:
         result = await built.plugin.execute(plan.observable)
-    await _store_result(session, report_id, result)
+    await _store_result(session, report_id, result, route=trace.label)
 
 
 async def _build_context(
@@ -843,9 +843,11 @@ async def _run_connector_phase(
                     return
 
                 await _mark(session, report_id, ReportStatus.RUNNING, None)
-                with http_client.analyzer_scope(plugin_name, plan.tlp, plan.proxy_profiles):
+                with http_client.analyzer_scope(
+                    plugin_name, plan.tlp, plan.proxy_profiles
+                ) as trace:
                     result = await connector.execute(context)
-                await _store_result(session, report_id, result)
+                await _store_result(session, report_id, result, route=trace.label)
             except Exception as exc:
                 logger.error("connector_crashed", plugin=plugin_name, error=str(exc))
                 await session.rollback()
@@ -916,8 +918,11 @@ async def _run_pivot_phase(
                     continue
 
                 await _mark(session, report_id, ReportStatus.RUNNING, None)
-                with http_client.analyzer_scope(plugin_name, plan.tlp, plan.proxy_profiles):
+                with http_client.analyzer_scope(
+                    plugin_name, plan.tlp, plan.proxy_profiles
+                ) as trace:
                     result = await pivot.execute(context)
+                route = trace.label
             except Exception as exc:
                 logger.error("pivot_crashed", plugin=plugin_name, error=str(exc))
                 await session.rollback()
@@ -938,7 +943,7 @@ async def _run_pivot_phase(
         spawned_total += len(created)
 
         async with session_factory() as session:
-            await _store_result(session, report_id, result, spawned_job_ids=created)
+            await _store_result(session, report_id, result, spawned_job_ids=created, route=route)
             if not pivots_enabled and result.derived:
                 report = await _load_report(session, report_id)
                 if report is not None:
@@ -1049,8 +1054,9 @@ async def _store_result(
     result: PluginResult,
     *,
     spawned_job_ids: list[uuid.UUID] | None = None,
+    route: str | None = None,
 ) -> None:
-    """Write a plugin's outcome onto its report."""
+    """Write a plugin's outcome onto its report, with the route its requests took."""
     report = await _load_report(session, report_id)
     if report is None:
         return
@@ -1060,6 +1066,7 @@ async def _store_result(
     report.errors = result.error
     report.execution_time_ms = result.execution_time_ms
     report.from_cache = False
+    report.route = route
     report.derived_observables = [entry.as_dict() for entry in result.derived]
     report.spawned_job_ids = spawned_job_ids or []
     report.finished_at = datetime.now(UTC)

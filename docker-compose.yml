@@ -102,12 +102,18 @@ services:
         for path in [yara_rules, yara_rules / 'custom']:
             os.chown(path, BACKEND_UID, BACKEND_UID)
             os.chmod(path, 0o750)
+        score_lists = pathlib.Path('/srv/score_lists')
+        (score_lists / 'import').mkdir(parents=True, exist_ok=True)
+        for path in [score_lists, score_lists / 'import']:
+            os.chown(path, BACKEND_UID, BACKEND_UID)
+            os.chmod(path, 0o750)
         print('secrets ready', flush=True)
     volumes:
       - secrets:/run/secrets
       - plugins:/srv/plugins
       - uploads:/srv/uploads
       - yara_rules:/srv/yara_rules
+      - score_lists:/srv/score_lists
     restart: "no"
 
   database:
@@ -272,6 +278,10 @@ services:
       # folder here instead, e.g. ./yara-rules:/app/yara_rules, to manage them
       # in place); pulled public rulesets land in sources/.
       - yara_rules:/app/yara_rules
+      # Xeno-Score reference lists (Tranco, NSRL). Copy the vendor file into
+      # import/ (docker cp, or bind-mount a host folder here), then import it
+      # from Admin, Xeno-Score. The imported lists are stored next to it.
+      - score_lists:/app/score_lists
     tmpfs:
       - /tmp:size=64m,mode=1777
     # `outbound` is only for the assistant's connection test and chat, which run
@@ -327,6 +337,8 @@ services:
       # plain address lists. Read-only here; populate the volume (or bind-mount a host
       # folder, e.g. ./crypto-intel:/app/crypto_intel:ro) from outside the stack.
       - crypto_intel:/app/crypto_intel:ro
+      # Imported by the API; read here when a recap computes the Xeno-Score.
+      - score_lists:/app/score_lists:ro
     tmpfs:
       - /tmp:size=64m,mode=1777
     networks: [data, outbound, capture]
@@ -437,3 +449,4 @@ volumes:
   uploads:
   crypto_intel:
   yara_rules:
+  score_lists:

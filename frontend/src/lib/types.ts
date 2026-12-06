@@ -112,6 +112,9 @@ export interface PluginReport {
   errors: string | null;
   execution_time_ms: number | null;
   from_cache: boolean;
+  /** How the requests left: a proxy profile name, "direct", "network proxy", "mixed" or "cache".
+   * Null when the plugin made no request, or for a report written before this was recorded. */
+  route?: string | null;
   /** Observables a pivot derived, and the child jobs they produced. */
   derived_observables: DerivedObservable[];
   spawned_job_ids: string[];
@@ -323,6 +326,10 @@ export interface XenoReferenceList {
   source: string | null;
   imported_at: string | null;
   top_n: number | null;
+  /** An import of this list is running in the background. */
+  importing: boolean;
+  /** Why the last background import failed, if it did. */
+  last_error: string | null;
 }
 
 export interface XenoReferenceLists {

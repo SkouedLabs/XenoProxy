@@ -157,8 +157,27 @@ _scope: ContextVar[tuple[str, str, tuple[str, ...]] | None] = ContextVar(
 )
 
 
+class RouteTrace:
+    """The route a plugin's requests actually took, read back by the orchestrator.
+
+    `label` is the proxy profile name, "direct", "network proxy" (the global outbound
+    proxy, no profile) or "mixed" (several of those). It stays None when the plugin made
+    no outbound request (a local analyzer). Only the profile name is kept, never the
+    proxy address or its credentials.
+    """
+
+    __slots__ = ("label",)
+
+    def __init__(self) -> None:
+        self.label: str | None = None
+
+
+MIXED_ROUTE = "mixed"
+_trace: ContextVar[RouteTrace | None] = ContextVar("outbound_trace", default=None)
+
+
 @contextmanager
-def analyzer_scope(analyzer: str, tlp: Any, through: Sequence[str] = ()) -> Iterator[None]:
+def analyzer_scope(analyzer: str, tlp: Any, through: Sequence[str] = ()) -> Iterator[RouteTrace]:
     """Route every request made in this block according to the analyzer's proxy.
 
     The orchestrator wraps each plugin run in it. The scope lives in a context
@@ -168,10 +187,13 @@ def analyzer_scope(analyzer: str, tlp: Any, through: Sequence[str] = ()) -> Iter
     submitted. When it is not empty it replaces the analyzer assignments and the
     default: every request of the job leaves through one of those profiles.
     """
+    trace = RouteTrace()
     token = _scope.set((analyzer, str(getattr(tlp, "value", tlp)).lower(), tuple(through)))
+    trace_token = _trace.set(trace)
     try:
-        yield
+        yield trace
     finally:
+        _trace.reset(trace_token)
         _scope.reset(token)
 
 
@@ -198,6 +220,17 @@ def _chosen_profile() -> _Profile | None:
     return profile
 
 
+def _note_route(label: str) -> None:
+    """Record one request's route; routes that differ within one plugin read "mixed"."""
+    trace = _trace.get()
+    if trace is None:
+        return
+    if trace.label is None or trace.label == label:
+        trace.label = label
+    else:
+        trace.label = MIXED_ROUTE
+
+
 def available_profiles() -> list[tuple[str, bool]]:
     """The profile names a job may choose, each with whether it is approved for RED.
 
@@ -221,12 +254,15 @@ def capture_proxy(tlp: Any) -> str | None:
         # Re-entering the scope here would discard them.
         profile = _chosen_profile()
     if profile is not None:
+        _note_route(profile.name)
         return profile.proxy
     if str(getattr(tlp, "value", tlp)).lower() == "red":
         raise OutboundRequestError(
             "TLP:RED screenshots need a proxy profile approved for RED material"
         )
-    return current_route().proxy
+    proxy = current_route().proxy
+    _note_route("network proxy" if proxy else "direct")
+    return proxy
 
 
 def _ssl_context(ca_bundle: str) -> ssl.SSLContext:
@@ -366,6 +402,7 @@ def _client_kwargs(
 ) -> dict[str, Any]:
     effective = route or current_route()
     proxy = effective.proxy
+    chosen: _Profile | None = None
     if route is None:
         chosen = _chosen_profile()
         if chosen is not None:
@@ -380,6 +417,9 @@ def _client_kwargs(
     }
     if proxy and not (url and _bypasses_proxy(url, effective.no_proxy)):
         kwargs["proxy"] = proxy
+        _note_route(chosen.name if chosen is not None else "network proxy")
+    else:
+        _note_route("direct")
     return kwargs
 
 

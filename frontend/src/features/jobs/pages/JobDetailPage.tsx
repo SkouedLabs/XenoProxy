@@ -544,6 +544,14 @@ function ReportCard({
             <VerdictBadge verdict={report.summary_data.verdict} />
           ) : null}
           {report.from_cache ? <Badge tone="info">cache</Badge> : null}
+          {routeLabel(report.route) ? (
+            <Badge
+              tone={report.route === 'direct' || report.route === 'mixed' ? 'warning' : 'info'}
+              title="How this plugin's requests left XenoProxy"
+            >
+              {routeLabel(report.route)}
+            </Badge>
+          ) : null}
         </span>
         <span className="line-clamp-3 text-xs text-muted">{line ?? 'No summary.'}</span>
       </button>
@@ -598,6 +606,40 @@ const REGISTRATION_DATE = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium'
  * Only analyzers that report a registration event count, and only for a domain:
  * an IP's "registration" is its allocation, which would read as a date for the wrong thing.
  */
+/** One report's route as a short label, or null when nothing went out (local plugin, old report). */
+function routeLabel(route: string | null | undefined): string | null {
+  if (!route || route === 'cache') return null;
+  if (route === 'direct') return 'direct';
+  if (route === 'mixed') return 'mixed routes';
+  return `via ${route}`;
+}
+
+/** How many reports left through each route, so an analyst sees at a glance whether a
+ * search was anonymised. Reports that made no request are not counted. */
+function RouteSummary({ reports }: { reports: PluginReport[] }) {
+  const counts = new Map<string, number>();
+  for (const report of reports) {
+    if (!report.route) continue;
+    const key = report.route === 'cache' ? 'cache' : (routeLabel(report.route) ?? report.route);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  if (counts.size === 0) return null;
+  const parts = [...counts.entries()].map(([label, n]) =>
+    label === 'cache' ? `${n} from cache` : `${n} ${label}`,
+  );
+  const exposed = [...counts.keys()].some(
+    (label) => label === 'direct' || label === 'mixed routes',
+  );
+  return (
+    <Badge
+      tone={exposed ? 'warning' : 'info'}
+      title="How each plugin's requests left XenoProxy. Cached results made no new request."
+    >
+      {parts.join(' · ')}
+    </Badge>
+  );
+}
+
 function registrationOf(
   reports: PluginReport[],
 ): { date: string; days: number; source: string } | null {
@@ -849,7 +891,9 @@ export function JobDetailPage() {
           {job.proxy_profiles?.length ? (
             <Badge tone="info">Via proxy: {job.proxy_profiles.join(', ')}</Badge>
           ) : null}
-          {(job.summary?.analyzers_from_cache ?? 0) > 0 ? (
+          {job.reports.some((report) => report.route) ? (
+            <RouteSummary reports={job.reports} />
+          ) : (job.summary?.analyzers_from_cache ?? 0) > 0 ? (
             <Badge tone="info">
               <Database className="h-3 w-3" aria-hidden />
               {job.summary.analyzers_from_cache} from cache

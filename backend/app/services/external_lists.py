@@ -88,6 +88,12 @@ LISTS: dict[str, ListSpec] = {
 }
 
 _lock = threading.Lock()
+# Imports in progress and the last failure per list, so a background import can be
+# followed from the status endpoint. Kept in memory: a restart simply forgets them.
+# A separate lock: `_lock` is held for the whole of an import, and the status must not wait.
+_state_lock = threading.Lock()
+_running: set[str] = set()
+_last_error: dict[str, str] = {}
 
 
 def spec_for(list_id: str) -> ListSpec | None:
@@ -162,6 +168,28 @@ def match(list_id: str, observable: str, kind: str) -> str | None:
         connection.close()
 
 
+def begin_import(list_id: str) -> bool:
+    """Mark a list as importing. False when an import of that list is already running."""
+    with _state_lock:
+        if list_id in _running:
+            return False
+        _running.add(list_id)
+        _last_error.pop(list_id, None)
+        return True
+
+
+def is_importing(list_id: str) -> bool:
+    with _state_lock:
+        return list_id in _running
+
+
+def finish_import(list_id: str, error: str | None = None) -> None:
+    with _state_lock:
+        _running.discard(list_id)
+        if error:
+            _last_error[list_id] = error
+
+
 def status() -> dict[str, Any]:
     """What is loaded for each list, and which files are waiting in the import folder."""
     loaded: dict[str, dict[str, Any]] = {}
@@ -201,6 +229,8 @@ def status() -> dict[str, Any]:
                 "source": info["source"] if info else None,
                 "imported_at": info["imported_at"] if info else None,
                 "top_n": info["top_n"] if info else None,
+                "importing": spec.id in _running,
+                "last_error": _last_error.get(spec.id),
             }
         )
     return {"lists": lists, "import_files": files}

@@ -62,3 +62,16 @@ def test_the_job_choice_beats_assignments_and_is_stable(monkeypatch) -> None:
         first = http_client._chosen_profile()
     with http_client.analyzer_scope("vt", Tlp.AMBER, ("a", "b")):
         assert http_client._chosen_profile() is first
+
+
+def test_a_cached_report_is_marked_with_the_cache_route() -> None:
+    from types import SimpleNamespace
+
+    from app.models.job import ReportStatus
+    from app.services import cache
+
+    source = SimpleNamespace(id="a", raw_output={}, summary_data={}, finished_at=None, route="tor")
+    target = SimpleNamespace(route=None)
+    cache.clone_into_report(source, target)  # type: ignore[arg-type]
+    assert target.route == "cache"
+    assert target.status is ReportStatus.SUCCESS

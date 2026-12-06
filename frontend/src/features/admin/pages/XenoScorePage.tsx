@@ -9,7 +9,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Plus, RotateCcw, Save, Search, Undo2, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { PageHeader } from '@/app/AppShell';
 import { Badge, Button, Card, ErrorBanner, Input, Select, Skeleton, Toggle } from '@/components/ui';
@@ -150,7 +150,7 @@ function listHit(list: XenoScoreListEntry[], observable: string): XenoScoreListE
 }
 
 /** Mirror of the server computation, applied to the answers typed in the preview. */
-function simulate(cfg: XenoScoreSettings, sample: Sample) {
+function simulate(cfg: XenoScoreSettings, sample: Sample, reference: string | null = null) {
   const strength: Partial<Record<Verdict, number>> = {
     clean: 0,
     suspicious: cfg.strength_suspicious / 100,
@@ -176,8 +176,9 @@ function simulate(cfg: XenoScoreSettings, sample: Sample) {
   const raw = sources === 0 ? null : clamp(Math.round((1 - survival) * 100), 0, 100);
   const hard = listHit(cfg.hardlist, sample.observable);
   const allowed = listHit(cfg.allowlist, sample.observable);
-  const veto = hard ? 'hard-block list' : allowed ? 'allowlist' : null;
-  const score = hard ? 100 : allowed ? 0 : raw;
+  // Same order as the server: hard-block, then allowlist, then an imported reference list.
+  const veto = hard ? 'hard-block list' : allowed ? 'allowlist' : reference;
+  const score = hard ? 100 : allowed || reference ? 0 : raw;
   let band: Verdict = 'unknown';
   if (score !== null && (veto || sources >= cfg.min_sources)) {
     band = 'clean';
@@ -407,14 +408,57 @@ function ListEditor({
 }
 
 const LISTS_KEY = ['admin', 'xeno-score', 'lists'];
+const MATCH_KEY = ['admin', 'xeno-score', 'list-match'];
+
+/** Which imported list the preview checks, by observable type, when its switch is on. */
+function referenceListFor(cfg: XenoScoreSettings, kind: string): XenoReferenceList['id'] | null {
+  if (cfg.tranco_veto && (kind === 'domain' || kind === 'url')) return 'tranco';
+  if (cfg.nsrl_veto && (kind === 'hash' || kind === 'file')) return 'nsrl';
+  return null;
+}
+
+/** A value that follows `value` once it has stopped changing for `delay` ms. */
+function useDebounced<T>(value: T, delay: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), delay);
+    return () => window.clearTimeout(timer);
+  }, [value, delay]);
+  return settled;
+}
 
 /** Import the Tranco and NSRL files placed on the server. Nothing is downloaded. */
 function ReferenceListsCard() {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const lists = useQuery({ queryKey: LISTS_KEY, queryFn: adminApi.xenoScoreLists });
+  // An import runs in the background on the server: poll while one is running.
+  const lists = useQuery({
+    queryKey: LISTS_KEY,
+    queryFn: adminApi.xenoScoreLists,
+    refetchInterval: (query) =>
+      query.state.data?.lists.some((list) => list.importing) ? 2000 : false,
+  });
   const [files, setFiles] = useState<Record<string, string>>({});
   const [topN, setTopN] = useState<Record<string, string>>({});
+  const running = useRef<Set<string>>(new Set());
+
+  // Tell the administrator when a background import they followed here ends.
+  useEffect(() => {
+    for (const list of lists.data?.lists ?? []) {
+      if (list.importing) {
+        running.current.add(list.id);
+      } else if (running.current.delete(list.id)) {
+        if (list.last_error) toast.error(`${list.label}: import failed`, list.last_error);
+        else
+          toast.success(
+            'Reference list imported',
+            `${list.entries.toLocaleString()} entries in ${list.label}.`,
+          );
+        // The preview's matches may have changed with the new list.
+        void queryClient.invalidateQueries({ queryKey: MATCH_KEY });
+      }
+    }
+  }, [lists.data, toast, queryClient]);
 
   const refresh = (data: { lists: XenoReferenceList[]; import_files: string[] }) =>
     queryClient.setQueryData(LISTS_KEY, data);
@@ -424,10 +468,7 @@ function ReferenceListsCard() {
       adminApi.importXenoScoreList(id, { file, top_n: top }),
     onSuccess: (data, vars) => {
       refresh(data);
-      toast.success(
-        'Reference list imported',
-        `${data.entries.toLocaleString()} entries from ${vars.file}.`,
-      );
+      toast.success('Import started', `Reading ${vars.file}; this page updates when it is done.`);
     },
     onError: (error) =>
       toast.error(
@@ -440,9 +481,14 @@ function ReferenceListsCard() {
     mutationFn: (id: XenoReferenceList['id']) => adminApi.clearXenoScoreList(id),
     onSuccess: (data) => {
       refresh(data);
+      void queryClient.invalidateQueries({ queryKey: MATCH_KEY });
       toast.success('Reference list cleared', 'Its veto no longer applies.');
     },
-    onError: () => toast.error('The list could not be cleared'),
+    onError: (error) =>
+      toast.error(
+        'The list could not be cleared',
+        error instanceof ApiError ? error.message : undefined,
+      ),
   });
 
   return (
@@ -473,8 +519,14 @@ function ReferenceListsCard() {
                   <Badge>
                     {list.loaded ? `${list.entries.toLocaleString()} entries` : 'Not imported'}
                   </Badge>
+                  {list.importing && <Badge>Importing…</Badge>}
                 </div>
                 <p className="mt-1 text-xs text-muted">{list.note}</p>
+                {list.last_error && !list.importing && (
+                  <p className="mt-1 text-xs text-danger" role="alert">
+                    {list.last_error}
+                  </p>
+                )}
                 {list.loaded && (
                   <p className="mt-1 text-xs text-muted">
                     From {list.source}, imported {new Date(list.imported_at ?? '').toLocaleString()}
@@ -507,7 +559,7 @@ function ReferenceListsCard() {
                   )}
                   <Button
                     variant="secondary"
-                    disabled={!file || importList.isPending}
+                    disabled={!file || importList.isPending || list.importing}
                     onClick={() =>
                       importList.mutate({
                         id: list.id,
@@ -521,7 +573,7 @@ function ReferenceListsCard() {
                   {list.loaded && (
                     <Button
                       variant="ghost"
-                      disabled={clear.isPending}
+                      disabled={clear.isPending || list.importing}
                       onClick={() => clear.mutate(list.id)}
                     >
                       Clear
@@ -600,7 +652,21 @@ export function XenoScorePage() {
     (row) => needle === '' || row.name.includes(needle) || row.label.toLowerCase().includes(needle),
   );
 
-  const preview = useMemo(() => simulate(cfg, sample), [cfg, sample]);
+  // The imported lists live on the server: ask it whether the typed observable is on one.
+  const referenceId = referenceListFor(cfg, sample.kind);
+  const typed = useDebounced(sample.observable.trim(), 400);
+  const referenceMatch = useQuery({
+    queryKey: [...MATCH_KEY, referenceId, sample.kind, typed],
+    queryFn: () => adminApi.xenoScoreListMatch(referenceId!, typed, sample.kind),
+    enabled: referenceId !== null && typed !== '',
+    staleTime: 60_000,
+  });
+  const reference =
+    referenceId !== null && typed !== '' && referenceMatch.data?.matched
+      ? `reference list (${referenceId === 'tranco' ? 'Tranco' : 'NSRL'}: ${referenceMatch.data.matched})`
+      : null;
+
+  const preview = useMemo(() => simulate(cfg, sample, reference), [cfg, sample, reference]);
 
   if (settings.isLoading) {
     return (

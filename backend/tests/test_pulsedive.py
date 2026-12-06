@@ -13,7 +13,7 @@ _ENDPOINT = "https://pulsedive.com/api/info.php"
 
 
 def _analyzer() -> PulsediveAnalyzer:
-    return PulsediveAnalyzer(options={}, secrets={"api_key": "pd_test_key_0123456789"})
+    return PulsediveAnalyzer(options={}, secrets={"api_key": "placeholder-pulsedive"})
 
 
 @respx.mock
