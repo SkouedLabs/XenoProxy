@@ -13,6 +13,8 @@ import type {
   Role,
   UserCreated,
   UserDetail,
+  XenoReferenceList,
+  XenoReferenceLists,
 } from '@/lib/types';
 
 export interface UserPayload {
@@ -55,13 +57,21 @@ export interface PlaybookPayload {
 }
 
 export const adminApi = {
+  /** The Xeno-Score reference lists (Tranco, NSRL) and the files waiting to import. */
+  xenoScoreLists: () => api.get<XenoReferenceLists>('/admin/xeno-score/lists'),
+  importXenoScoreList: (id: XenoReferenceList['id'], body: { file: string; top_n?: number }) =>
+    api.post<XenoReferenceLists & { entries: number }>(
+      `/admin/xeno-score/lists/${id}/import`,
+      body,
+    ),
+  clearXenoScoreList: (id: XenoReferenceList['id']) =>
+    api.delete<XenoReferenceLists>(`/admin/xeno-score/lists/${id}`),
   /** Every plugin, or only those of one type. */
   plugins: (pluginType?: PluginType) =>
     api.get<Plugin[]>('/admin/plugins', pluginType ? { plugin_type: pluginType } : undefined),
   patchPlugin: (name: string, patch: PluginConfigPatch) =>
     api.patch<Plugin>(`/admin/plugins/${name}`, patch),
-  healthcheck: (name: string) =>
-    api.post<HealthCheckResult>(`/admin/plugins/${name}/healthcheck`),
+  healthcheck: (name: string) => api.post<HealthCheckResult>(`/admin/plugins/${name}/healthcheck`),
   setSecret: (name: string, secret: string, value: string) =>
     api.put<{ message: string; details: { hint?: string } }>(
       `/admin/plugins/${name}/secrets/${secret}`,
@@ -87,10 +97,8 @@ export const adminApi = {
   ) => api.patch<UserDetail>(`/admin/users/${id}`, patch),
   setUserGroups: (id: string, groupIds: string[]) =>
     api.put<UserDetail>(`/admin/users/${id}/groups`, { group_ids: groupIds }),
-  resetUserPassword: (id: string) =>
-    api.post<UserCreated>(`/admin/users/${id}/reset-password`),
-  clearUserMfa: (id: string) =>
-    api.post<{ message: string }>(`/admin/users/${id}/clear-mfa`),
+  resetUserPassword: (id: string) => api.post<UserCreated>(`/admin/users/${id}/reset-password`),
+  clearUserMfa: (id: string) => api.post<{ message: string }>(`/admin/users/${id}/clear-mfa`),
   deleteUser: (id: string) => api.delete<{ message: string }>(`/admin/users/${id}`),
 
   // --- groups ---

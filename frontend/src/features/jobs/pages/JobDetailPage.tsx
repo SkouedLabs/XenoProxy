@@ -37,7 +37,7 @@ import { Badge, Button, Card, ErrorBanner, Skeleton } from '@/components/ui';
 import { JsonViewer } from '@/components/ui/JsonViewer';
 import { ScreenshotViewer } from '@/components/ui/ScreenshotViewer';
 import { useToast } from '@/components/ui/Toast';
-import { XenoScoreBadge } from '@/components/ui/XenoScoreBadge';
+import { XenoScoreBadge, XenoScoreExplanationPanel } from '@/components/ui/XenoScoreBadge';
 import {
   JobStatusBadge,
   ObservableTypeBadge,
@@ -590,6 +590,50 @@ function PhaseGrid({
   );
 }
 
+const REGISTRATION_DATE = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
+
+/**
+ * The registration date an RDAP or WHOIS analyzer read, for a domain job.
+ *
+ * Only analyzers that report a registration event count, and only for a domain:
+ * an IP's "registration" is its allocation, which would read as a date for the wrong thing.
+ */
+function registrationOf(
+  reports: PluginReport[],
+): { date: string; days: number; source: string } | null {
+  for (const report of reports) {
+    if (report.plugin_type !== 'analyzer' || report.status !== 'SUCCESS') continue;
+    const extra = (report.summary_data?.extra ?? {}) as Record<string, unknown>;
+    const events = (extra.events ?? {}) as Record<string, unknown>;
+    const raw = extra.registered ?? events.registration;
+    if (typeof raw !== 'string' || Number.isNaN(new Date(raw).getTime())) continue;
+    // Counted now, not at scan time: an old job should not show a stale age.
+    const days = Math.floor((Date.now() - new Date(raw).getTime()) / 86_400_000);
+    return { date: raw, days, source: report.plugin_name };
+  }
+  return null;
+}
+
+function RegistrationBadge({
+  observableType,
+  reports,
+}: {
+  observableType: ObservableType;
+  reports: PluginReport[];
+}) {
+  if (observableType !== 'domain') return null;
+  const found = registrationOf(reports);
+  if (!found) return null;
+  const when = REGISTRATION_DATE.format(new Date(found.date));
+  const age = ` · ${found.days} day${found.days === 1 ? '' : 's'} ago`;
+  return (
+    <Badge tone="info" title={`Registration date read by ${found.source}`}>
+      Registered {when}
+      {age}
+    </Badge>
+  );
+}
+
 export function JobDetailPage() {
   const { jobId = '' } = useParams();
   const [params, setParams] = useSearchParams();
@@ -798,6 +842,7 @@ export function JobDetailPage() {
           <ObservableTypeBadge type={job.observable_type} />
           <JobStatusBadge status={job.status} />
           <XenoScoreBadge score={job.xeno_score} />
+          <RegistrationBadge observableType={job.observable_type} reports={job.reports} />
           <Badge tone="neutral">TLP:{job.tlp.toUpperCase()}</Badge>
           {job.playbook_name ? <Badge tone="primary">{job.playbook_name}</Badge> : null}
           {job.force_rescan ? <Badge tone="warning">Cache bypassed</Badge> : null}
@@ -814,6 +859,7 @@ export function JobDetailPage() {
             <Badge key={tag}>{tag}</Badge>
           ))}
         </div>
+        <XenoScoreExplanationPanel score={job.xeno_score} />
 
         {/* What is running there, next to the verdict rather than four
             screens down in a raw payload. An analyst reading "malicious" on an

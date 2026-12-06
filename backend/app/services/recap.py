@@ -12,7 +12,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.models.job import Job, PluginReport, ReportStatus
+from app.models.job import Job, ObservableType, PluginReport, ReportStatus
 from app.services import xeno_score
 from app.services.captures import REF_PREFIX as CAPTURE_REF_PREFIX
 from app.services.settings_sections import XenoScoreSettings
@@ -414,6 +414,25 @@ def _screenshot_entry(job: Job, report: PluginReport) -> dict[str, Any] | None:
     }
 
 
+def _registration_date(root: Job) -> str | None:
+    """The registration date of a domain subject, from the first RDAP or WHOIS answer.
+
+    Only a domain has one that means what the reader expects: an IP's registration
+    event is its allocation, so it is left out.
+    """
+    if root.observable_type != ObservableType.DOMAIN:
+        return None
+    for report in root.reports:
+        if report.plugin_type != "analyzer" or report.status is not ReportStatus.SUCCESS:
+            continue
+        extra: dict[str, Any] = (report.summary_data or {}).get("extra") or {}
+        events = extra.get("events") if isinstance(extra.get("events"), dict) else {}
+        found = extra.get("registered") or events.get("registration")
+        if isinstance(found, str) and found.strip():
+            return found.strip()[:64]
+    return None
+
+
 def build_recap(
     root: Job,
     jobs: list[Job],
@@ -461,6 +480,7 @@ def build_recap(
             "registrars": graph.labels("registrar"),
             "contacts": graph.labels("contact"),
             "prefixes": graph.labels("prefix"),
+            "registered": _registration_date(root),
         },
         "verdicts": [_verdict_line(job, report) for job in jobs for report in job.reports],
         "screenshots": [
@@ -471,5 +491,5 @@ def build_recap(
         ],
         "graph": graph.as_dict(),
         # Scored on the root observable only: pivots are other observables.
-        "xeno_score": xeno_score.for_results(list(root.reports), score_settings),
+        "xeno_score": xeno_score.for_results(root, score_settings),
     }

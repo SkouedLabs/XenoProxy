@@ -290,7 +290,7 @@ def job_to_html(
     images = images or {}
     summary = job.summary or {}
     verdict = job.verdict.value
-    score = xeno_score.for_export(list(job.reports), score_settings)
+    score = xeno_score.for_export(job, score_settings)
     score_text = None
     if score is not None:
         score_text = (

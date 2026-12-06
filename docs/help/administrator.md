@@ -355,16 +355,22 @@ in its definition is wrong.
 Rules are only read and compiled. A rule cannot run code, and the scan never executes the
 sample.
 
-## Xeno-Score: weights and bands (alpha)
+## Xeno-Score: reliability, decay, vetoes and lists (alpha)
 
-The Xeno-Score is a weighted 0-100 number shown beside the job verdict. It is a second opinion: the job verdict stays the worst verdict any source reported, and the score never changes it. Open Admin, Xeno-Score (the `settings:manage` permission) to set how it is computed. Changes apply to the next page load, with no restart and no rescan, because the score is computed when a job is read, not stored.
+The Xeno-Score is a second opinion shown beside the job verdict. It has two numbers: a malicious score (0-100, built only from the analyzers that answered) and a confidence (0-100%, how much of the expected coverage answered). The job verdict stays the worst verdict any source reported, and the score never changes it, vetoes included. Open Admin, Xeno-Score (the `settings:manage` permission). Changes apply to the next page load, with no restart and no rescan, because the score is computed when a job is read, not stored.
 
-- Analyzer weights: a higher weight pulls the score towards that source. Weights are relative, so only the sources that answered are compared. An analyzer without its own weight gets the default weight. A weight of 0 leaves the analyzer out and lists it as excluded in the tooltip. A source that is not installed can be added by name.
-- Points per verdict: what Clean, Suspicious and Malicious are worth before weighting (0, 50 and 100 by default). They must not decrease with severity. An Unknown verdict, or a failed analyzer, is left out of the average rather than counted as zero.
-- Bands: the score reads Clean below the Suspicious threshold (25 by default), Suspicious from it, and Malicious from the Malicious threshold (60 by default).
-- Minimum sources: with fewer sources than this holding a verdict, the band reads Unknown, so one quiet provider is not read as an exoneration.
-- Display: the score can be switched off, or hidden from results or from the HTML report separately. "Results" covers the job page, the recap, the Dashboard and Jobs lists, the results API and what the assistant sees.
-- Preview: pick sample verdicts in the weights table to see what the draft would give. Nothing is saved until you press Save. Reset to defaults restores the first calibration: VirusTotal 40, AbuseIPDB 20, every other analyzer 10.
+The method is a Noisy-OR, `S = 1 - Π(1 - p_i × w_i)`, not an average: independent sources that agree reinforce each other, and a quiet provider never dilutes a detection. `p_i` is the strength of the verdict and `w_i` the reliability of the analyzer after time decay.
+
+- Reliability: how much an analyzer is trusted (0-100, default 40; VirusTotal 90, AbuseIPDB 70). It can be overridden per observable type. 0 leaves the analyzer out and lists it as excluded.
+- Verdict strength: what a Suspicious (50 by default) and a Malicious (100) verdict are worth. A Clean verdict adds nothing to the score but raises the confidence. Unknown or failed analyzers are skipped.
+- Time decay: the weight of a source halves every half-life, counted from the provider's last-seen date, or from when the analyzer ran. Defaults in days: IP 30, domain 180, URL 60, phone and crypto 365, other 180. Hash and file never decay. A cached answer keeps the date of the original lookup.
+- Bands and minimum sources: Clean below the Suspicious threshold (25), Suspicious from it, Malicious from the Malicious threshold (60). With fewer answering sources than the minimum the band reads Unknown (vetoes are exempt).
+- Allowlist: observables forced to 0, exact or with their subdomains (an internal NSRL/Tranco-style list). The hard-block list forces 100. A hard block wins over an allowlist match. The RefExposer override (a referential set to Clean) also forces 0, and can be switched off here.
+- Reference lists (Tranco, NSRL): for an instance that does not run RefExposer. Off by default. Tranco (a rank,domain CSV, top N ranks, 10 000 by default) vetoes to 0 a domain or URL whose exact host is listed, with a leading "www." ignored; sub-domains of a ranked host are not trusted. NSRL (the RDS CSV, or one digest per line) vetoes to 0 a hash or file whose SHA-1 or MD5 is listed. Place the vendor file in the import folder (`score_lists_dir/import`), then import it from the Xeno-Score page. Nothing is downloaded. Re-importing replaces the list; an import that fails leaves the previous list in place. A hard-block match still wins over both lists. Trust is not proof: a popular domain can be compromised and a known-good file can be a trojanised copy, so the veto only lowers the score.
+- Display: the score can be switched off, or hidden from results or from the HTML report separately.
+- Preview: apply the draft to sample answers, with the same rules as the server. Nothing is saved until you press Save.
+
+On a job, "How this score was computed" lists the formula, each analyzer's verdict, initial weight, decay and final weight, its share of the points, and any veto. Settings saved by the earlier weighted-average version (weights, points per verdict) are ignored. A lone Malicious VirusTotal verdict now gives 90, not 100.
 
 The settings are also part of the configuration export and import.
 

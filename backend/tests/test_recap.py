@@ -132,6 +132,26 @@ def test_the_graph_is_bounded() -> None:
     assert len(graph.nodes) <= 400
 
 
+def test_a_domain_recap_carries_its_registration_date() -> None:
+    extra = {"events": {"registration": "2024-03-03T10:00:00Z"}}
+    job = _job(
+        "example.com",
+        [
+            _report(
+                "example.com", ObservableType.DOMAIN, plugin="dns_records", summary={"extra": extra}
+            )
+        ],
+        kind=ObservableType.DOMAIN,
+    )
+    assert build_recap(job, [job])["registration"]["registered"] == "2024-03-03T10:00:00Z"
+
+
+def test_an_ip_recap_has_no_registration_date() -> None:
+    extra = {"events": {"registration": "2010-01-01T00:00:00Z"}}
+    job = _job("1.1.1.1", [_report("1.1.1.1", plugin="rdap", summary={"extra": extra})])
+    assert build_recap(job, [job])["registration"]["registered"] is None
+
+
 def test_the_recap_groups_facts_by_kind() -> None:
     summary = {
         "asn": "13335",

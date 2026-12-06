@@ -185,7 +185,7 @@ def _score_fields(job: Job, cfg: Any) -> dict[str, Any]:
 
     Flat so the touched-observables panel can read it back from the step.
     """
-    score = xeno_score.for_results(list(job.reports), cfg)
+    score = xeno_score.for_results(job, cfg)
     if score is None:
         return {}
     return {"xeno_score": score["score"], "xeno_band": score["band"]}

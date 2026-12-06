@@ -34,11 +34,14 @@ across all sources. Exports and pivots do not vote: "published successfully"
 says nothing about whether the address is malicious.
 
 The **Xeno-Score** chip in the banner (also on the recap, in the HTML report, as a small gauge chip beside the verdict in the Dashboard's recent scans and the Jobs list, and in the assistant's observables panel) is a
-weighted 0-100 second opinion built from the analyzers that gave a verdict, with
-the band it falls in. Hover it to see which sources counted and their weights.
-It never changes the verdict above: a single Malicious source still makes the
-job Malicious, while the score shows how far the other sources agree. With too
-few sources it reads Unknown. An administrator sets the weights and thresholds.
+0-100 second opinion built from the analyzers that gave a verdict, with the band it
+falls in, and a confidence percentage showing how much of the expected coverage
+answered. Old evidence counts for less (a month-old IP sighting weighs half as much),
+except hashes. Open "How this score was computed" on the job to see the formula, each
+analyzer's weight before and after decay, its points, and any allowlist or hard-block
+veto. It never changes the verdict above: a single Malicious source still makes the
+job Malicious. With too few sources it reads Unknown. An administrator sets the
+reliabilities, decay and lists.
 
 The overview groups the reports by phase — Analyzers, then Exports, then Pivots
 — in the order they ran. Each plugin also has its own tab with the normalised

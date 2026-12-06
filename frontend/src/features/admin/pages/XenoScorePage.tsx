@@ -1,9 +1,10 @@
-/** Admin page for the Xeno-Score: the weight of each analyzer, what each verdict is worth,
- * where the bands start, and where the score is shown.
+/** Admin page for the Xeno-Score: how much each analyzer is trusted, what a verdict is
+ * worth, how fast evidence ages, where the bands start, and the lists that override it.
  *
  * The score is a second opinion shown beside the job verdict. It never changes the verdict.
  * Nothing here is saved until Save is pressed; a preview applies the draft to a few sample
- * answers so a change can be judged before it reaches an analyst.
+ * answers (with the same Noisy-OR, decay and veto rules as the server) so a change can be
+ * judged before it reaches an analyst.
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,25 +16,49 @@ import { Badge, Button, Card, ErrorBanner, Input, Select, Skeleton, Toggle } fro
 import { VERDICT_FILL } from '@/components/ui/verdict';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError } from '@/lib/api-client';
-import type { Verdict, XenoScoreSettings } from '@/lib/types';
+import type {
+  Verdict,
+  XenoReferenceList,
+  XenoScoreListEntry,
+  XenoScoreSettings,
+} from '@/lib/types';
 import { adminApi } from '../api';
 import { settingsApi } from '../settings/api';
 
 const SETTINGS_KEY = ['admin', 'settings'];
 const SECTION = 'xeno_score';
 
+const IOC_TYPES = ['ip', 'domain', 'url', 'hash', 'file', 'phone', 'crypto', 'generic'] as const;
+
+const DEFAULT_HALF_LIFE: Record<string, number | null> = {
+  ip: 30,
+  domain: 180,
+  url: 60,
+  hash: null,
+  file: null,
+  phone: 365,
+  crypto: 365,
+  generic: 180,
+};
+
 const DEFAULTS: XenoScoreSettings = {
   enabled: true,
   show_in_results: true,
   show_in_exports: true,
-  points_clean: 0,
-  points_suspicious: 50,
-  points_malicious: 100,
-  default_weight: 10,
-  weights: { virustotal: 40, abuseipdb: 20 },
+  reliability: { virustotal: 90, abuseipdb: 70 },
+  reliability_by_type: {},
+  default_reliability: 40,
+  strength_suspicious: 50,
+  strength_malicious: 100,
+  half_life_days: { ...DEFAULT_HALF_LIFE },
   min_sources: 1,
   suspicious_from: 25,
   malicious_from: 60,
+  apply_refexposer_veto: true,
+  tranco_veto: false,
+  nsrl_veto: false,
+  allowlist: [],
+  hardlist: [],
 };
 
 const BAND_LABEL: Record<Verdict, string> = {
@@ -58,7 +83,13 @@ function normalise(stored: Record<string, unknown> | undefined): XenoScoreSettin
   return {
     ...DEFAULTS,
     ...raw,
-    weights: { ...(raw.weights ?? DEFAULTS.weights) },
+    reliability: { ...(raw.reliability ?? DEFAULTS.reliability) },
+    reliability_by_type: Object.fromEntries(
+      Object.entries(raw.reliability_by_type ?? {}).map(([kind, map]) => [kind, { ...map }]),
+    ),
+    half_life_days: { ...DEFAULT_HALF_LIFE, ...(raw.half_life_days ?? {}) },
+    allowlist: [...(raw.allowlist ?? [])],
+    hardlist: [...(raw.hardlist ?? [])],
   };
 }
 
@@ -70,45 +101,91 @@ function clamp(value: number, min: number, max: number): number {
 /** The same rules as the API, so a mistake is shown before the request is sent. */
 function problems(cfg: XenoScoreSettings): string[] {
   const found: string[] = [];
-  if (
-    !(cfg.points_clean <= cfg.points_suspicious && cfg.points_suspicious <= cfg.points_malicious)
-  ) {
-    found.push('Points must not decrease: Clean ≤ Suspicious ≤ Malicious.');
+  if (cfg.strength_suspicious > cfg.strength_malicious) {
+    found.push('A Suspicious verdict cannot be stronger than a Malicious one.');
   }
   if (cfg.suspicious_from > cfg.malicious_from) {
     found.push('The Suspicious band must start at or below the Malicious band.');
   }
-  for (const name of Object.keys(cfg.weights)) {
+  for (const name of Object.keys(cfg.reliability)) {
     if (!NAME.test(name)) found.push(`"${name}" is not a valid analyzer name.`);
+  }
+  for (const [kind, days] of Object.entries(cfg.half_life_days)) {
+    if (days !== null && !(days > 0 && days <= 36500)) {
+      found.push(`The half-life of ${kind} must be between 0 and 36500 days.`);
+    }
+  }
+  for (const [label, list] of [
+    ['allowlist', cfg.allowlist],
+    ['hard-block list', cfg.hardlist],
+  ] as const) {
+    for (const entry of list) {
+      if (!entry.value.trim() || /\s/.test(entry.value.trim())) {
+        found.push(`An entry of the ${label} must be one observable without spaces.`);
+        break;
+      }
+    }
   }
   return found;
 }
 
+function reliabilityOf(cfg: XenoScoreSettings, kind: string, name: string): number {
+  return cfg.reliability_by_type[kind]?.[name] ?? cfg.reliability[name] ?? cfg.default_reliability;
+}
+
+interface Sample {
+  kind: string;
+  ageDays: number;
+  answers: Record<string, Answer>;
+  observable: string;
+}
+
+function listHit(list: XenoScoreListEntry[], observable: string): XenoScoreListEntry | undefined {
+  const name = observable.trim().toLowerCase().replace(/\.$/, '');
+  if (!name) return undefined;
+  return list.find((entry) => {
+    const value = entry.value.trim().toLowerCase();
+    return name === value || (entry.match === 'subdomains' && name.endsWith(`.${value}`));
+  });
+}
+
 /** Mirror of the server computation, applied to the answers typed in the preview. */
-function simulate(cfg: XenoScoreSettings, answers: Record<string, Answer>) {
-  const points: Partial<Record<Verdict, number>> = {
-    clean: cfg.points_clean,
-    suspicious: cfg.points_suspicious,
-    malicious: cfg.points_malicious,
+function simulate(cfg: XenoScoreSettings, sample: Sample) {
+  const strength: Partial<Record<Verdict, number>> = {
+    clean: 0,
+    suspicious: cfg.strength_suspicious / 100,
+    malicious: cfg.strength_malicious / 100,
   };
-  let weighted = 0;
-  let total = 0;
+  const half = cfg.half_life_days[sample.kind] ?? null;
+  const decay = half === null ? 1 : 0.5 ** (sample.ageDays / half);
+  let survival = 1;
   let sources = 0;
-  for (const [name, answer] of Object.entries(answers)) {
-    if (!answer || points[answer] === undefined) continue;
-    const weight = cfg.weights[name] ?? cfg.default_weight;
-    if (weight <= 0) continue;
-    weighted += weight * (points[answer] as number);
-    total += weight;
+  let expected = 0;
+  let answered = 0;
+  for (const [name, answer] of Object.entries(sample.answers)) {
+    if (!answer) continue;
+    const initial = reliabilityOf(cfg, sample.kind, name) / 100;
+    if (initial <= 0) continue;
+    expected += initial;
+    answered += initial;
+    const p = strength[answer];
+    if (p === undefined) continue;
+    survival *= 1 - Math.min(p * initial * decay, 0.999999);
     sources += 1;
   }
-  if (total === 0) return { score: null, band: 'unknown' as Verdict, sources };
-  const score = clamp(Math.round(weighted / total), 0, 100);
-  let band: Verdict = 'clean';
-  if (sources < cfg.min_sources) band = 'unknown';
-  else if (score >= cfg.malicious_from) band = 'malicious';
-  else if (score >= cfg.suspicious_from) band = 'suspicious';
-  return { score, band, sources };
+  const raw = sources === 0 ? null : clamp(Math.round((1 - survival) * 100), 0, 100);
+  const hard = listHit(cfg.hardlist, sample.observable);
+  const allowed = listHit(cfg.allowlist, sample.observable);
+  const veto = hard ? 'hard-block list' : allowed ? 'allowlist' : null;
+  const score = hard ? 100 : allowed ? 0 : raw;
+  let band: Verdict = 'unknown';
+  if (score !== null && (veto || sources >= cfg.min_sources)) {
+    band = 'clean';
+    if (score >= cfg.malicious_from) band = 'malicious';
+    else if (score >= cfg.suspicious_from) band = 'suspicious';
+  }
+  const confidence = expected > 0 ? Math.round((100 * answered) / expected) : 0;
+  return { score, band, sources, veto, confidence, decay };
 }
 
 function NumberField({
@@ -188,6 +265,278 @@ function BandBar({ cfg }: { cfg: XenoScoreSettings }) {
   );
 }
 
+function ListEditor({
+  title,
+  description,
+  entries,
+  defaultLabel,
+  onChange,
+}: {
+  title: string;
+  description: string;
+  entries: XenoScoreListEntry[];
+  defaultLabel: string;
+  onChange: (entries: XenoScoreListEntry[]) => void;
+}) {
+  const [value, setValue] = useState('');
+  const [bulk, setBulk] = useState('');
+  const add = () => {
+    const cleaned = value.trim().toLowerCase();
+    if (!cleaned || /\s/.test(cleaned)) return;
+    if (entries.some((entry) => entry.value === cleaned)) {
+      setValue('');
+      return;
+    }
+    onChange([...entries, { value: cleaned, match: 'exact', label: defaultLabel, note: '' }]);
+    setValue('');
+  };
+  const addBulk = () => {
+    const known = new Set(entries.map((entry) => entry.value));
+    const fresh: XenoScoreListEntry[] = [];
+    for (const line of bulk.split(/\r?\n/)) {
+      const cleaned = line.trim().toLowerCase();
+      if (!cleaned || /\s/.test(cleaned) || known.has(cleaned)) continue;
+      known.add(cleaned);
+      fresh.push({ value: cleaned, match: 'exact', label: defaultLabel, note: '' });
+    }
+    onChange([...entries, ...fresh]);
+    setBulk('');
+  };
+  const update = (index: number, change: Partial<XenoScoreListEntry>) =>
+    onChange(entries.map((entry, i) => (i === index ? { ...entry, ...change } : entry)));
+
+  return (
+    <Card title={title} description={description} actions={<Badge>{entries.length}</Badge>}>
+      {entries.length > 0 ? (
+        <div className="mb-4 max-h-80 overflow-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-faint">
+                <th className="py-1.5 pr-3 font-medium">Observable</th>
+                <th className="w-32 py-1.5 pr-3 font-medium">Match</th>
+                <th className="w-28 py-1.5 pr-3 font-medium">Source</th>
+                <th className="w-8" />
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((entry, index) => (
+                <tr key={`${entry.value}-${index}`} className="border-t border-border-subtle">
+                  <td className="py-2 pr-3 font-mono text-xs">{entry.value}</td>
+                  <td className="py-2 pr-3">
+                    <Select
+                      aria-label={`Match mode of ${entry.value}`}
+                      value={entry.match}
+                      onChange={(event) =>
+                        update(index, { match: event.target.value as 'exact' | 'subdomains' })
+                      }
+                      className="h-8"
+                    >
+                      <option value="exact">Exact</option>
+                      <option value="subdomains">+ subdomains</option>
+                    </Select>
+                  </td>
+                  <td className="py-2 pr-3">
+                    <Input
+                      aria-label={`Source of ${entry.value}`}
+                      value={entry.label}
+                      maxLength={40}
+                      onChange={(event) => update(index, { label: event.target.value })}
+                      className="h-8"
+                    />
+                  </td>
+                  <td className="py-2 text-right">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Remove ${entry.value}`}
+                      icon={<X className="h-3.5 w-3.5" aria-hidden />}
+                      onClick={() => onChange(entries.filter((_, i) => i !== index))}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="mb-4 rounded-lg border border-border px-4 py-5 text-center text-sm text-muted">
+          Nothing listed.
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Input
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') add();
+          }}
+          placeholder="example.com, 198.51.100.7 or a hash"
+          aria-label={`Add to the ${title.toLowerCase()}`}
+          className="font-mono"
+        />
+        <Button
+          variant="secondary"
+          icon={<Plus className="h-4 w-4" aria-hidden />}
+          onClick={add}
+          disabled={value.trim() === ''}
+        >
+          Add
+        </Button>
+      </div>
+      <details className="mt-3">
+        <summary className="cursor-pointer text-xs text-muted">Paste a list (one per line)</summary>
+        <textarea
+          value={bulk}
+          onChange={(event) => setBulk(event.target.value)}
+          rows={4}
+          aria-label={`Bulk add to the ${title.toLowerCase()}`}
+          className="mt-2 w-full rounded-lg border border-border bg-surface p-2 font-mono text-xs"
+        />
+        <Button
+          className="mt-2"
+          variant="secondary"
+          size="sm"
+          onClick={addBulk}
+          disabled={bulk.trim() === ''}
+        >
+          Add the lines
+        </Button>
+      </details>
+    </Card>
+  );
+}
+
+const LISTS_KEY = ['admin', 'xeno-score', 'lists'];
+
+/** Import the Tranco and NSRL files placed on the server. Nothing is downloaded. */
+function ReferenceListsCard() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const lists = useQuery({ queryKey: LISTS_KEY, queryFn: adminApi.xenoScoreLists });
+  const [files, setFiles] = useState<Record<string, string>>({});
+  const [topN, setTopN] = useState<Record<string, string>>({});
+
+  const refresh = (data: { lists: XenoReferenceList[]; import_files: string[] }) =>
+    queryClient.setQueryData(LISTS_KEY, data);
+
+  const importList = useMutation({
+    mutationFn: ({ id, file, top }: { id: XenoReferenceList['id']; file: string; top?: number }) =>
+      adminApi.importXenoScoreList(id, { file, top_n: top }),
+    onSuccess: (data, vars) => {
+      refresh(data);
+      toast.success(
+        'Reference list imported',
+        `${data.entries.toLocaleString()} entries from ${vars.file}.`,
+      );
+    },
+    onError: (error) =>
+      toast.error(
+        'The import failed',
+        error instanceof ApiError ? error.message : 'Check the file and try again.',
+      ),
+  });
+
+  const clear = useMutation({
+    mutationFn: (id: XenoReferenceList['id']) => adminApi.clearXenoScoreList(id),
+    onSuccess: (data) => {
+      refresh(data);
+      toast.success('Reference list cleared', 'Its veto no longer applies.');
+    },
+    onError: () => toast.error('The list could not be cleared'),
+  });
+
+  return (
+    <Card
+      title="Reference lists"
+      description="Trusted lists read from files on the server: place the vendor file in the import folder of the score lists volume, then import it here. The API downloads nothing. A list only vetoes when its switch above is on."
+    >
+      {lists.isLoading && <Skeleton className="h-24" />}
+      {lists.error && (
+        <ErrorBanner
+          message={
+            lists.error instanceof ApiError ? lists.error.message : 'The lists could not be read.'
+          }
+          onRetry={() => void lists.refetch()}
+        />
+      )}
+      {lists.data && (
+        <div className="space-y-4">
+          {lists.data.import_files.length === 0 && (
+            <p className="text-sm text-muted">No file waiting in the import folder yet.</p>
+          )}
+          {lists.data.lists.map((list) => {
+            const file = files[list.id] ?? lists.data.import_files[0] ?? '';
+            return (
+              <div key={list.id} className="rounded-md border border-border p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{list.label}</span>
+                  <Badge>
+                    {list.loaded ? `${list.entries.toLocaleString()} entries` : 'Not imported'}
+                  </Badge>
+                </div>
+                <p className="mt-1 text-xs text-muted">{list.note}</p>
+                {list.loaded && (
+                  <p className="mt-1 text-xs text-muted">
+                    From {list.source}, imported {new Date(list.imported_at ?? '').toLocaleString()}
+                    {list.top_n !== null ? `, top ${list.top_n.toLocaleString()} ranks` : ''}.
+                  </p>
+                )}
+                <div className="mt-3 flex flex-wrap items-end gap-2">
+                  <Select
+                    aria-label={`File for ${list.label}`}
+                    value={file}
+                    onChange={(event) => setFiles({ ...files, [list.id]: event.target.value })}
+                    disabled={lists.data.import_files.length === 0}
+                  >
+                    {lists.data.import_files.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </Select>
+                  {list.id === 'tranco' && (
+                    <Input
+                      aria-label="Keep the top ranks"
+                      type="number"
+                      min={1}
+                      max={1000000}
+                      className="w-32"
+                      value={topN.tranco ?? '10000'}
+                      onChange={(event) => setTopN({ ...topN, tranco: event.target.value })}
+                    />
+                  )}
+                  <Button
+                    variant="secondary"
+                    disabled={!file || importList.isPending}
+                    onClick={() =>
+                      importList.mutate({
+                        id: list.id,
+                        file,
+                        top: list.id === 'tranco' ? Number(topN.tranco ?? '10000') : undefined,
+                      })
+                    }
+                  >
+                    {list.loaded ? 'Re-import' : 'Import'}
+                  </Button>
+                  {list.loaded && (
+                    <Button
+                      variant="ghost"
+                      disabled={clear.isPending}
+                      onClick={() => clear.mutate(list.id)}
+                    >
+                      Clear
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export function XenoScorePage() {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -203,7 +552,13 @@ export function XenoScorePage() {
   const [draft, setDraft] = useState<XenoScoreSettings | null>(null);
   const [filter, setFilter] = useState('');
   const [added, setAdded] = useState('');
-  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [editType, setEditType] = useState<string>('all');
+  const [sample, setSample] = useState<Sample>({
+    kind: 'ip',
+    ageDays: 0,
+    answers: {},
+    observable: '',
+  });
 
   // Start from what is stored, and again after each save or reload.
   useEffect(() => {
@@ -231,18 +586,21 @@ export function XenoScorePage() {
   const rows = useMemo(() => {
     const known = new Map<string, string>();
     for (const plugin of analyzers.data ?? []) known.set(plugin.name.toLowerCase(), plugin.label);
-    for (const name of Object.keys(cfg.weights)) if (!known.has(name)) known.set(name, name);
+    for (const name of Object.keys(cfg.reliability)) if (!known.has(name)) known.set(name, name);
+    for (const map of Object.values(cfg.reliability_by_type)) {
+      for (const name of Object.keys(map)) if (!known.has(name)) known.set(name, name);
+    }
     return [...known.entries()]
       .map(([name, label]) => ({ name, label }))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [analyzers.data, cfg.weights]);
+  }, [analyzers.data, cfg.reliability, cfg.reliability_by_type]);
 
   const needle = filter.trim().toLowerCase();
   const visible = rows.filter(
     (row) => needle === '' || row.name.includes(needle) || row.label.toLowerCase().includes(needle),
   );
 
-  const preview = useMemo(() => simulate(cfg, answers), [cfg, answers]);
+  const preview = useMemo(() => simulate(cfg, sample), [cfg, sample]);
 
   if (settings.isLoading) {
     return (
@@ -269,11 +627,25 @@ export function XenoScorePage() {
   }
 
   const patch = (change: Partial<XenoScoreSettings>) => setDraft({ ...cfg, ...change });
-  const setWeight = (name: string, raw: string) => {
-    const weights = { ...cfg.weights };
-    if (raw === '') delete weights[name];
-    else weights[name] = clamp(Number(raw), 0, 100);
-    patch({ weights });
+  const editing = editType !== 'all';
+  const ownValue = (name: string): number | undefined =>
+    editing ? cfg.reliability_by_type[editType]?.[name] : cfg.reliability[name];
+  const fallbackValue = (name: string): number =>
+    editing ? (cfg.reliability[name] ?? cfg.default_reliability) : cfg.default_reliability;
+  const setReliability = (name: string, raw: string) => {
+    if (editing) {
+      const map = { ...(cfg.reliability_by_type[editType] ?? {}) };
+      if (raw === '') delete map[name];
+      else map[name] = clamp(Number(raw), 0, 100);
+      const next = { ...cfg.reliability_by_type, [editType]: map };
+      if (Object.keys(map).length === 0) delete next[editType];
+      patch({ reliability_by_type: next });
+      return;
+    }
+    const map = { ...cfg.reliability };
+    if (raw === '') delete map[name];
+    else map[name] = clamp(Number(raw), 0, 100);
+    patch({ reliability: map });
   };
   const addSource = () => {
     const name = added.trim().toLowerCase();
@@ -281,22 +653,36 @@ export function XenoScorePage() {
       toast.error('Not a valid analyzer name', 'Use lowercase letters, digits, "_", "-" or ".".');
       return;
     }
-    patch({ weights: { ...cfg.weights, [name]: cfg.weights[name] ?? cfg.default_weight } });
+    if (editing) {
+      setReliability(name, String(fallbackValue(name)));
+    } else {
+      patch({
+        reliability: {
+          ...cfg.reliability,
+          [name]: cfg.reliability[name] ?? cfg.default_reliability,
+        },
+      });
+    }
     setAdded('');
   };
-  const weighted = rows.filter((row) => (cfg.weights[row.name] ?? cfg.default_weight) > 0).length;
+  const counted = rows.filter((row) => reliabilityOf(cfg, 'generic', row.name) > 0).length;
+  const setHalfLife = (kind: string, raw: string) => {
+    const next = { ...cfg.half_life_days };
+    next[kind] = raw === '' ? null : clamp(Number(raw), 0.5, 36500);
+    patch({ half_life_days: next });
+  };
 
   return (
     <div className="mx-auto max-w-5xl pb-24">
       <PageHeader
         breadcrumb={['Home', 'Admin', 'Xeno-Score']}
         title="Xeno-Score"
-        description="A weighted 0-100 second opinion shown beside the verdict. The job verdict itself stays the worst one any source reported; this score never changes it."
+        description="A malicious score (0-100, Noisy-OR over the analyzers that answered) and a confidence (how much of the expected coverage answered), with a full explanation. The job verdict itself stays the worst one any source reported; the score never changes it."
         actions={
           <Button
             variant="secondary"
             icon={<RotateCcw className="h-4 w-4" aria-hidden />}
-            onClick={() => setDraft({ ...DEFAULTS, weights: { ...DEFAULTS.weights } })}
+            onClick={() => setDraft(normalise(undefined))}
           >
             Reset to defaults
           </Button>
@@ -339,7 +725,7 @@ export function XenoScorePage() {
 
           <Card
             title="Bands"
-            description="Where the 0-100 score reads as Clean, Suspicious or Malicious."
+            description="Where the 0-100 malicious score reads as Clean, Suspicious or Malicious."
           >
             <BandBar cfg={cfg} />
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -364,7 +750,7 @@ export function XenoScorePage() {
               <NumberField
                 id="min-sources"
                 label="Minimum sources"
-                hint="Fewer sources with a verdict: Unknown."
+                hint="Fewer sources with a verdict: Unknown (a veto ignores this)."
                 value={cfg.min_sources}
                 min={1}
                 max={50}
@@ -374,53 +760,92 @@ export function XenoScorePage() {
           </Card>
 
           <Card
-            title="Points per verdict"
-            description="What an analyzer's verdict is worth before weighting. An Unknown verdict, or a failed analyzer, is left out rather than counted as zero."
+            title="Verdict strength"
+            description="The probability p an analyzer's verdict stands for in the Noisy-OR, S = 1 - Π(1 - p × w). A Clean verdict is worth zero: it raises the confidence instead. An Unknown verdict, or a failed analyzer, is left out."
           >
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               <NumberField
-                id="points-clean"
-                label="Clean"
-                value={cfg.points_clean}
+                id="strength-suspicious"
+                label="Suspicious (%)"
+                value={cfg.strength_suspicious}
                 min={0}
                 max={100}
-                onChange={(points_clean) => patch({ points_clean })}
+                onChange={(strength_suspicious) => patch({ strength_suspicious })}
               />
               <NumberField
-                id="points-suspicious"
-                label="Suspicious"
-                value={cfg.points_suspicious}
+                id="strength-malicious"
+                label="Malicious (%)"
+                value={cfg.strength_malicious}
                 min={0}
                 max={100}
-                onChange={(points_suspicious) => patch({ points_suspicious })}
-              />
-              <NumberField
-                id="points-malicious"
-                label="Malicious"
-                value={cfg.points_malicious}
-                min={0}
-                max={100}
-                onChange={(points_malicious) => patch({ points_malicious })}
+                onChange={(strength_malicious) => patch({ strength_malicious })}
               />
             </div>
           </Card>
 
           <Card
-            title="Analyzer weights"
-            description="A higher weight pulls the score towards that source. Weights are relative: only the sources that answered are compared. A weight of 0 leaves the source out."
-            actions={<Badge>{weighted} counted</Badge>}
+            title="Time decay"
+            description="A source's weight halves every half-life, counted from its last observation (the provider's last-seen date, else when the analysis ran). Leave a type empty for no decay: a file hash names the same bytes for ever."
           >
-            <div className="mb-4 max-w-xs">
+            <div className="grid gap-4 sm:grid-cols-4">
+              {IOC_TYPES.map((kind) => (
+                <div key={kind}>
+                  <label htmlFor={`half-life-${kind}`} className="field-label">
+                    {kind}
+                  </label>
+                  <Input
+                    id={`half-life-${kind}`}
+                    type="number"
+                    min={0.5}
+                    max={36500}
+                    step={0.5}
+                    value={cfg.half_life_days[kind] ?? ''}
+                    placeholder="No decay"
+                    onChange={(event) => setHalfLife(kind, event.target.value)}
+                    className="tabular"
+                  />
+                  <p className="mt-1 text-xs text-faint">days</p>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card
+            title="Analyzer reliability"
+            description="The initial weight w of each analyzer, in percent, before time decay. Confidence compares the reliability that answered with the reliability expected. A reliability of 0 leaves the source out of both."
+            actions={<Badge>{counted} counted</Badge>}
+          >
+            <div className="mb-4 grid gap-4 sm:grid-cols-2">
               <NumberField
-                id="default-weight"
-                label="Default weight"
-                hint="For any analyzer without its own weight."
-                value={cfg.default_weight}
+                id="default-reliability"
+                label="Default reliability (%)"
+                hint="For any analyzer without its own value."
+                value={cfg.default_reliability}
                 min={0}
                 max={100}
                 step={0.5}
-                onChange={(default_weight) => patch({ default_weight })}
+                onChange={(default_reliability) => patch({ default_reliability })}
               />
+              <div>
+                <label htmlFor="edit-type" className="field-label">
+                  Editing the values for
+                </label>
+                <Select
+                  id="edit-type"
+                  value={editType}
+                  onChange={(event) => setEditType(event.target.value)}
+                >
+                  <option value="all">All observable types</option>
+                  {IOC_TYPES.map((kind) => (
+                    <option key={kind} value={kind}>
+                      Only {kind} (overrides)
+                    </option>
+                  ))}
+                </Select>
+                <p className="mt-1.5 text-xs text-faint">
+                  A per-type value wins over the general one.
+                </p>
+              </div>
             </div>
 
             <div className="relative mb-3">
@@ -439,7 +864,7 @@ export function XenoScorePage() {
 
             {analyzers.error ? (
               <p className="mb-3 text-xs text-muted">
-                The analyzer list could not be loaded; only the weights already set are shown. Add a
+                The analyzer list could not be loaded; only the values already set are shown. Add a
                 source by name below.
               </p>
             ) : null}
@@ -454,15 +879,22 @@ export function XenoScorePage() {
                   <thead>
                     <tr className="text-left text-xs text-faint">
                       <th className="py-1.5 pr-3 font-medium">Analyzer</th>
-                      <th className="w-28 py-1.5 pr-3 font-medium">Weight</th>
+                      <th className="w-28 py-1.5 pr-3 font-medium">
+                        {editing ? `Reliability (${editType})` : 'Reliability'}
+                      </th>
                       <th className="w-36 py-1.5 pr-3 font-medium">Try in preview</th>
                       <th className="w-8" />
                     </tr>
                   </thead>
                   <tbody>
                     {visible.map((row) => {
-                      const own = cfg.weights[row.name];
-                      const effective = own ?? cfg.default_weight;
+                      const own = ownValue(row.name);
+                      const effective = editing
+                        ? reliabilityOf(cfg, editType, row.name)
+                        : (cfg.reliability[row.name] ?? cfg.default_reliability);
+                      const overridden = Object.values(cfg.reliability_by_type).some(
+                        (map) => map[row.name] !== undefined,
+                      );
                       return (
                         <tr key={row.name} className="border-t border-border-subtle">
                           <td className="py-2 pr-3">
@@ -473,6 +905,9 @@ export function XenoScorePage() {
                                 Excluded
                               </Badge>
                             ) : null}
+                            {!editing && overridden ? (
+                              <Badge className="ml-2">Per-type values</Badge>
+                            ) : null}
                           </td>
                           <td className="py-2 pr-3">
                             <Input
@@ -481,20 +916,23 @@ export function XenoScorePage() {
                               max={100}
                               step={0.5}
                               value={own ?? ''}
-                              placeholder={String(cfg.default_weight)}
-                              aria-label={`Weight of ${row.name}`}
-                              onChange={(event) => setWeight(row.name, event.target.value)}
+                              placeholder={String(fallbackValue(row.name))}
+                              aria-label={`Reliability of ${row.name}`}
+                              onChange={(event) => setReliability(row.name, event.target.value)}
                               className="h-8 tabular"
                             />
                           </td>
                           <td className="py-2 pr-3">
                             <Select
                               aria-label={`Sample verdict for ${row.name}`}
-                              value={answers[row.name] ?? ''}
+                              value={sample.answers[row.name] ?? ''}
                               onChange={(event) =>
-                                setAnswers({
-                                  ...answers,
-                                  [row.name]: event.target.value as Answer,
+                                setSample({
+                                  ...sample,
+                                  answers: {
+                                    ...sample.answers,
+                                    [row.name]: event.target.value as Answer,
+                                  },
                                 })
                               }
                               className="h-8"
@@ -511,10 +949,10 @@ export function XenoScorePage() {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                aria-label={`Use the default weight for ${row.name}`}
-                                title="Use the default weight"
+                                aria-label={`Use the fallback reliability for ${row.name}`}
+                                title="Use the fallback value"
                                 icon={<X className="h-3.5 w-3.5" aria-hidden />}
-                                onClick={() => setWeight(row.name, '')}
+                                onClick={() => setReliability(row.name, '')}
                               />
                             ) : null}
                           </td>
@@ -547,14 +985,101 @@ export function XenoScorePage() {
               </Button>
             </div>
           </Card>
+
+          <Card
+            title="Vetoes"
+            description="Rules that force the score regardless of what the analyzers said. They change the score and its band, never the job verdict. A hard-block match wins over every other veto."
+          >
+            <Toggle
+              checked={cfg.apply_refexposer_veto}
+              onChange={(apply_refexposer_veto) => patch({ apply_refexposer_veto })}
+              label="Honour RefExposer overrides"
+              description="An analyzer that reports an observable as whitelisted by a RefExposer override referential forces the score to 0."
+            />
+            <Toggle
+              checked={cfg.tranco_veto}
+              onChange={(tranco_veto) => patch({ tranco_veto })}
+              label="Honour the imported Tranco list"
+              description="A domain or URL whose exact host is in the top ranks of the imported Tranco list forces the score to 0. Needs the list imported below."
+            />
+            <Toggle
+              checked={cfg.nsrl_veto}
+              onChange={(nsrl_veto) => patch({ nsrl_veto })}
+              label="Honour the imported NSRL list"
+              description="A hash or file whose SHA-1 or MD5 is in the imported NSRL list forces the score to 0. Needs the list imported below."
+            />
+          </Card>
+
+          <ReferenceListsCard />
+
+          <ListEditor
+            title="Allowlist"
+            description="Observables trusted enough to force the score to 0 (for example Tranco domains, NSRL hashes, or your own infrastructure)."
+            entries={cfg.allowlist}
+            defaultLabel="internal"
+            onChange={(allowlist) => patch({ allowlist })}
+          />
+          <ListEditor
+            title="Hard-block list"
+            description="Observables known to be bad (for example a CERT or C2 indicator) that force the score to 100."
+            entries={cfg.hardlist}
+            defaultLabel="internal"
+            onChange={(hardlist) => patch({ hardlist })}
+          />
         </div>
 
         <aside className="lg:sticky lg:top-4 lg:self-start">
           <Card
             title="Preview"
-            description="Your draft applied to the sample verdicts picked in the weights table."
+            description="Your draft applied to the sample verdicts picked in the reliability table."
           >
-            <p className="text-xs font-medium uppercase tracking-wide text-faint">Xeno-Score</p>
+            <div className="mb-3 grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="sample-type" className="field-label">
+                  Type
+                </label>
+                <Select
+                  id="sample-type"
+                  value={sample.kind}
+                  onChange={(event) => setSample({ ...sample, kind: event.target.value })}
+                >
+                  {IOC_TYPES.map((kind) => (
+                    <option key={kind} value={kind}>
+                      {kind}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <label htmlFor="sample-age" className="field-label">
+                  Age (days)
+                </label>
+                <Input
+                  id="sample-age"
+                  type="number"
+                  min={0}
+                  value={sample.ageDays}
+                  onChange={(event) =>
+                    setSample({ ...sample, ageDays: clamp(Number(event.target.value), 0, 36500) })
+                  }
+                  className="tabular"
+                />
+              </div>
+            </div>
+            <label htmlFor="sample-observable" className="field-label">
+              Observable (to test the lists)
+            </label>
+            <Input
+              id="sample-observable"
+              value={sample.observable}
+              onChange={(event) => setSample({ ...sample, observable: event.target.value })}
+              placeholder="optional"
+              className="mb-4 font-mono"
+            />
+
+            <p className="text-xs font-medium uppercase tracking-wide text-faint">
+              Malicious score
+            </p>
             <p className="mt-1 text-4xl font-semibold tabular">
               {preview.score === null ? '—' : preview.score}
               <span className="ml-1 text-base font-normal text-muted">/ 100</span>
@@ -562,18 +1087,23 @@ export function XenoScorePage() {
             <p className={`mt-1 text-sm font-medium ${BAND_TEXT[preview.band]}`}>
               {BAND_LABEL[preview.band]}
             </p>
-            <p className="mt-2 text-xs text-muted">
-              {preview.sources === 0
-                ? 'Pick a sample verdict for a few analyzers to see the result.'
-                : `Computed over ${preview.sources} source${preview.sources === 1 ? '' : 's'}.`}
+            <p className="mt-2 text-sm tabular">
+              Confidence <strong>{preview.confidence}%</strong>
             </p>
-            {Object.values(answers).some(Boolean) ? (
+            <p className="mt-2 text-xs text-muted">
+              {preview.veto
+                ? `Forced by the ${preview.veto}.`
+                : preview.sources === 0
+                  ? 'Pick a sample verdict for a few analyzers to see the result.'
+                  : `Noisy-OR over ${preview.sources} source${preview.sources === 1 ? '' : 's'}, decay ×${preview.decay.toFixed(2)}.`}
+            </p>
+            {Object.values(sample.answers).some(Boolean) ? (
               <Button
                 className="mt-3"
                 variant="ghost"
                 size="sm"
                 icon={<Undo2 className="h-3.5 w-3.5" aria-hidden />}
-                onClick={() => setAnswers({})}
+                onClick={() => setSample({ ...sample, answers: {} })}
               >
                 Clear the sample
               </Button>

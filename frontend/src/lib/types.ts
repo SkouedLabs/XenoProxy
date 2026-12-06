@@ -207,9 +207,63 @@ export interface XenoScoreContribution {
   points: number;
 }
 
-/** The weighted 0-100 second opinion, as the API computes it. */
+export interface XenoScoreSourceExplanation {
+  plugin: string;
+  status: string;
+  verdict: Verdict | null;
+  counted: boolean;
+  reason: string;
+  observed_at: string | null;
+  observed_from: string | null;
+  age_days: number | null;
+  /** Reliability for this observable type before decay, 0-1. */
+  initial_weight: number;
+  half_life_days: number | null;
+  decay_factor: number;
+  /** Reliability after decay, 0-1. */
+  final_weight: number;
+  strength: number;
+  term: number;
+  /** Share of the raw malicious score this source produced, 0-100. */
+  points: number;
+}
+
+export interface XenoScoreVeto {
+  kind: 'hard_block' | 'allowlist' | 'refexposer_override' | 'external_list';
+  forced_to: number;
+  matched: string | null;
+  label: string | null;
+  note: string | null;
+  applied: boolean;
+  reason: string;
+}
+
+export interface XenoScoreConfidence {
+  percent: number;
+  answered_weight: number;
+  expected_weight: number;
+  answered_sources: number;
+  expected_sources: number;
+  not_answered: string[];
+}
+
+export interface XenoScoreExplanation {
+  formula: string;
+  parameters: Record<string, unknown>;
+  sources: XenoScoreSourceExplanation[];
+  vetoes: XenoScoreVeto[];
+  confidence: XenoScoreConfidence;
+  audit_trail: string[];
+  verdict_note: string;
+}
+
+/** The two-dimensional Xeno-Score: a malicious score and a confidence, with its working. */
 export interface XenoScore {
+  /** Same number as `malicious_score`. */
   score: number | null;
+  malicious_score?: number | null;
+  raw_malicious_score?: number | null;
+  confidence_score?: number;
   band: Verdict;
   scale: number;
   enabled: boolean;
@@ -221,8 +275,16 @@ export interface XenoScore {
   sources_considered: number;
   contributions: XenoScoreContribution[];
   unscored: string[];
-  /** Analyzers given a weight of 0: they answered but do not count. */
+  /** Analyzers given a reliability of 0: they answered but do not count. */
   excluded: string[];
+  explanation?: XenoScoreExplanation | null;
+}
+
+export interface XenoScoreListEntry {
+  value: string;
+  match: 'exact' | 'subdomains';
+  label: string;
+  note: string;
 }
 
 /** The `xeno_score` settings section. */
@@ -230,14 +292,43 @@ export interface XenoScoreSettings {
   enabled: boolean;
   show_in_results: boolean;
   show_in_exports: boolean;
-  points_clean: number;
-  points_suspicious: number;
-  points_malicious: number;
-  default_weight: number;
-  weights: Record<string, number>;
+  /** Initial reliability per analyzer, in percent. */
+  reliability: Record<string, number>;
+  /** Per observable type overrides of `reliability`. */
+  reliability_by_type: Record<string, Record<string, number>>;
+  default_reliability: number;
+  strength_suspicious: number;
+  strength_malicious: number;
+  /** Days per observable type; null means the age never decays a source. */
+  half_life_days: Record<string, number | null>;
   min_sources: number;
   suspicious_from: number;
   malicious_from: number;
+  apply_refexposer_veto: boolean;
+  /** Force to 0 an observable on the imported Tranco list (domains and URLs). */
+  tranco_veto: boolean;
+  /** Force to 0 a file or hash on the imported NSRL list. */
+  nsrl_veto: boolean;
+  allowlist: XenoScoreListEntry[];
+  hardlist: XenoScoreListEntry[];
+}
+
+export interface XenoReferenceList {
+  id: 'tranco' | 'nsrl';
+  label: string;
+  kinds: string[];
+  note: string;
+  loaded: boolean;
+  entries: number;
+  source: string | null;
+  imported_at: string | null;
+  top_n: number | null;
+}
+
+export interface XenoReferenceLists {
+  lists: XenoReferenceList[];
+  /** Files waiting in the import folder on the server. */
+  import_files: string[];
 }
 
 export interface JobDetail extends JobSummary {

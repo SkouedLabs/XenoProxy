@@ -401,61 +401,148 @@ class McpSettings(BaseModel):
 
 
 _ANALYZER_NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
-DEFAULT_XENO_SCORE_WEIGHTS: dict[str, float] = {"virustotal": 40.0, "abuseipdb": 20.0}
+IOC_TYPES: tuple[str, ...] = ("ip", "domain", "url", "hash", "file", "phone", "crypto", "generic")
+# Initial reliability of the two analyzers the first calibration relied on, in percent.
+DEFAULT_RELIABILITY: dict[str, float] = {"virustotal": 90.0, "abuseipdb": 70.0}
+# Half-life in days per observable type. An IP changes hands quickly, a domain
+# more slowly, and a file hash names the same bytes for ever, so it never decays.
+DEFAULT_HALF_LIFE_DAYS: dict[str, float | None] = {
+    "ip": 30.0,
+    "domain": 180.0,
+    "url": 60.0,
+    "hash": None,
+    "file": None,
+    "phone": 365.0,
+    "crypto": 365.0,
+    "generic": 180.0,
+}
+
+
+def _named_percentages(value: dict[str, float]) -> dict[str, float]:
+    if len(value) > 200:
+        raise ValueError("at most 200 analyzers can carry a reliability")
+    kept: dict[str, float] = {}
+    for name, number_value in value.items():
+        key = str(name).strip().lower()
+        if not _ANALYZER_NAME.fullmatch(key):
+            raise ValueError(f"'{name}' is not a valid analyzer name")
+        number = float(number_value)
+        if not 0 <= number <= 100:
+            raise ValueError(f"the reliability of '{key}' must be between 0 and 100")
+        kept[key] = number
+    return kept
+
+
+def _observable_type(raw: str) -> str:
+    key = str(raw).strip().lower()
+    if key not in IOC_TYPES:
+        raise ValueError(f"'{raw}' is not an observable type")
+    return key
+
+
+class ScoreListEntry(BaseModel):
+    """One observable on an administrator list: the allowlist or the hard-block list.
+
+    `exact` matches the observable as written. `subdomains` also matches every name
+    under it, so a domain covers its subdomains, and a URL is matched through its host.
+    """
+
+    value: str = Field(min_length=1, max_length=2048)
+    match: Literal["exact", "subdomains"] = "exact"
+    # Where the entry comes from: NSRL, Tranco, CERT-FR, an internal team...
+    label: str = Field(default="internal", min_length=1, max_length=40)
+    note: str = Field(default="", max_length=200)
+
+    @field_validator("value")
+    @classmethod
+    def _value(cls, value: str) -> str:
+        cleaned = value.strip().lower().rstrip(".")
+        if not cleaned or any(char.isspace() for char in cleaned):
+            raise ValueError("an entry is one observable, written without spaces")
+        return cleaned
 
 
 class XenoScoreSettings(BaseModel):
-    """How the Xeno-Score is computed, which band it reads as, and where it is shown.
+    """How the Xeno-Score is computed, what it is shown beside, and the lists that override it.
 
-    The score is a second opinion next to the job verdict. The verdict stays the
-    worst verdict any source reported; the score is a weighted average, so one
-    loud source does not decide it alone. Each analyzer carries a weight, each
-    verdict is worth some points on a 0-100 scale, and two thresholds turn the
-    number into a band an analyst reads at a glance.
+    Method `noisy-or-decay-v1`. Each analyzer that gave a definite verdict brings a
+    term p x w into a Noisy-OR, S = 1 - product(1 - p x w), where p is the strength
+    of its verdict and w its initial reliability for the observable type, decayed by
+    the age of its last observation. Two numbers come out: the malicious score, after
+    the vetoes, and the confidence, which is the share of the expected reliability that
+    actually answered. The job verdict is still the worst verdict any analyzer reported.
+    The score never changes it.
 
-    A score covering fewer sources than `min_sources` is shown with the Unknown
-    band, so a single quiet provider is not read as an exoneration.
+    A score covering fewer sources than `min_sources` reads Unknown, unless a veto
+    decided it.
     """
 
     enabled: bool = True
     show_in_results: bool = True
     show_in_exports: bool = True
-    # Points each verdict is worth on the 0-100 scale. They must not decrease
-    # with severity, or a worse verdict would pull the score down.
-    points_clean: int = Field(0, ge=0, le=100)
-    points_suspicious: int = Field(50, ge=0, le=100)
-    points_malicious: int = Field(100, ge=0, le=100)
-    # Weight of an analyzer with no entry in `weights`. Zero leaves it out.
-    default_weight: float = Field(10.0, ge=0, le=100)
-    # Weight per analyzer, by plugin name. Zero excludes that analyzer.
-    weights: dict[str, float] = Field(default_factory=lambda: dict(DEFAULT_XENO_SCORE_WEIGHTS))
-    # Fewer sources than this with a definite verdict: the band reads Unknown.
+    # Initial reliability of each analyzer, in percent. Analyzers without an entry use
+    # `default_reliability`. Zero leaves the analyzer out of the score and the confidence.
+    reliability: dict[str, float] = Field(default_factory=lambda: dict(DEFAULT_RELIABILITY))
+    # Per observable type overrides of `reliability`, e.g. {"ip": {"abuseipdb": 85}}.
+    reliability_by_type: dict[str, dict[str, float]] = Field(default_factory=dict)
+    default_reliability: float = Field(40.0, ge=0, le=100)
+    # Strength of a verdict, in percent. A clean verdict is always worth zero.
+    strength_suspicious: float = Field(50.0, ge=0, le=100)
+    strength_malicious: float = Field(100.0, ge=0, le=100)
+    # Half-life in days per observable type. Null means the age never decays a source of
+    # that type. A type left out falls back to the built-in half-life.
+    half_life_days: dict[str, float | None] = Field(
+        default_factory=lambda: dict(DEFAULT_HALF_LIFE_DAYS)
+    )
+    # Fewer sources with a definite verdict than this: the band reads Unknown.
     min_sources: int = Field(1, ge=1, le=50)
-    # From `suspicious_from` the score reads Suspicious, from `malicious_from`
-    # it reads Malicious, and below `suspicious_from` it reads Clean.
+    # From `suspicious_from` the score reads Suspicious, from `malicious_from` Malicious.
     suspicious_from: int = Field(25, ge=0, le=100)
     malicious_from: int = Field(60, ge=0, le=100)
+    # A RefExposer referential the operator marked as an override forces the score to 0.
+    apply_refexposer_veto: bool = True
+    # Imported reference lists (see `external_lists`), each a veto to 0 when switched on.
+    # Off by default: they need a list imported from the admin first.
+    tranco_veto: bool = False
+    nsrl_veto: bool = False
+    # Observables forced to 0 (trusted lists such as NSRL or Tranco, or an internal allowlist).
+    allowlist: list[ScoreListEntry] = Field(default_factory=list, max_length=5000)
+    # Observables forced to 100 (hard matches such as CERT or C2). Wins over the allowlist.
+    hardlist: list[ScoreListEntry] = Field(default_factory=list, max_length=5000)
 
-    @field_validator("weights")
+    @field_validator("reliability")
     @classmethod
-    def _weights(cls, value: dict[str, float]) -> dict[str, float]:
-        if len(value) > 200:
-            raise ValueError("at most 200 analyzers can carry a weight")
-        kept: dict[str, float] = {}
-        for name, weight in value.items():
-            key = str(name).strip().lower()
-            if not _ANALYZER_NAME.fullmatch(key):
-                raise ValueError(f"'{name}' is not a valid analyzer name")
-            number = float(weight)
-            if not 0 <= number <= 100:
-                raise ValueError(f"the weight of '{key}' must be between 0 and 100")
+    def _reliability(cls, value: dict[str, float]) -> dict[str, float]:
+        return _named_percentages(value)
+
+    @field_validator("reliability_by_type")
+    @classmethod
+    def _reliability_by_type(
+        cls, value: dict[str, dict[str, float]]
+    ) -> dict[str, dict[str, float]]:
+        return {
+            _observable_type(kind): _named_percentages(weights) for kind, weights in value.items()
+        }
+
+    @field_validator("half_life_days")
+    @classmethod
+    def _half_life(cls, value: dict[str, float | None]) -> dict[str, float | None]:
+        kept: dict[str, float | None] = {}
+        for kind, days in value.items():
+            key = _observable_type(kind)
+            if days is None:
+                kept[key] = None
+                continue
+            number = float(days)
+            if not 0 < number <= 36500:
+                raise ValueError(f"the half-life of '{key}' must be between 0 and 36500 days")
             kept[key] = number
         return kept
 
     @model_validator(mode="after")
     def _ordered(self) -> XenoScoreSettings:
-        if not self.points_clean <= self.points_suspicious <= self.points_malicious:
-            raise ValueError("the points must not decrease: clean <= suspicious <= malicious")
+        if self.strength_suspicious > self.strength_malicious:
+            raise ValueError("a Suspicious verdict cannot be stronger than a Malicious one")
         if self.suspicious_from > self.malicious_from:
             raise ValueError("the Suspicious band must start at or below the Malicious band")
         return self

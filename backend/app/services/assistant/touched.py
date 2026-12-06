@@ -144,7 +144,7 @@ async def refresh(session: AsyncSession, entries: list[dict[str, str]]) -> list[
         # a score hidden by the administrator leaves the transcript's copy too.
         entry.pop("score", None)
         entry.pop("band", None)
-        score = xeno_score.for_results(list(job.reports), cfg)
+        score = xeno_score.for_results(job, cfg)
         if score is not None and score["score"] is not None:
             entry["score"] = str(score["score"])
             entry["band"] = score["band"]

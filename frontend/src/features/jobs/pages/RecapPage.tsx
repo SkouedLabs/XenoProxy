@@ -166,6 +166,23 @@ function CertificateSection({ recap }: { recap: Recap }) {
   );
 }
 
+/** The date, and how long ago it was: the number an analyst reads first on a domain. */
+function RegistrationDate({ value }: { value: string }) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return <span>{value}</span>;
+  const days = Math.floor((Date.now() - parsed.getTime()) / 86_400_000);
+  return (
+    <span>
+      {REGISTRATION_DATE.format(parsed)}
+      <span className="ml-2 text-xs text-muted">
+        {days} day{days === 1 ? '' : 's'} ago
+      </span>
+    </span>
+  );
+}
+
+const REGISTRATION_DATE = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
+
 function RegistrationSection({ recap }: { recap: Recap }) {
   const { registration } = recap;
   return (
@@ -180,6 +197,11 @@ function RegistrationSection({ recap }: { recap: Recap }) {
         <Labelled label="Prefixes">
           <ValueList values={registration.prefixes} />
         </Labelled>
+        {registration.registered ? (
+          <Labelled label="Registered">
+            <RegistrationDate value={registration.registered} />
+          </Labelled>
+        ) : null}
       </div>
     </Card>
   );

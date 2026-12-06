@@ -1,4 +1,4 @@
-"""Xeno-Score settings: weights, points, bands, coverage and visibility."""
+"""Xeno-Score settings: reliabilities, strengths, half-lives, bands, lists and validation."""
 
 from __future__ import annotations
 
@@ -9,56 +9,46 @@ import pytest
 from pydantic import ValidationError
 
 from app.models.job import PluginKind, ReportStatus
-from app.services.settings_sections import SECTIONS, XenoScoreSettings
-from app.services.xeno_score import band_for, compute, for_export, for_results
+from app.services.settings_sections import SECTIONS, ScoreListEntry, XenoScoreSettings
+from app.services.xeno_score import band_for, compute
 
 
-def _report(name: str, verdict: str | None, *, status: ReportStatus = ReportStatus.SUCCESS) -> Any:
-    summary = {"verdict": verdict} if verdict else {}
+def _report(name: str, verdict: str) -> Any:
     return SimpleNamespace(
-        plugin_name=name, plugin_type=PluginKind.ANALYZER, status=status, summary_data=summary
+        plugin_name=name,
+        plugin_type=PluginKind.ANALYZER,
+        status=ReportStatus.SUCCESS,
+        summary_data={"verdict": verdict},
+        finished_at=None,
+        created_at=None,
+        from_cache=False,
     )
 
 
-def test_section_is_registered_with_the_historical_defaults() -> None:
+def test_section_is_registered_with_the_defaults() -> None:
     cfg = SECTIONS["xeno_score"]()
     assert isinstance(cfg, XenoScoreSettings)
-    assert cfg.weights == {"virustotal": 40.0, "abuseipdb": 20.0}
-    assert (cfg.points_clean, cfg.points_suspicious, cfg.points_malicious) == (0, 50, 100)
-    assert cfg.default_weight == 10.0
+    assert cfg.reliability == {"virustotal": 90.0, "abuseipdb": 70.0}
+    assert (cfg.strength_suspicious, cfg.strength_malicious) == (50, 100)
+    assert cfg.half_life_days["hash"] is None
+    assert cfg.half_life_days["ip"] < cfg.half_life_days["domain"]  # type: ignore[operator]
 
 
-def test_custom_weight_changes_the_score() -> None:
-    cfg = XenoScoreSettings(weights={"virustotal": 10, "abuseipdb": 30})
-    result = compute([_report("virustotal", "malicious"), _report("abuseipdb", "clean")], cfg)
-    assert result.score == 25
+def test_legacy_stored_keys_are_ignored() -> None:
+    cfg = XenoScoreSettings(**{"weights": {"virustotal": 40}, "points_malicious": 80})
+    assert cfg.reliability["virustotal"] == 90.0
 
 
-def test_weight_names_are_normalised_and_looked_up_case_insensitively() -> None:
-    cfg = XenoScoreSettings(weights={" VirusTotal ": 90})
-    assert "virustotal" in cfg.weights
-    result = compute([_report("VirusTotal", "malicious"), _report("x", "clean")], cfg)
-    assert result.score == 90
+def test_reliability_names_are_normalised_and_looked_up_case_insensitively() -> None:
+    cfg = XenoScoreSettings(reliability={" VirusTotal ": 50})
+    assert cfg.reliability == {"virustotal": 50.0}
+    assert compute([_report("VirusTotal", "malicious")], cfg).malicious_score == 50
 
 
-def test_zero_weight_excludes_the_analyzer() -> None:
-    cfg = XenoScoreSettings(weights={"noisy": 0})
-    result = compute([_report("noisy", "malicious"), _report("quiet", "clean")], cfg)
-    assert result.score == 0
-    assert result.as_dict()["excluded"] == ["noisy"]
-
-
-def test_everything_excluded_gives_no_score() -> None:
-    cfg = XenoScoreSettings(default_weight=0, weights={})
-    result = compute([_report("a", "malicious")], cfg)
-    assert result.score is None
-    assert result.band == "unknown"
-
-
-def test_custom_points() -> None:
-    cfg = XenoScoreSettings(points_clean=5, points_suspicious=40, points_malicious=90)
-    assert compute([_report("a", "suspicious")], cfg).score == 40
-    assert compute([_report("a", "malicious")], cfg).score == 90
+def test_custom_strengths() -> None:
+    cfg = XenoScoreSettings(strength_suspicious=20, strength_malicious=80, default_reliability=100)
+    assert compute([_report("a", "suspicious")], cfg).malicious_score == 20
+    assert compute([_report("a", "malicious")], cfg).malicious_score == 80
 
 
 @pytest.mark.parametrize(
@@ -70,50 +60,36 @@ def test_bands_follow_the_thresholds(score: int, band: str) -> None:
 
 
 def test_band_is_unknown_below_the_minimum_coverage() -> None:
-    cfg = XenoScoreSettings(min_sources=2)
+    cfg = XenoScoreSettings(min_sources=2, default_reliability=100)
     assert compute([_report("a", "malicious")], cfg).band == "unknown"
     assert compute([_report("a", "malicious"), _report("b", "malicious")], cfg).band == "malicious"
 
 
 def test_custom_thresholds() -> None:
-    cfg = XenoScoreSettings(suspicious_from=10, malicious_from=30)
+    cfg = XenoScoreSettings(suspicious_from=10, malicious_from=30, default_reliability=100)
     assert compute([_report("a", "suspicious")], cfg).band == "malicious"
 
 
-def test_disabled_score_is_not_computed_or_shown() -> None:
-    cfg = XenoScoreSettings(enabled=False)
-    assert compute([_report("a", "malicious")], cfg).score is None
-    assert for_results([_report("a", "malicious")], cfg) is None
-    assert for_export([_report("a", "malicious")], cfg) is None
-
-
-def test_visibility_is_per_surface() -> None:
-    reports = [_report("a", "malicious")]
-    cfg = XenoScoreSettings(show_in_results=False)
-    assert for_results(reports, cfg) is None
-    assert for_export(reports, cfg) is not None
-    cfg = XenoScoreSettings(show_in_exports=False)
-    assert for_results(reports, cfg) is not None
-    assert for_export(reports, cfg) is None
-
-
-def test_as_dict_carries_scale_band_and_thresholds() -> None:
-    data = compute([_report("a", "malicious")]).as_dict()
-    assert data["scale"] == 100
-    assert data["band"] == "malicious"
-    assert data["thresholds"] == {"suspicious_from": 25, "malicious_from": 60}
+def test_list_entries_are_normalised() -> None:
+    entry = ScoreListEntry(value="  Example.COM. ")
+    assert entry.value == "example.com"
+    with pytest.raises(ValidationError):
+        ScoreListEntry(value="two words")
 
 
 @pytest.mark.parametrize(
     "values",
     [
-        {"points_clean": 60, "points_suspicious": 50},
+        {"strength_suspicious": 90, "strength_malicious": 50},
         {"suspicious_from": 70, "malicious_from": 60},
-        {"weights": {"bad name!": 5}},
-        {"weights": {"ok": 101}},
-        {"weights": {"ok": -1}},
+        {"reliability": {"bad name!": 5}},
+        {"reliability": {"ok": 101}},
+        {"reliability": {"ok": -1}},
+        {"reliability_by_type": {"nonsense": {"ok": 5}}},
+        {"half_life_days": {"ip": 0}},
+        {"half_life_days": {"bogus": 5}},
         {"min_sources": 0},
-        {"default_weight": 101},
+        {"default_reliability": 101},
     ],
 )
 def test_invalid_settings_are_rejected(values: dict[str, Any]) -> None:

@@ -19,6 +19,7 @@ from app.models.job import (
     Verdict,
 )
 from app.schemas.common import StrictModel
+from app.schemas.scoring import ScoringResult as XenoScoreOut
 
 
 class JobCreate(StrictModel):
@@ -272,6 +273,9 @@ class RecapRegistration(BaseModel):
     registrars: list[str]
     contacts: list[str]
     prefixes: list[str]
+    # The domain's registration date as the RDAP or WHOIS analyzer read it. None
+    # for anything that is not a domain, or when no such analyzer answered.
+    registered: str | None = None
 
 
 class RecapVerdictLine(BaseModel):
@@ -284,34 +288,6 @@ class RecapVerdictLine(BaseModel):
     detection_ratio: str | None
     headline: str | None
     links: list[dict[str, Any]]
-
-
-class XenoScoreContribution(BaseModel):
-    plugin: str
-    verdict: str
-    weight: float
-    points: float
-
-
-class XenoScoreThresholds(BaseModel):
-    suspicious_from: int
-    malicious_from: int
-
-
-class XenoScoreOut(BaseModel):
-    score: int | None
-    band: str = "unknown"
-    scale: int = 100
-    enabled: bool = True
-    method: str
-    alpha: bool = True
-    min_sources: int = 1
-    thresholds: XenoScoreThresholds | None = None
-    sources_scored: int
-    sources_considered: int
-    contributions: list[XenoScoreContribution]
-    unscored: list[str]
-    excluded: list[str] = Field(default_factory=list)
 
 
 class RecapScreenshot(BaseModel):

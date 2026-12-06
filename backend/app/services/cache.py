@@ -58,4 +58,6 @@ def clone_into_report(source: PluginReport, target: PluginReport) -> None:
     target.execution_time_ms = 0
     target.from_cache = True
     target.cached_from_id = source.id
-    target.finished_at = datetime.now(UTC)
+    # The result was observed when the source ran, not when it was copied: keeping that
+    # date is what lets the Xeno-Score age a cached answer correctly.
+    target.finished_at = source.finished_at or datetime.now(UTC)

@@ -599,7 +599,7 @@ async def get_job(job_id: uuid.UUID, session: DbSession, user: AnalystUser) -> J
     job = await _load_job(session, job_id, user)
     detail = _job_detail(job)
     cfg = await app_settings.reload(session, "xeno_score")
-    score = xeno_score.for_results(list(job.reports), cfg)
+    score = xeno_score.for_results(job, cfg)
     if score is not None:
         detail.xeno_score = XenoScoreOut.model_validate(score)
     return detail
@@ -1074,7 +1074,7 @@ def _score_brief(job: Job, cfg: Any) -> XenoScoreBrief | None:
     """The compact score for a list row. `cfg` None means the caller does not show it."""
     if cfg is None:
         return None
-    full = xeno_score.for_results(list(job.reports), cfg)
+    full = xeno_score.for_results(job, cfg)
     if full is None:
         return None
     return XenoScoreBrief(score=full["score"], band=full["band"], scale=full["scale"])

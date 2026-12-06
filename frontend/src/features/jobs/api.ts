@@ -111,7 +111,13 @@ export interface Recap {
     issuers: string[];
     certificates: Record<string, unknown>[];
   };
-  registration: { registrars: string[]; contacts: string[]; prefixes: string[] };
+  registration: {
+    registrars: string[];
+    contacts: string[];
+    prefixes: string[];
+    /** Domain subjects only: the registration date an RDAP or WHOIS analyzer read. */
+    registered?: string | null;
+  };
   verdicts: RecapVerdictLine[];
   /** Captures kept for the investigation, shown as images. */
   screenshots: RecapScreenshot[];

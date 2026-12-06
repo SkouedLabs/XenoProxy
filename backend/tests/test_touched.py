@@ -131,6 +131,8 @@ class _Job:
         self, job_id: uuid.UUID, status: str, verdict: str, reports: list[object] | None = None
     ) -> None:
         self.id = job_id
+        self.observable_value = "9.9.9.9"
+        self.observable_type = SimpleNamespace(value="ip")
         self.reports = reports or []
         self.status = SimpleNamespace(value=status)
         self.verdict = SimpleNamespace(value=verdict)
@@ -205,7 +207,7 @@ async def test_refresh_recomputes_the_score_from_the_reports(
 
     refreshed = await touched.refresh(_Session([job]), entries)  # type: ignore[arg-type]
 
-    assert refreshed[0]["score"] == "100"
+    assert refreshed[0]["score"] == "90"
     assert refreshed[0]["band"] == "malicious"
 
 

@@ -97,6 +97,8 @@ class Settings(BaseSettings):
     # holds public rulesets pulled from the interface. The API reads this
     # directory, only the worker writes to it.
     yara_rules_dir: str = "/app/yara_rules"
+    # Imported reference lists (Tranco, NSRL) and their import folder.
+    score_lists_dir: str = "/app/score_lists"
     yara_pull_enabled: bool = True
     # Password breach check. Off by default: it sends the first 5 hex characters of a
     # SHA-1 hash to api.pwnedpasswords.com (k-anonymity). The password itself never leaves.
