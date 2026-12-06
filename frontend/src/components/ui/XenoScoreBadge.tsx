@@ -54,6 +54,9 @@ export function XenoScoreBadge({ score }: { score: XenoScore | null | undefined 
       <Gauge className="h-3 w-3" aria-hidden />
       Xeno-Score {value}
       {score.score === null ? '' : ` · ${LABEL[score.band]}`}
+      {score.confidence_score === undefined || score.score === null
+        ? ''
+        : ` · ${score.confidence_score}% confidence`}
     </Badge>
   );
 }
@@ -86,10 +89,10 @@ export function XenoScoreExplanationPanel({ score }: { score: XenoScore | null |
   if (!score || !score.enabled || !explanation) return null;
   const pct = (value: number) => `${Math.round(value * 100)}%`;
   return (
-    <details className="rounded-md border border-border bg-surface px-3 py-2 text-sm">
+    <details className="mt-3 w-full min-w-0 max-w-full rounded-md border border-border bg-surface px-3 py-2 text-sm">
       <summary className="cursor-pointer font-medium">How this score was computed</summary>
-      <div className="mt-3 space-y-3">
-        <p className="font-mono text-xs text-muted">{explanation.formula}</p>
+      <div className="mt-3 min-w-0 space-y-3 break-words">
+        <p className="break-all font-mono text-xs text-muted">{explanation.formula}</p>
         <p>
           Malicious score{' '}
           <strong>

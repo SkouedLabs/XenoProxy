@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from app.models.job import (
     Job,
@@ -105,3 +106,45 @@ def test_a_job_with_no_report_still_renders() -> None:
     job = _job()
     job.reports = []
     assert "No analyzer ran" in job_to_html(job)
+
+
+def test_the_page_carries_the_logo_and_inline_charts() -> None:
+    page = job_to_html(_job())
+    assert 'aria-label="XenoProxy"' in page
+    assert 'class="chart stack"' in page
+    assert 'class="chart"' in page
+    assert "Time per analyzer" in page
+
+
+def test_ports_and_the_creation_date_are_shown() -> None:
+    job = _job()
+    job.summary = {**(job.summary or {}), "open_ports": [22, 443]}
+    job.created_at = datetime(2026, 1, 2, 3, 4, tzinfo=UTC)
+    job.finished_at = datetime(2026, 1, 2, 3, 5, 30, tzinfo=UTC)
+    page = job_to_html(job)
+    assert "Open ports" in page
+    assert ">443<" in page
+    assert "2026-01-02 03:04 UTC" in page
+    assert "1 min 30 s" in page
+
+
+def test_a_capture_kept_but_not_embedded_is_explained() -> None:
+    job = _job()
+    job.reports[0].summary_data = {
+        **job.reports[0].summary_data,
+        "screenshot_url": "capture:11111111-1111-1111-1111-111111111111",
+    }
+    page = job_to_html(job)
+    assert "not embedded here" in page
+    assert "<img " not in page
+
+
+def test_a_provider_hosted_screenshot_is_linked_not_fetched() -> None:
+    job = _job()
+    job.reports[0].summary_data = {
+        **job.reports[0].summary_data,
+        "screenshot_url": "https://urlscan.example/shot.png",
+    }
+    page = job_to_html(job)
+    assert 'href="https://urlscan.example/shot.png"' in page
+    assert 'src="https://urlscan.example' not in page

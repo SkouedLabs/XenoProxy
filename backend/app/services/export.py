@@ -125,6 +125,7 @@ _HTML_STYLE = """
   --bg: #f6f7f9; --surface: #ffffff; --line: #e4e7ec; --text: #101828; --muted: #667085;
   --chip: #eef2f6;
   --malicious: #b42318; --suspicious: #b54708; --clean: #067647; --unknown: #475467;
+  --brand-a: #1ddf6e; --brand-b: #20c6e8;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -138,17 +139,37 @@ body {
   margin: 0; background: var(--bg); color: var(--text);
   font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-main { max-width: 960px; margin: 0 auto; padding: 32px 20px 48px; }
+main { max-width: 960px; margin: 0 auto; padding: 28px 20px 48px; }
+a { color: inherit; }
+h1 { font-size: 22px; margin: 6px 0 8px; word-break: break-all; }
+h2 { font-size: 16px; margin: 0 0 12px; }
+h3 { font-size: 13px; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
+.eyebrow { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.block { margin-top: 28px; }
+.panel {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 16px 18px;
+}
+
+/* Brand */
+.brand { display: flex; align-items: center; gap: 12px; }
+.logo { width: 44px; height: 44px; flex: none; }
+.wordmark { font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
+.w-xeno {
+  background: linear-gradient(90deg, var(--brand-a), var(--brand-b));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* Hero */
 header.hero {
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
-  padding: 24px; display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center;
-  justify-content: space-between;
+  padding: 22px 24px; display: grid; gap: 20px 28px;
+  grid-template-columns: minmax(0, 1fr) auto; align-items: center;
 }
-.eyebrow { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
-h1 { font-size: 22px; margin: 4px 0 0; word-break: break-all; }
-h2 { font-size: 16px; margin: 32px 0 12px; }
+.hero-side { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.hero-tags { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .verdict {
-  font-weight: 700; font-size: 14px; padding: 6px 14px; border-radius: 999px;
+  font-weight: 700; font-size: 13px; padding: 5px 14px; border-radius: 999px;
   color: var(--tone); border: 1px solid currentColor; text-transform: uppercase;
   letter-spacing: .04em; white-space: nowrap;
 }
@@ -158,15 +179,50 @@ h2 { font-size: 16px; margin: 32px 0 12px; }
 .verdict.unknown { --tone: var(--unknown); }
 .tlp {
   font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 6px;
-  background: var(--chip); color: var(--text); border: 1px solid var(--line);
+  background: var(--chip); border: 1px solid var(--line);
 }
-.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.score-panel { text-align: center; min-width: 210px; }
+.score-band { font-weight: 600; margin-top: 2px; }
+.score-note { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.gauge { width: 200px; height: 118px; display: block; margin: 0 auto; }
+.meter { width: 200px; height: 12px; display: block; margin: 6px auto 0; }
+.meter-caption { color: var(--muted); font-size: 12px; }
+
+/* Overview */
+.grid {
+  display: grid; gap: 12px; margin: 0;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
 .stat {
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
-  padding: 14px 16px;
+  padding: 12px 14px;
 }
 .stat dt { color: var(--muted); font-size: 12px; }
 .stat dd { margin: 2px 0 0; font-weight: 600; word-break: break-word; }
+
+/* Charts */
+.charts { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.chart { width: 100%; height: auto; display: block; }
+.chart-label { fill: var(--text); font-size: 12px; }
+.chart-value { fill: var(--muted); font-size: 12px; }
+.chart-track { fill: var(--chip); }
+.stack { height: 26px; }
+.legend { font-size: 13px; margin-right: 14px; white-space: nowrap; }
+.gauge-track { fill: none; stroke: var(--line); stroke-width: 12; stroke-linecap: round; }
+.gauge-fill { fill: none; stroke: currentColor; stroke-width: 12; stroke-linecap: round; }
+.gauge-value { fill: var(--text); font-size: 30px; font-weight: 700; text-anchor: middle; }
+.gauge-scale { fill: var(--muted); font-size: 12px; text-anchor: middle; }
+.tone-malicious { color: var(--malicious); }
+.tone-suspicious { color: var(--suspicious); }
+.tone-clean { color: var(--clean); }
+.tone-unknown { color: var(--unknown); }
+
+/* Infrastructure */
+.group + .group { margin-top: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: var(--chip); border-radius: 6px; padding: 2px 8px; font-size: 12px; }
+
+/* Providers */
 .card {
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
   padding: 16px 18px; margin-bottom: 12px;
@@ -177,28 +233,99 @@ h2 { font-size: 16px; margin: 32px 0 12px; }
 }
 .card-title { font-weight: 600; }
 .kind { color: var(--muted); font-size: 12px; margin-left: 6px; font-weight: 400; }
-.status { font-size: 12px; color: var(--muted); }
+.status { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .status.failed { color: var(--malicious); }
 .headline { margin: 10px 0 0; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.chip { background: var(--chip); border-radius: 6px; padding: 2px 8px; font-size: 12px; }
 .meta { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
 .error { margin: 10px 0 0; color: var(--malicious); font-size: 13px; word-break: break-word; }
+.card .chips { margin-top: 10px; }
 ul.links { margin: 10px 0 0; padding-left: 18px; font-size: 13px; }
-figure { margin: 12px 0 0; }
+
+/* Screenshots */
+.shots { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+figure { margin: 0; }
 figure img {
   width: 100%; max-height: 420px; object-fit: contain; object-position: center;
   border: 1px solid var(--line); border-radius: 8px; background: var(--chip);
 }
 figcaption { color: var(--muted); font-size: 12px; margin-top: 4px; }
-a { color: inherit; }
+
+/* Score method */
+details.method { margin-top: 12px; }
+details.method summary { cursor: pointer; font-weight: 600; }
+details.method > div { margin-top: 12px; }
+.formula {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px;
+  color: var(--muted); word-break: break-all;
+}
+.wrap { overflow-x: auto; }
+table.sources { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.sources th, table.sources td {
+  text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line);
+}
+table.sources th { color: var(--muted); font-weight: 600; }
+ol.trail, ul.vetoes { font-size: 13px; padding-left: 20px; margin: 0; }
+ol.trail { color: var(--muted); }
 footer { color: var(--muted); font-size: 12px; margin-top: 32px; text-align: center; }
+
+@media (max-width: 640px) {
+  header.hero { grid-template-columns: minmax(0, 1fr); }
+  .hero-side { align-items: flex-start; }
+}
+@media print {
+  body { background: #fff; color: #000; }
+  .panel, .card, .stat, header.hero { box-shadow: none; break-inside: avoid; }
+}
 """
 
 # The same policy the page carries in its own <meta>, sent with the download.
 HTML_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
 
-_VERDICT_LABELS = {"malicious": "Malicious", "suspicious": "Suspicious", "clean": "Clean"}
+_VERDICTS = ("malicious", "suspicious", "clean", "unknown")
+_VERDICT_LABELS = {
+    "malicious": "Malicious",
+    "suspicious": "Suspicious",
+    "clean": "Clean",
+    "unknown": "Unknown",
+}
+
+# The favicon mark, inlined so the page needs no remote image. Only one copy per page,
+# so the gradient and clip ids stay unique.
+_LOGO = """<svg class="logo" viewBox="0 0 64 64" role="img" aria-label="XenoProxy">
+  <defs>
+    <linearGradient id="xp-grad" x1="9" y1="60" x2="55" y2="4" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1ddf6e"/><stop offset="1" stop-color="#20c6e8"/>
+    </linearGradient>
+    <clipPath id="xp-clip">
+      <path d="M32 4.5 54.5 12.2V31C54.5 44 45 53.9 32 59 19 53.9 9.5 44 9.5 31V12.2Z"/>
+    </clipPath>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0a0e14"/>
+  <g fill="none">
+    <path d="M32 4.5 54.5 12.2V31C54.5 44 45 53.9 32 59 19 53.9 9.5 44 9.5 31V12.2Z"
+          stroke="url(#xp-grad)" stroke-width="2.4" stroke-linejoin="round"/>
+    <g clip-path="url(#xp-clip)" stroke="url(#xp-grad)" stroke-width="1.6">
+      <circle cx="31" cy="30" r="15.5"/>
+      <ellipse cx="31" cy="30" rx="6.6" ry="15.5"/>
+      <path d="M15.5 30h31M18.2 21.4h25.6M18.2 38.6h25.6"/>
+    </g>
+    <g stroke="url(#xp-grad)" stroke-width="1.5" stroke-linecap="round">
+      <path d="M9 24H3.5M9 40H5M55 20h5M55 36h4.5"/>
+    </g>
+    <g fill="url(#xp-grad)" stroke="none">
+      <circle cx="2.4" cy="24" r="1.7"/><circle cx="3.9" cy="40" r="1.4"/>
+      <circle cx="60.8" cy="20" r="1.7"/><circle cx="60.3" cy="36" r="1.4"/>
+    </g>
+    <g stroke-linecap="round">
+      <g stroke="#0a0e14" stroke-width="7">
+        <circle cx="36.5" cy="34.5" r="10"/><path d="M43.8 41.8 52 50"/>
+      </g>
+      <g stroke="#ffffff" stroke-width="3.4">
+        <circle cx="36.5" cy="34.5" r="10"/><path d="M43.8 41.8 52 50"/>
+      </g>
+    </g>
+  </g>
+</svg>"""
 
 
 def _esc(value: Any) -> str:
@@ -211,22 +338,181 @@ def _safe_url(value: Any) -> str | None:
     return text if text.startswith(("https://", "http://")) else None
 
 
+def _num(value: Any, default: float = 0.0) -> float:
+    """A finite number from a stored value, or the default."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    if number != number or number in (float("inf"), float("-inf")):
+        return default
+    return number
+
+
+def _tone(verdict: Any) -> str:
+    text = str(verdict or "unknown").lower()
+    return text if text in _VERDICTS else "unknown"
+
+
+def _as_list(value: Any, limit: int = 60) -> list[str]:
+    """Plain strings from a stored list; mappings contribute their name or label."""
+    if isinstance(value, str):
+        value = [value]
+    items: list[str] = []
+    for item in value or []:
+        if isinstance(item, Mapping):
+            item = item.get("name") or item.get("label") or item.get("value")
+        text = "" if item is None else str(item).strip()
+        if text:
+            items.append(text)
+    return items[:limit]
+
+
+def _fmt_dt(value: datetime | None) -> str | None:
+    return value.strftime("%Y-%m-%d %H:%M UTC") if value else None
+
+
+def _duration_text(start: datetime | None, end: datetime | None) -> str | None:
+    if not start or not end:
+        return None
+    try:
+        seconds = (end - start).total_seconds()
+    except TypeError:
+        return None
+    if seconds < 0:
+        return None
+    if seconds < 60:
+        return f"{seconds:.1f} s"
+    minutes, rest = divmod(int(seconds), 60)
+    if minutes < 60:
+        return f"{minutes} min {rest} s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes} min"
+
+
 def _stat(label: str, value: Any) -> str:
     shown = "—" if value in (None, "", [], {}) else value
     return f'<div class="stat"><dt>{_esc(label)}</dt><dd>{_esc(shown)}</dd></div>'
 
 
 def _verdict_pill(verdict: str) -> str:
-    key = verdict if verdict in _VERDICT_LABELS else "unknown"
-    label = _VERDICT_LABELS.get(key, "Unknown")
-    return f'<span class="verdict {key}">{label}</span>'
+    key = _tone(verdict)
+    return f'<span class="verdict {key}">{_VERDICT_LABELS[key]}</span>'
 
 
-def _report_card(report: Any, image: str | None) -> str:
+def _gauge(value: Any, scale: Any, band: str) -> str:
+    """A half-circle gauge: the arc is the score as a share of its scale."""
+    top = _num(scale, 100.0) or 100.0
+    if value is None:
+        fraction, centre, label = 0.0, "—", "No score"
+    else:
+        number = _num(value)
+        fraction = min(max(number / top, 0.0), 1.0)
+        centre, label = f"{number:g}", f"Xeno-Score {number:g} of {top:g}"
+    arc = "M20 100A80 80 0 0 1 180 100"
+    return (
+        f'<svg class="gauge tone-{band}" viewBox="0 0 200 118" role="img" '
+        f'aria-label="{_esc(label)}">'
+        f'<path class="gauge-track" pathLength="100" d="{arc}"/>'
+        f'<path class="gauge-fill" pathLength="100" d="{arc}" '
+        f'stroke-dasharray="{fraction * 100:.2f} 100"/>'
+        f'<text x="100" y="92" class="gauge-value">{_esc(centre)}</text>'
+        f'<text x="100" y="112" class="gauge-scale">/ {_esc(f"{top:g}")}</text>'
+        "</svg>"
+    )
+
+
+def _meter(percent: float, tone: str, label: str) -> str:
+    """A thin bar for a percentage, such as the confidence of the score."""
+    share = min(max(percent, 0.0), 100.0) / 100
+    return (
+        f'<svg class="meter tone-{tone}" viewBox="0 0 200 12" role="img" '
+        f'aria-label="{_esc(label)}">'
+        '<rect class="chart-track" x="0" y="0" width="200" height="12" rx="6"/>'
+        f'<rect x="0" y="0" width="{200 * share:.1f}" height="12" rx="6" fill="currentColor"/>'
+        "</svg>"
+    )
+
+
+def _hbar_chart(rows: list[tuple[str, float, str, str]], label: str) -> str:
+    """Horizontal bars. Each row is (name, value, tone, text shown after the bar)."""
+    if not rows:
+        return ""
+    top = max((value for _, value, _, _ in rows), default=0.0) or 1.0
+    row_h, label_w, bar_w = 26, 170, 340
+    height = len(rows) * row_h + 8
+    width = label_w + bar_w + 110
+    parts = [
+        f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="{_esc(label)}">'
+    ]
+    for index, (name, value, tone, text) in enumerate(rows):
+        y = index * row_h + 4
+        share = min(max(value, 0.0) / top, 1.0)
+        parts.append(f'<text x="0" y="{y + 16}" class="chart-label">{_esc(name[:28])}</text>')
+        parts.append(
+            f'<rect class="chart-track" x="{label_w}" y="{y + 5}" width="{bar_w}" '
+            'height="12" rx="6"/>'
+        )
+        if share > 0:
+            parts.append(
+                f'<rect class="tone-{tone}" x="{label_w}" y="{y + 5}" '
+                f'width="{bar_w * share:.1f}" height="12" rx="6" fill="currentColor"/>'
+            )
+        parts.append(
+            f'<text x="{label_w + bar_w + 10}" y="{y + 16}" class="chart-value">{_esc(text)}</text>'
+        )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _verdict_stack(counts: Mapping[str, int]) -> str:
+    total = sum(counts.values())
+    if not total:
+        return ""
+    width, x = 640.0, 0.0
+    parts = [
+        f'<svg class="chart stack" viewBox="0 0 {width:.0f} 26" role="img" aria-label="Verdicts">'
+    ]
+    legend = []
+    for key in _VERDICTS:
+        count = counts.get(key, 0)
+        if not count:
+            continue
+        segment = width * count / total
+        parts.append(
+            f'<rect class="tone-{key}" x="{x:.1f}" y="0" width="{segment:.1f}" height="26" '
+            'fill="currentColor"/>'
+        )
+        x += segment
+        legend.append(
+            f'<span class="legend tone-{key}">&#9679; {_VERDICT_LABELS[key]} {count}</span>'
+        )
+    parts.append("</svg>")
+    return "".join(parts) + f'<p class="meta">{"".join(legend)}</p>'
+
+
+def _chip_group(label: str, items: list[str]) -> str:
+    if not items:
+        return ""
+    chips = "".join(f'<span class="chip">{_esc(item)}</span>' for item in items)
+    return f'<div class="group"><h3>{_esc(label)}</h3><div class="chips">{chips}</div></div>'
+
+
+def _report_verdict(report: Any) -> str:
+    return _tone((report.summary_data or {}).get("verdict"))
+
+
+def _report_card(report: Any, has_image: bool) -> str:
     summary = report.summary_data or {}
-    verdict = str(summary.get("verdict") or "unknown")
-    status = report.status.value
+    verdict = _report_verdict(report)
     failed = report.status is ReportStatus.FAILED
+    route = getattr(report, "route", None)
+    details = [
+        report.status.value.title(),
+        "from cache" if report.from_cache else None,
+        f"{int(report.execution_time_ms or 0)} ms",
+        f"route: {route}" if route else None,
+    ]
     parts = [
         '<section class="card">',
         '<div class="card-head">',
@@ -234,26 +520,26 @@ def _report_card(report: Any, image: str | None) -> str:
         f'<span class="kind">{_esc(report.plugin_type.value)}</span></div>',
         f"<div>{_verdict_pill(verdict)}</div>",
         "</div>",
-        f'<div class="status{" failed" if failed else ""}">{_esc(status.title())}'
-        f"{' · from cache' if report.from_cache else ''}"
-        f" · {int(report.execution_time_ms or 0)} ms</div>",
+        f'<div class="status{" failed" if failed else ""}">'
+        f"{_esc(' · '.join(part for part in details if part))}</div>",
     ]
     if summary.get("headline"):
         parts.append(f'<p class="headline">{_esc(summary["headline"])}</p>')
-    if report.status is ReportStatus.FAILED and report.errors:
+    if summary.get("detection_ratio"):
+        parts.append(f'<p class="meta">Detection ratio {_esc(summary["detection_ratio"])}</p>')
+    if failed and report.errors:
         parts.append(f'<p class="error">{_esc(report.errors)}</p>')
 
-    tags = [str(tag) for tag in summary.get("tags") or [] if tag]
-    if tags:
-        parts.append(
-            '<div class="chips">'
-            + "".join(f'<span class="chip">{_esc(tag)}</span>' for tag in tags[:40])
-            + "</div>"
-        )
+    tags = _as_list(summary.get("tags"), 40)
+    if tags or has_image:
+        chips = "".join(f'<span class="chip">{_esc(tag)}</span>' for tag in tags)
+        if has_image:
+            chips += '<span class="chip">Screenshot kept, see Screenshots</span>'
+        parts.append(f'<div class="chips">{chips}</div>')
 
     links = []
     for link in summary.get("links") or []:
-        if not isinstance(link, dict):
+        if not isinstance(link, Mapping):
             continue
         url = _safe_url(link.get("url"))
         if url:
@@ -263,16 +549,131 @@ def _report_card(report: Any, image: str | None) -> str:
             )
     if links:
         parts.append('<ul class="links">' + "".join(links) + "</ul>")
-
-    if image:
-        parts.append(
-            "<figure>"
-            f'<img src="{image}" alt="Page capture taken by {_esc(report.plugin_name)}">'
-            f"<figcaption>Captured by {_esc(report.plugin_name)} and kept on this instance."
-            "</figcaption></figure>"
-        )
     parts.append("</section>")
     return "\n".join(parts)
+
+
+def _screenshots(reports: list[Any], images: Mapping[str, str]) -> str:
+    """Every capture this instance kept, and why a referenced one is not shown."""
+    figures = []
+    notes = []
+    for report in reports:
+        name = _esc(report.plugin_name)
+        image = images.get(str(report.id))
+        if image:
+            figures.append(
+                "<figure>"
+                f'<img src="{image}" alt="Page capture taken by {name}">'
+                f"<figcaption>Captured by {name} and kept on this instance.</figcaption>"
+                "</figure>"
+            )
+            continue
+        source = str((report.summary_data or {}).get("screenshot_url") or "")
+        if source.startswith("capture:"):
+            notes.append(
+                f'<p class="meta">{name} kept a capture, but it is not embedded here: '
+                "no finished image, or it is larger than the export limit.</p>"
+            )
+        elif _safe_url(source):
+            notes.append(
+                f'<p class="meta">{name} points to a screenshot hosted by the provider. '
+                f'It is not fetched during an export: <a href="{_esc(_safe_url(source))}" '
+                'rel="noopener noreferrer nofollow">open it</a>.</p>'
+            )
+    if not figures and not notes:
+        return '<p class="meta">No screenshot was taken for this job.</p>'
+    grid = f'<div class="shots">{"".join(figures)}</div>' if figures else ""
+    return grid + "".join(notes)
+
+
+def _score_panel(score: Mapping[str, Any]) -> str:
+    value = score.get("score")
+    band = _tone(score.get("band"))
+    confidence = score.get("confidence_score")
+    if value is None:
+        band_line = "No definite verdict"
+        note = "No analyzer gave a definite verdict, so there is no score."
+    else:
+        band_line = _VERDICT_LABELS[band]
+        note = f"{_num(value):g} of {_num(score.get('scale'), 100):g}"
+    meter = ""
+    if confidence is not None:
+        pct = _num(confidence)
+        meter = (
+            _meter(pct, band, f"Confidence {pct:g} percent")
+            + f'<div class="meter-caption">{pct:g}% confidence</div>'
+        )
+    return (
+        '<div class="score-panel">'
+        '<div class="eyebrow">Xeno-Score</div>'
+        f"{_gauge(value, score.get('scale'), band)}"
+        f'<div class="score-band tone-{band}">{_esc(band_line)}</div>'
+        f'<div class="score-note">{_esc(note)}</div>'
+        f"{meter}"
+        "</div>"
+    )
+
+
+def _score_details(score: Mapping[str, Any]) -> str:
+    explanation = score.get("explanation") or {}
+    if not explanation:
+        return ""
+    sources = [source for source in explanation.get("sources") or [] if isinstance(source, Mapping)]
+    rows = []
+    for source in sources:
+        final = _num(source.get("final_weight")) * 100
+        points = _num(source.get("points"))
+        counted = bool(source.get("counted"))
+        rows.append(
+            "<tr>"
+            f"<td>{_esc(source.get('plugin'))}</td>"
+            f"<td>{_esc(source.get('verdict') or source.get('status'))}</td>"
+            f"<td>{final:.0f}%</td>"
+            f"<td>{_esc(f'{points:.1f}' if counted else '—')}</td>"
+            "</tr>"
+        )
+    table = (
+        '<div class="wrap"><table class="sources"><thead><tr>'
+        "<th>Analyzer</th><th>Verdict</th><th>Weight</th><th>Points</th>"
+        f"</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
+        if rows
+        else ""
+    )
+    vetoes = [
+        f"<li><strong>{_esc(veto.get('kind'))}</strong> "
+        + (
+            f"forced the score to {_esc(veto.get('forced_to'))}"
+            if veto.get("applied")
+            else "matched but was not applied"
+        )
+        + f": {_esc(veto.get('reason'))}</li>"
+        for veto in explanation.get("vetoes") or []
+        if isinstance(veto, Mapping)
+    ]
+    trail = "".join(f"<li>{_esc(line)}</li>" for line in explanation.get("audit_trail") or [])
+    confidence = explanation.get("confidence") or {}
+    excluded = _as_list(score.get("excluded"))
+    confidence_line = ""
+    if confidence:
+        confidence_line = (
+            f'<p class="meta">Confidence {_esc(confidence.get("percent"))}%: '
+            f"{_esc(confidence.get('answered_sources'))} of "
+            f"{_esc(confidence.get('expected_sources'))} expected analyzers answered.</p>"
+        )
+    return (
+        '<details class="method"><summary>How this score was computed</summary><div>'
+        f'<p class="formula">{_esc(explanation.get("formula"))}</p>'
+        f"{confidence_line}{table}"
+        + (f'<ul class="vetoes">{"".join(vetoes)}</ul>' if vetoes else "")
+        + (
+            f'<p class="meta">Not counted (reliability 0): {_esc(", ".join(excluded))}</p>'
+            if excluded
+            else ""
+        )
+        + (f'<ol class="trail">{trail}</ol>' if trail else "")
+        + f'<p class="meta">{_esc(explanation.get("verdict_note"))}</p>'
+        "</div></details>"
+    )
 
 
 def job_to_html(
@@ -283,56 +684,126 @@ def job_to_html(
     """Render a job as one self-contained HTML page for an analyst or a ticket.
 
     Everything comes from the job itself: no script, no remote stylesheet, no
-    remote image. `images` maps a report id to an inline `data:` URI for a
-    capture that is already stored here. Every value is escaped, and the page
-    carries its own Content-Security-Policy so it stays inert when opened.
+    remote image, and the charts are inline SVG. `images` maps a report id to an
+    inline `data:` URI for a capture that is already stored here. Every value is
+    escaped, and the page carries its own Content-Security-Policy so it stays
+    inert when opened.
     """
     images = images or {}
     summary = job.summary or {}
-    verdict = job.verdict.value
+    verdict = _tone(job.verdict.value)
     score = xeno_score.for_export(job, score_settings)
-    score_text = None
-    if score is not None:
-        score_text = (
-            "—"
-            if score.get("score") is None
-            else f"{score['score']} / {score['scale']} · {str(score['band']).capitalize()}"
-        )
     reports = sorted(job.reports, key=lambda item: (item.plugin_type.value, item.plugin_name))
     exported = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    duration = _duration_text(job.created_at, job.finished_at)
+
+    counts = dict.fromkeys(_VERDICTS, 0)
+    for report in reports:
+        counts[_report_verdict(report)] += 1
 
     stats = [
         _stat("Type", job.observable_type.value),
-        *([_stat("Xeno-Score", score_text)] if score_text is not None else []),
         _stat("Status", job.status.value),
         _stat("Requested by", job.requested_by_name),
         _stat("Playbook", job.playbook_name),
-        _stat("Created", job.created_at.strftime("%Y-%m-%d %H:%M UTC") if job.created_at else None),
-        _stat(
-            "Finished", job.finished_at.strftime("%Y-%m-%d %H:%M UTC") if job.finished_at else None
-        ),
-        _stat("Countries", ", ".join(summary.get("countries") or [])),
-        _stat("Networks", ", ".join(summary.get("asns") or [])),
-        _stat("Organisations", ", ".join(summary.get("organisations") or [])),
-        _stat("Hostnames", ", ".join(summary.get("hostnames") or [])),
-        _stat("Known CVEs", ", ".join(summary.get("cves") or [])),
+        _stat("Created", _fmt_dt(job.created_at)),
+        _stat("Finished", _fmt_dt(job.finished_at)),
+        _stat("Duration", duration),
+        _stat("Served from cache", summary.get("analyzers_from_cache", 0)),
         _stat(
             "Analyzers",
             f"{summary.get('analyzers_succeeded', 0)} succeeded, "
             f"{summary.get('analyzers_failed', 0)} failed",
         ),
     ]
-    tags = [str(tag) for tag in summary.get("tags") or [] if tag]
-    tag_block = (
-        '<div class="chips">'
-        + "".join(f'<span class="chip">{_esc(tag)}</span>' for tag in tags[:60])
-        + "</div>"
-        if tags
+
+    score_hero = _score_panel(score) if score else ""
+    score_block = ""
+    if score:
+        contributions = []
+        for entry in score.get("contributions") or []:
+            if not isinstance(entry, Mapping):
+                continue
+            points = _num(entry.get("points"))
+            contributions.append(
+                (
+                    str(entry.get("plugin") or "?"),
+                    points,
+                    _tone(entry.get("verdict")),
+                    f"{points:.1f} pts",
+                )
+            )
+        if contributions:
+            score_block = (
+                '<div class="panel"><h3>Points by analyzer</h3>'
+                + _hbar_chart(contributions, "Points by analyzer")
+                + "</div>"
+            )
+
+    durations = [
+        (
+            report.plugin_name,
+            _num(report.execution_time_ms),
+            _report_verdict(report),
+            f"{int(_num(report.execution_time_ms))} ms",
+        )
+        for report in reports
+    ]
+    charts = []
+    if reports:
+        charts.append(
+            '<div class="panel"><h3>Verdicts across analyzers</h3>'
+            + _verdict_stack(counts)
+            + "</div>"
+        )
+    if durations:
+        charts.append(
+            '<div class="panel"><h3>Time per analyzer</h3>'
+            + _hbar_chart(durations, "Time per analyzer")
+            + "</div>"
+        )
+    if score_block:
+        charts.append(score_block)
+    charts_html = f'<div class="charts">{"".join(charts)}</div>' if charts else ""
+
+    infrastructure = "".join(
+        [
+            _chip_group("Open ports", _as_list(summary.get("open_ports"), 200)),
+            _chip_group("Known CVEs", _as_list(summary.get("cves"), 200)),
+            _chip_group("Hostnames", _as_list(summary.get("hostnames"))),
+            _chip_group("Technologies", _as_list(summary.get("technologies"))),
+            _chip_group("Countries", _as_list(summary.get("countries"))),
+            _chip_group("Networks", _as_list(summary.get("asns"))),
+            _chip_group("Organisations", _as_list(summary.get("organisations"))),
+            _chip_group(
+                "Detection ratios",
+                [
+                    f"{name}: {ratio}"
+                    for name, ratio in (summary.get("detection_ratios") or {}).items()
+                ]
+                if isinstance(summary.get("detection_ratios"), Mapping)
+                else [],
+            ),
+            _chip_group("Tags", _as_list(summary.get("tags"))),
+        ]
+    )
+    infrastructure_html = (
+        f'<div class="panel">{infrastructure}</div>'
+        if infrastructure
+        else '<p class="meta">No infrastructure data was collected for this observable.</p>'
+    )
+
+    cards = "\n".join(_report_card(report, bool(images.get(str(report.id)))) for report in reports)
+    providers_html = cards or '<p class="meta">No analyzer ran on this observable.</p>'
+
+    tags = _as_list(summary.get("tags"), 60)
+    hero_tags = "".join(f'<span class="chip">{_esc(tag)}</span>' for tag in tags)
+    title = _esc(job.observable_value)[:120]
+    score_section = (
+        f'<section class="block"><h2>Xeno-Score</h2>{_score_details(score)}</section>'
+        if score and score.get("explanation")
         else ""
     )
-    body = "\n".join(_report_card(report, images.get(str(report.id))) for report in reports)
-    if not body:
-        body = '<p class="meta">No analyzer ran on this observable.</p>'
 
     return f"""<!doctype html>
 <html lang="en">
@@ -342,28 +813,55 @@ def job_to_html(
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <meta name="referrer" content="no-referrer">
-<title>XenoProxy report: {_esc(job.observable_value)[:120]}</title>
+<title>XenoProxy report: {title}</title>
 <style>{_HTML_STYLE}</style>
 </head>
 <body>
 <main>
 <header class="hero">
   <div>
-    <div class="eyebrow">XenoProxy report · {_esc(job.observable_type.value)}</div>
+    <div class="brand">{_LOGO}<div>
+      <div class="wordmark"><span class="w-xeno">Xeno</span>Proxy</div>
+      <div class="eyebrow">Analysis report · {_esc(job.observable_type.value)}</div>
+    </div></div>
     <h1>{_esc(job.observable_value)}</h1>
-    <div class="chips">{tag_block}</div>
+    <div class="hero-tags">{hero_tags}</div>
   </div>
-  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-    <span class="tlp">TLP:{_esc(job.tlp.value.upper())}</span>
-    {_verdict_pill(verdict)}
+  <div class="hero-side">
+    <div class="hero-tags">
+      <span class="tlp">TLP:{_esc(job.tlp.value.upper())}</span>
+      {_verdict_pill(verdict)}
+    </div>
+    {score_hero}
   </div>
 </header>
 
-<h2>Overview</h2>
-<dl class="grid">{"".join(stats)}</dl>
+<section class="block">
+  <h2>Overview</h2>
+  <dl class="grid">{"".join(stats)}</dl>
+</section>
 
-<h2>Plugin results</h2>
-{body}
+<section class="block">
+  <h2>Analysis</h2>
+  {charts_html or '<p class="meta">No analyzer result to chart.</p>'}
+</section>
+
+<section class="block">
+  <h2>Infrastructure</h2>
+  {infrastructure_html}
+</section>
+
+<section class="block">
+  <h2>Analyzers</h2>
+  {providers_html}
+</section>
+
+<section class="block">
+  <h2>Screenshots</h2>
+  {_screenshots(reports, images)}
+</section>
+
+{score_section}
 
 <footer>Generated by XenoProxy on {_esc(exported)} · job {_esc(job.id)}. Raw provider payloads
 are only in the JSON export.</footer>
