@@ -38,12 +38,46 @@ function localToIso(value: string): string | null {
 }
 
 /** Verdict bars use the verdict colours; the other breakdowns use the accent. */
+const VERDICT_TEXT: Record<string, string> = {
+  malicious: 'text-verdict-malicious-fg',
+  suspicious: 'text-verdict-suspicious-fg',
+  clean: 'text-verdict-clean-fg',
+  unknown: 'text-verdict-unknown-fg',
+};
+
 const VERDICT_BAR: Record<string, string> = {
   malicious: 'bg-verdict-malicious',
   suspicious: 'bg-verdict-suspicious',
   clean: 'bg-verdict-clean',
   unknown: 'bg-verdict-unknown',
 };
+
+/** Scan results as proportional tiles: a tile's area is its share of the jobs. */
+function VerdictTreemap({ rows }: { rows: UsageShare[] }) {
+  const total = rows.reduce((sum, row) => sum + row.count, 0);
+  if (total === 0) return <p className="text-sm text-muted">No job in this period.</p>;
+  const ordered = [...rows].filter((row) => row.count > 0).sort((a, b) => b.count - a.count);
+  return (
+    <div className="flex h-44 flex-wrap gap-1.5" role="img" aria-label="Jobs by verdict">
+      {ordered.map((row) => (
+        <div
+          key={row.key}
+          className={`flex min-w-[7rem] flex-col justify-between rounded-lg p-3 text-left ${
+            VERDICT_BAR[row.key] ?? VERDICT_BAR.unknown
+          } ${VERDICT_TEXT[row.key] ?? VERDICT_TEXT.unknown}`}
+          style={{ flexGrow: row.count, flexBasis: `${Math.max(row.share * 100, 12)}%` }}
+          title={`${row.key}: ${row.count} job(s), ${percent(row.share)}`}
+        >
+          <span className="text-xs font-semibold uppercase tracking-wide">{row.key}</span>
+          <span>
+            <span className="block text-2xl font-semibold tabular-nums">{row.count}</span>
+            <span className="text-xs tabular-nums opacity-90">{percent(row.share)}</span>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function Bars({
   rows,
@@ -237,11 +271,7 @@ export function UsagePage() {
               <Bars rows={data.by_origin} empty="No job in this period." />
             </Card>
             <Card title="By verdict">
-              <Bars
-                rows={data.by_verdict}
-                empty="No job in this period."
-                colorOf={(key) => VERDICT_BAR[key] ?? VERDICT_BAR.unknown ?? 'bg-primary'}
-              />
+              <VerdictTreemap rows={data.by_verdict} />
             </Card>
           </div>
 
