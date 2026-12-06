@@ -244,12 +244,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-full flex-col">
-      {location.pathname === '/scan' && legalBanners.data?.scan_banner.enabled ? (
-        <LegalBanner
-          tone={legalBanners.data.scan_banner.tone}
-          text={legalBanners.data.scan_banner.text}
-        />
-      ) : null}
       <header
         // The side columns may shrink (minmax(0, 1fr)): with a plain 1fr they grow to
         // their content, and the logo and buttons spill under the search field when the
@@ -508,7 +502,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </nav>
 
-        <main className="min-w-0 flex-1 px-4 py-5 lg:px-7 lg:py-7">{children}</main>
+        <main className="min-w-0 flex-1 px-4 py-5 lg:px-7 lg:py-7">
+          {location.pathname === '/scan' && legalBanners.data?.scan_banner.enabled ? (
+            // Bleeds to the edges of the content area, above the scan form.
+            <div className="-mx-4 -mt-5 mb-5 lg:-mx-7 lg:-mt-7 lg:mb-7">
+              <LegalBanner
+                tone={legalBanners.data.scan_banner.tone}
+                text={legalBanners.data.scan_banner.text}
+              />
+            </div>
+          ) : null}
+          {children}
+        </main>
       </div>
     </div>
   );
