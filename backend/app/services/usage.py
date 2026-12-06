@@ -83,6 +83,9 @@ class UsageReport:
     timeline: list[dict[str, Any]] = field(default_factory=list)
 
 
+VERDICT_KEYS = ("malicious", "suspicious", "clean", "unknown")
+
+
 def _key(value: Any) -> str:
     return str(getattr(value, "value", value))
 
@@ -177,13 +180,22 @@ async def usage(session: AsyncSession, period: Period) -> UsageReport:
 
     bucket = func.date_trunc(period.granularity, Job.created_at)
     timeline_rows = await session.execute(
-        select(bucket, func.count()).where(*jobs).group_by(bucket)
+        select(bucket, Job.verdict, func.count()).where(*jobs).group_by(bucket, Job.verdict)
     )
-    counted = {_as_utc(row[0]): int(row[1]) for row in timeline_rows.all()}
-    timeline = [
-        {"bucket": start.isoformat(), "jobs": counted.get(start, 0)}
-        for start in _bucket_starts(period)
-    ]
+    per_bucket: dict[datetime, dict[str, int]] = {}
+    for start, verdict, count in timeline_rows.all():
+        verdicts = per_bucket.setdefault(_as_utc(start), dict.fromkeys(VERDICT_KEYS, 0))
+        verdicts[_key(verdict) if verdict is not None else "unknown"] = int(count)
+    timeline = []
+    for start in _bucket_starts(period):
+        verdicts = per_bucket.get(start, dict.fromkeys(VERDICT_KEYS, 0))
+        timeline.append(
+            {
+                "bucket": start.isoformat(),
+                "jobs": sum(verdicts.values()),
+                "verdicts": dict(verdicts),
+            }
+        )
 
     return UsageReport(
         period=period,

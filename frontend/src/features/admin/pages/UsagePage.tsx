@@ -111,26 +111,74 @@ function Bars({
   );
 }
 
+const VERDICT_ORDER = ['malicious', 'suspicious', 'clean', 'unknown'] as const;
+const VERDICT_LABEL: Record<string, string> = {
+  malicious: 'Malicious',
+  suspicious: 'Suspicious',
+  clean: 'Clean',
+  unknown: 'Unknown',
+};
+
+/** Jobs per period, stacked by verdict; the colours match the verdict badges. */
 function Timeline({ data }: { data: UsageStats }) {
   const peak = Math.max(1, ...data.timeline.map((point) => point.jobs));
+  const granularity = data.period.granularity === 'hour' ? 'hour' : 'day';
+  const formatBucket = (value: string) =>
+    new Date(value).toLocaleString(undefined, {
+      ...(granularity === 'hour' ? { hour: '2-digit', minute: '2-digit' } : {}),
+      day: '2-digit',
+      month: 'short',
+    });
   return (
     <div>
+      <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+        {VERDICT_ORDER.map((verdict) => (
+          <li key={verdict} className="flex items-center gap-1.5">
+            <span className={`h-2.5 w-2.5 rounded-sm ${VERDICT_BAR[verdict]}`} aria-hidden />
+            {VERDICT_LABEL[verdict]}
+          </li>
+        ))}
+      </ul>
       <div
-        className="flex h-32 items-end gap-px"
+        className="flex h-40 items-end gap-1 border-b border-border"
         role="img"
-        aria-label="Jobs submitted over the period"
+        aria-label="Jobs over the period, stacked by verdict"
       >
         {data.timeline.map((point) => (
           <div
             key={point.bucket}
-            className="min-w-px flex-1 rounded-t bg-primary"
-            style={{ height: `${Math.max((point.jobs / peak) * 100, point.jobs > 0 ? 3 : 0)}%` }}
-            title={`${formatDateTime(point.bucket)}: ${point.jobs} job(s)`}
-          />
+            className="flex h-full min-w-[3px] flex-1 flex-col justify-end"
+            title={`${formatBucket(point.bucket)}: ${point.jobs} job(s)`}
+          >
+            <div
+              className="flex flex-col-reverse overflow-hidden rounded-t-sm"
+              style={{ height: `${(point.jobs / peak) * 100}%` }}
+            >
+              {VERDICT_ORDER.map((verdict) => {
+                const count = point.verdicts[verdict] ?? 0;
+                if (count === 0) return null;
+                return (
+                  <div
+                    key={verdict}
+                    className={VERDICT_BAR[verdict]}
+                    style={{ height: `${(count / point.jobs) * 100}%` }}
+                  />
+                );
+              })}
+            </div>
+          </div>
         ))}
       </div>
+      <div className="mt-1 flex justify-between text-xs text-faint">
+        <span>{data.timeline[0] ? formatBucket(data.timeline[0].bucket) : ''}</span>
+        <span>
+          {data.timeline.length > 0
+            ? formatBucket(data.timeline[data.timeline.length - 1]!.bucket)
+            : ''}
+        </span>
+      </div>
       <p className="mt-2 text-xs text-muted">
-        One bar per {data.period.granularity}; peak {peak} job(s).
+        One column per {granularity}; peak {peak} job(s).
       </p>
     </div>
   );

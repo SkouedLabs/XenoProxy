@@ -46,6 +46,7 @@ class ProviderUsage(BaseModel):
 class TimelinePoint(BaseModel):
     bucket: str
     jobs: int
+    verdicts: dict[str, int]
 
 
 class UsageOut(BaseModel):

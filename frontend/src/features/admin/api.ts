@@ -45,7 +45,7 @@ export interface UsageStats {
     cache_ratio: number;
     failures: number;
   }[];
-  timeline: { bucket: string; jobs: number }[];
+  timeline: { bucket: string; jobs: number; verdicts: Record<string, number> }[];
 }
 
 export interface UserPayload {
