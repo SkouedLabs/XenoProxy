@@ -49,13 +49,11 @@ import {
   Toggle,
 } from '@/components/ui';
 import { TLP_LEVELS, TlpBadge } from '@/components/ui/TlpBadge';
-import { LegalBanner } from '@/components/ui/LegalBanner';
 import { useToast } from '@/components/ui/Toast';
 import { ObservableTypeBadge, VerdictBadge } from '@/components/ui/verdict';
 import { LogoMark } from '@/components/ui/Logo';
 import { ApiError } from '@/lib/api-client';
 import { formatRelative, formatTtl } from '@/lib/format';
-import { useLegalBanners } from '@/features/legal/useLegalBanners';
 import type { Plugin, Tlp } from '@/lib/types';
 import { scanApi, type SubmitPayload } from '../api';
 import { fieldErrors, parseTags, scanFormSchema } from '../schemas';
@@ -97,7 +95,6 @@ export function NewScanPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { user, refresh } = useAuth();
-  const banner = useLegalBanners();
 
   const [raw, setRaw] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -353,13 +350,6 @@ export function NewScanPage() {
 
   return (
     <form onSubmit={submit} className="mx-auto max-w-5xl pb-24">
-      {banner.data?.scan_banner.enabled ? (
-        <LegalBanner
-          tone={banner.data.scan_banner.tone}
-          title={banner.data.scan_banner.title}
-          body={banner.data.scan_banner.body}
-        />
-      ) : null}
       {/* The input is the page, so it gets the first screen rather than a
           breadcrumb and a title the analyst does not need to read twice. */}
       <section className="mb-7 text-center">

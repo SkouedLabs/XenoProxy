@@ -64,9 +64,21 @@ def test_an_enabled_notice_needs_a_body() -> None:
 
 def test_an_enabled_banner_needs_a_body() -> None:
     with pytest.raises(ValidationError):
-        LegalSettings(scan_banner_enabled=True, scan_banner_body="")
+        LegalSettings(scan_banner_enabled=True, scan_banner_text="")
     with pytest.raises(ValidationError):
-        LegalSettings(public_banner_enabled=True, public_banner_body=" ")
+        LegalSettings(public_banner_enabled=True, public_banner_text=" ")
+
+
+def test_a_banner_is_a_single_line() -> None:
+    with pytest.raises(ValidationError):
+        LegalSettings(scan_banner_text="one\ntwo")
+    with pytest.raises(ValidationError):
+        LegalSettings(public_banner_text="one\r\ntwo")
+
+
+def test_a_banner_text_is_bounded() -> None:
+    with pytest.raises(ValidationError):
+        LegalSettings(scan_banner_text="x" * 301)
 
 
 def test_a_tone_outside_the_three_known_ones_is_refused() -> None:
@@ -97,7 +109,7 @@ def test_editing_the_text_changes_the_version() -> None:
 
 def test_banner_edits_do_not_change_the_login_version() -> None:
     base = _settings()
-    changed = _settings(scan_banner_enabled=True, scan_banner_body="Bannière.")
+    changed = _settings(scan_banner_enabled=True, scan_banner_text="Bannière.")
     assert legal.notice_version(base) == legal.notice_version(changed)
 
 

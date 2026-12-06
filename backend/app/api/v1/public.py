@@ -175,22 +175,16 @@ async def legal_banners(session: DbSession) -> LegalBanners:
     """Only the text an administrator wrote for display, so no secret and no account is involved."""
     settings = await app_settings.load(session, "legal")
 
-    def banner(enabled: bool, tone: str, title: str, body: str) -> Banner:
+    def banner(enabled: bool, tone: str, text: str) -> Banner:
         if not enabled:
-            return Banner(enabled=False, tone="info", title="", body="")
-        return Banner(enabled=True, tone=tone, title=title, body=body)  # type: ignore[arg-type]
+            return Banner(enabled=False, tone="info", text="")
+        return Banner(enabled=True, tone=tone, text=text.strip())  # type: ignore[arg-type]
 
     return LegalBanners(
         scan_banner=banner(
-            settings.scan_banner_enabled,
-            settings.scan_banner_tone,
-            settings.scan_banner_title,
-            settings.scan_banner_body,
+            settings.scan_banner_enabled, settings.scan_banner_tone, settings.scan_banner_text
         ),
         public_banner=banner(
-            settings.public_banner_enabled,
-            settings.public_banner_tone,
-            settings.public_banner_title,
-            settings.public_banner_body,
+            settings.public_banner_enabled, settings.public_banner_tone, settings.public_banner_text
         ),
     )

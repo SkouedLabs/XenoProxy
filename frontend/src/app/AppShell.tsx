@@ -31,7 +31,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 
 import { Badge, Button, Menu, MenuItem } from '@/components/ui';
+import { LegalBanner } from '@/components/ui/LegalBanner';
 import { LogoMark } from '@/components/ui/Logo';
+import { useLegalBanners } from '@/features/legal/useLegalBanners';
 import { initialsOf } from '@/lib/format';
 import { useAuth } from './auth-context';
 import { useTheme } from './theme';
@@ -173,6 +175,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
+  const legalBanners = useLegalBanners();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   // The drawer is the narrow-window form of the same navigation. It is not
   // remembered: it is a transient overlay, and reopening it on every page load
@@ -241,6 +244,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-full flex-col">
+      {location.pathname === '/scan' && legalBanners.data?.scan_banner.enabled ? (
+        <LegalBanner
+          tone={legalBanners.data.scan_banner.tone}
+          text={legalBanners.data.scan_banner.text}
+        />
+      ) : null}
       <header
         // The side columns may shrink (minmax(0, 1fr)): with a plain 1fr they grow to
         // their content, and the logo and buttons spill under the search field when the

@@ -557,9 +557,10 @@ class LegalSettings(BaseModel):
     The login notice is a gate. Each analyst must accept it, and the acceptance
     is remembered for 24 hours; refusing it signs the analyst out. Editing the
     title or the body raises the notice version, so everyone is asked again.
+    The body is Markdown, links included.
 
-    The banners are informational and never block anything. Every text is shown
-    as plain text: line breaks are kept, markup is not interpreted.
+    The banners are informational and never block anything. Each is one line
+    stretched across the top of the page; it may carry bold text and links.
     """
 
     login_enabled: bool = False
@@ -568,22 +569,24 @@ class LegalSettings(BaseModel):
 
     scan_banner_enabled: bool = False
     scan_banner_tone: LegalTone = "info"
-    scan_banner_title: str = Field("", max_length=200)
-    scan_banner_body: str = Field("", max_length=2000)
+    scan_banner_text: str = Field("", max_length=300)
 
     public_banner_enabled: bool = False
     public_banner_tone: LegalTone = "warning"
-    public_banner_title: str = Field("", max_length=200)
-    public_banner_body: str = Field("", max_length=2000)
+    public_banner_text: str = Field("", max_length=300)
 
     @model_validator(mode="after")
     def _filled(self) -> LegalSettings:
         if self.login_enabled and not self.login_body.strip():
             raise ValueError("the sign-in notice needs a body to be shown")
-        if self.scan_banner_enabled and not self.scan_banner_body.strip():
-            raise ValueError("the scan banner needs a body to be shown")
-        if self.public_banner_enabled and not self.public_banner_body.strip():
-            raise ValueError("the public banner needs a body to be shown")
+        for label, enabled, text in (
+            ("scan", self.scan_banner_enabled, self.scan_banner_text),
+            ("public", self.public_banner_enabled, self.public_banner_text),
+        ):
+            if "\n" in text or "\r" in text:
+                raise ValueError(f"the {label} banner is a single line")
+            if enabled and not text.strip():
+                raise ValueError(f"the {label} banner needs a text to be shown")
         return self
 
 

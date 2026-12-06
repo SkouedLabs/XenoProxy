@@ -3,14 +3,15 @@
 [Documentation](README.md) · [Configuration](configuration.md) · [Users and rights](users-and-rights.md)
 
 Three notices an administrator can write, in **Admin › Settings › Legal notices**. They
-carry the terms of use and the logging notice of an instance. Each text is shown as plain
-text: line breaks are kept, markup is never interpreted.
+carry the terms of use and the logging notice of an instance. The sign-in notice is written
+in Markdown; the banners are a single line each. Raw HTML is never interpreted and images are
+never loaded.
 
 | Notice | Where | Blocking |
 |---|---|---|
 | Sign-in notice | Shown once a signed-in analyst reaches the workspace | Yes: the analyst accepts, or is signed out |
-| Scan banner | Top of the scan page, for signed-in analysts | No |
-| Public banner | Top of the public scan page, for anonymous visitors | No |
+| Scan banner | Full-width strip at the top of the scan page, for signed-in analysts | No |
+| Public banner | Full-width strip at the top of the public scan page, for anonymous visitors | No |
 
 ## The sign-in notice
 
@@ -33,19 +34,29 @@ Users created through single sign-on, LDAP or a trusted proxy are asked the same
 key is bound to its account, so an automated caller of an account that has not accepted gets
 the same refusal, and must have the owner accept in the interface first.
 
+### Markdown
+
+Supported: headings (`#`, `##`, `###`), paragraphs, bullet and numbered lists, `>` quotes,
+`---` rules, fenced code, and inline `**bold**`, `*italic*`, `` `code` `` and
+`[label](https://example.com)`. A link is kept only for `http`, `https` and `mailto`
+addresses and opens in a new tab; any other address (such as `javascript:`) is shown as
+plain text. Images and raw HTML are not supported.
+
 ## The banners
 
 Both banners are informational. They never block a page. They are shown only when they are
-enabled and have a body, and each has a tone (`info`, `warning` or `danger`) that sets its
-colour and icon.
+enabled and have a text, and each has a tone (`info`, `warning` or `danger`) that sets its
+colour and icon. A banner is **one line**: a line break is refused when saving, and a text
+too long for the window is cut with an ellipsis. It may carry `**bold**` and
+`[label](url)` links.
 
 The public banner is read without a session (`GET /api/v1/public/legal/banners`), since it is
 shown to anonymous visitors. It only carries the text an administrator wrote.
 
 ## Limits
 
-- Title: 200 characters. Sign-in body: 8000 characters. Banner body: 2000 characters.
-- An enabled notice or banner needs a body; saving an empty one is refused.
+- Title: 200 characters. Sign-in body: 8000 characters. Banner text: 300 characters, no line break.
+- An enabled notice or banner needs a body (banner: a text); saving an empty one is refused.
 
 ## Where the logic lives
 

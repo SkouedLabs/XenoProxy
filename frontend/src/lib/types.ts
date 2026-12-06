@@ -52,8 +52,7 @@ export interface LegalNotice {
 export interface LegalBanner {
   enabled: boolean;
   tone: LegalTone;
-  title: string;
-  body: string;
+  text: string;
 }
 
 export interface LegalBanners {

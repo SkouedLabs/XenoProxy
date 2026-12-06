@@ -1,13 +1,14 @@
 /**
- * A legal banner: an administrator's notice shown at the top of a page.
+ * A legal banner: an administrator's notice stretched across the top of a page.
  *
- * The text is written by an administrator and shown as plain text only: line
- * breaks are kept, markup is never interpreted. It is informational and never
- * blocks the page below it.
+ * One line only, cut with an ellipsis when it does not fit (the full text stays
+ * in the tooltip). The text may carry bold and links, through the same safe
+ * inline renderer as the sign-in notice. It never blocks the page below it.
  */
 
 import { Info, ShieldAlert, TriangleAlert, type LucideIcon } from 'lucide-react';
 
+import { Inline } from '@/components/ui/Markdown';
 import { cn } from '@/lib/cn';
 import type { LegalTone } from '@/lib/types';
 
@@ -23,40 +24,32 @@ const TONES: Record<LegalTone, { box: string; icon: string; Icon: LucideIcon }> 
 
 export function LegalBanner({
   tone,
-  title,
-  body,
+  text,
   className,
 }: {
   tone: LegalTone;
-  title: string;
-  body: string;
+  text: string;
   className?: string;
 }) {
   const style = TONES[tone] ?? TONES.info;
   const { Icon } = style;
-  if (!body.trim()) return null;
+  const line = text.replace(/\s+/g, ' ').trim();
+  if (!line) return null;
 
   return (
     <section
-      aria-label={title || 'Notice'}
+      aria-label="Notice"
+      title={line}
       className={cn(
-        'mb-6 flex gap-3 rounded-xl border px-4 py-3.5 text-sm shadow-sm',
+        'flex w-full items-center justify-center gap-2 border-b px-4 py-1.5 text-xs font-medium text-text',
         style.box,
         className,
       )}
     >
-      <Icon className={cn('mt-0.5 h-5 w-5 shrink-0', style.icon)} aria-hidden />
-      <div className="min-w-0 flex-1">
-        {title ? <p className="font-semibold text-text">{title}</p> : null}
-        <p
-          className={cn(
-            'whitespace-pre-line break-words leading-relaxed text-muted',
-            title ? 'mt-1' : '',
-          )}
-        >
-          {body}
-        </p>
-      </div>
+      <Icon className={cn('h-4 w-4 shrink-0', style.icon)} aria-hidden />
+      <p className="min-w-0 truncate whitespace-nowrap">
+        <Inline text={line} />
+      </p>
     </section>
   );
 }

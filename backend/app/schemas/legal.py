@@ -20,8 +20,7 @@ class LoginNotice(BaseModel):
 class Banner(BaseModel):
     enabled: bool
     tone: LegalTone
-    title: str
-    body: str
+    text: str
 
 
 class LegalBanners(BaseModel):

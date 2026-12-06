@@ -281,6 +281,9 @@ export function PublicPage() {
 
   return (
     <div className="min-h-full bg-canvas text-text">
+      {!user && banner.data?.public_banner.enabled ? (
+        <LegalBanner tone={banner.data.public_banner.tone} text={banner.data.public_banner.text} />
+      ) : null}
       <header className="glass sticky top-0 z-30 flex items-center justify-between border-b border-border px-4 py-3">
         <Link to="/public" className="flex items-center gap-2.5">
           <LogoMark size={28} />
@@ -301,13 +304,6 @@ export function PublicPage() {
       </header>
 
       <main className="mx-auto max-w-3xl px-4 pb-24 pt-14">
-        {!user && banner.data?.public_banner.enabled ? (
-          <LegalBanner
-            tone={banner.data.public_banner.tone}
-            title={banner.data.public_banner.title}
-            body={banner.data.public_banner.body}
-          />
-        ) : null}
         <section className="mb-7 text-center">
           <LogoMark size={44} className="mx-auto" />
           <h1 className="mt-3.5 text-3xl font-semibold">

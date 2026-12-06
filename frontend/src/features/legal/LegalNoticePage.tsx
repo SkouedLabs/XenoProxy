@@ -6,6 +6,7 @@
  * back at the next sign-in. The text is an administrator's, shown as plain text.
  */
 
+import { Markdown } from '@/components/ui/Markdown';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ShieldCheck } from 'lucide-react';
 
@@ -68,9 +69,9 @@ export function LegalNoticePage() {
                 tabIndex={0}
                 role="region"
                 aria-label={data.title || 'Terms of use'}
-                className="max-h-[50vh] overflow-y-auto whitespace-pre-line break-words rounded-lg border border-border bg-surface px-4 py-3.5 text-sm leading-relaxed text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="max-h-[50vh] overflow-y-auto rounded-lg border border-border bg-surface px-4 py-3.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
-                {data.body}
+                <Markdown source={data.body} />
               </div>
             ) : (
               <p className="text-sm text-muted">No terms are configured on this instance.</p>
