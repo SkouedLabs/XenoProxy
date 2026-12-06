@@ -15,6 +15,7 @@ from typing import Any
 from app.models.job import Job, PluginReport, ReportStatus
 from app.services import xeno_score
 from app.services.captures import REF_PREFIX as CAPTURE_REF_PREFIX
+from app.services.settings_sections import XenoScoreSettings
 
 MAX_NODES = 400
 MAX_EDGES = 1200
@@ -413,7 +414,11 @@ def _screenshot_entry(job: Job, report: PluginReport) -> dict[str, Any] | None:
     }
 
 
-def build_recap(root: Job, jobs: list[Job]) -> dict[str, Any]:
+def build_recap(
+    root: Job,
+    jobs: list[Job],
+    score_settings: XenoScoreSettings | None = None,
+) -> dict[str, Any]:
     """Facts and graph for a job and the pivots it spawned, as the API returns them."""
     graph = build_graph(root, jobs)
     reports = [report for job in jobs for report in job.reports]
@@ -466,5 +471,5 @@ def build_recap(root: Job, jobs: list[Job]) -> dict[str, Any]:
         ],
         "graph": graph.as_dict(),
         # Scored on the root observable only: pivots are other observables.
-        "xeno_score": xeno_score.compute(list(root.reports)).as_dict(),
+        "xeno_score": xeno_score.for_results(list(root.reports), score_settings),
     }

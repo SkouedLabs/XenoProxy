@@ -9,6 +9,7 @@ import {
   CircleHelp,
   Clipboard,
   Database,
+  Gauge,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -53,7 +54,11 @@ const MAIN_NAV: NavItem[] = [
     icon: <LayoutDashboard className="h-[18px] w-[18px]" aria-hidden />,
   },
   { to: '/assistant', label: 'Assistant', icon: <Bot className="h-[18px] w-[18px]" aria-hidden /> },
-  { to: '/settings', label: 'My access', icon: <KeyRound className="h-[18px] w-[18px]" aria-hidden /> },
+  {
+    to: '/settings',
+    label: 'My access',
+    icon: <KeyRound className="h-[18px] w-[18px]" aria-hidden />,
+  },
 ];
 
 const ADMIN_NAV: NavItem[] = [
@@ -80,6 +85,12 @@ const ADMIN_NAV: NavItem[] = [
     label: 'RefExposer',
     icon: <Database className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'analyzers:manage',
+  },
+  {
+    to: '/admin/xeno-score',
+    label: 'Xeno-Score',
+    icon: <Gauge className="h-[18px] w-[18px]" aria-hidden />,
+    permission: 'settings:manage',
   },
   {
     to: '/admin/yara',
@@ -472,7 +483,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-label={collapsed ? 'Expand the navigation' : 'Collapse the navigation'}
               icon={
                 <ChevronLeft
-                  className={clsx('h-4 w-4 transition-transform duration-base ease-out', collapsed && 'rotate-180')}
+                  className={clsx(
+                    'h-4 w-4 transition-transform duration-base ease-out',
+                    collapsed && 'rotate-180',
+                  )}
                   aria-hidden
                 />
               }
@@ -517,7 +531,9 @@ export function PageHeader({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold">{title}</h1>
-          {description ? <p className="mt-1.5 max-w-2xl text-sm text-muted">{description}</p> : null}
+          {description ? (
+            <p className="mt-1.5 max-w-2xl text-sm text-muted">{description}</p>
+          ) : null}
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
       </div>

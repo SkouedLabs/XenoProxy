@@ -49,8 +49,10 @@ from app.schemas.jobs import (
     ProxyChoice,
     RecapOut,
     SampleOut,
+    XenoScoreOut,
 )
 from app.services import (
+    app_settings,
     archives,
     audit,
     captures,
@@ -63,6 +65,7 @@ from app.services import (
     reports,
     settings_store,
     uploads,
+    xeno_score,
 )
 from app.services import samples as sample_records
 from app.services.export import HTML_CSP, job_to_html, job_to_markdown
@@ -590,7 +593,13 @@ def _job_result(job: Job, filters: JobFilters) -> JobResultOut:
 
 @router.get("/{job_id}", response_model=JobDetailOut, summary="Read one job with its reports")
 async def get_job(job_id: uuid.UUID, session: DbSession, user: AnalystUser) -> JobDetailOut:
-    return _job_detail(await _load_job(session, job_id, user))
+    job = await _load_job(session, job_id, user)
+    detail = _job_detail(job)
+    cfg = await app_settings.reload(session, "xeno_score")
+    score = xeno_score.for_results(list(job.reports), cfg)
+    if score is not None:
+        detail.xeno_score = XenoScoreOut.model_validate(score)
+    return detail
 
 
 @router.get(
@@ -649,7 +658,8 @@ async def get_recap(job_id: uuid.UUID, session: DbSession, user: AnalystUser) ->
     """Built from stored summaries only: no provider is called and no quota is spent."""
     root = await _load_job(session, job_id, user)
     jobs = await _investigation(session, root, user)
-    return RecapOut.model_validate(recap.build_recap(root, jobs))
+    cfg = await app_settings.reload(session, "xeno_score")
+    return RecapOut.model_validate(recap.build_recap(root, jobs, cfg))
 
 
 @router.get(
@@ -900,8 +910,9 @@ async def export_job(
     stem = f"xenoproxy-{job.observable_type.value}-{job.id}"
 
     if export_format == "html":
+        cfg = await app_settings.reload(session, "xeno_score")
         return Response(
-            content=job_to_html(job, await _stored_captures(session, job)),
+            content=job_to_html(job, await _stored_captures(session, job), cfg),
             media_type="text/html; charset=utf-8",
             headers={
                 "Content-Disposition": f'attachment; filename="{stem}.html"',

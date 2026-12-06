@@ -36,6 +36,7 @@ interface Entry {
   id: string;
   name: string;
   verdict: RefexposerVerdict;
+  whitelist: boolean;
   tag_columns: string[];
 }
 
@@ -188,10 +189,11 @@ export function RefexposerPage() {
   const data = query.data;
   const watched: Entry[] = useMemo(
     () =>
-      (data?.watchlist ?? []).map(({ id, name, verdict, tag_columns }) => ({
+      (data?.watchlist ?? []).map(({ id, name, verdict, whitelist, tag_columns }) => ({
         id,
         name,
         verdict,
+        whitelist: Boolean(whitelist),
         tag_columns: tag_columns ?? [],
       })),
     [data],
@@ -213,7 +215,15 @@ export function RefexposerPage() {
   }, [data, watchedIds, search]);
 
   const setVerdict = (id: string, verdict: RefexposerVerdict) =>
-    save.mutate(watched.map((entry) => (entry.id === id ? { ...entry, verdict } : entry)));
+    save.mutate(
+      watched.map((entry) =>
+        entry.id === id
+          ? { ...entry, verdict, whitelist: verdict === 'clean' && entry.whitelist }
+          : entry,
+      ),
+    );
+  const setWhitelist = (id: string, whitelist: boolean) =>
+    save.mutate(watched.map((entry) => (entry.id === id ? { ...entry, whitelist } : entry)));
   const setTagColumns = (id: string, tag_columns: string[]) =>
     save.mutate(watched.map((entry) => (entry.id === id ? { ...entry, tag_columns } : entry)));
   const unwatch = (id: string) => save.mutate(watched.filter((entry) => entry.id !== id));
@@ -358,6 +368,22 @@ export function RefexposerPage() {
                         onChange={(verdict) => setVerdict(entry.id, verdict)}
                       />
                     </div>
+                    {entry.verdict === 'clean' ? (
+                      <label className="mt-3 flex items-start gap-2 text-xs text-muted">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          checked={entry.whitelist}
+                          disabled={save.isPending}
+                          onChange={(event) => setWhitelist(entry.id, event.target.checked)}
+                        />
+                        <span>
+                          Override: a match lifts a Malicious verdict from the other sources to
+                          Clean. The malicious reports stay visible on the job; Suspicious and the
+                          Xeno-Score are unchanged.
+                        </span>
+                      </label>
+                    ) : null}
                     {readable === false ? null : (
                       <TagColumnPicker
                         entry={entry}
@@ -439,6 +465,7 @@ export function RefexposerPage() {
                             id: entry.id,
                             name: entry.name,
                             verdict: 'unknown',
+                            whitelist: false,
                             tag_columns: [],
                           })
                         }

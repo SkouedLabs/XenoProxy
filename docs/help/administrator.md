@@ -355,6 +355,19 @@ in its definition is wrong.
 Rules are only read and compiled. A rule cannot run code, and the scan never executes the
 sample.
 
+## Xeno-Score: weights and bands (alpha)
+
+The Xeno-Score is a weighted 0-100 number shown beside the job verdict. It is a second opinion: the job verdict stays the worst verdict any source reported, and the score never changes it. Open Admin, Xeno-Score (the `settings:manage` permission) to set how it is computed. Changes apply to the next page load, with no restart and no rescan, because the score is computed when a job is read, not stored.
+
+- Analyzer weights: a higher weight pulls the score towards that source. Weights are relative, so only the sources that answered are compared. An analyzer without its own weight gets the default weight. A weight of 0 leaves the analyzer out and lists it as excluded in the tooltip. A source that is not installed can be added by name.
+- Points per verdict: what Clean, Suspicious and Malicious are worth before weighting (0, 50 and 100 by default). They must not decrease with severity. An Unknown verdict, or a failed analyzer, is left out of the average rather than counted as zero.
+- Bands: the score reads Clean below the Suspicious threshold (25 by default), Suspicious from it, and Malicious from the Malicious threshold (60 by default).
+- Minimum sources: with fewer sources than this holding a verdict, the band reads Unknown, so one quiet provider is not read as an exoneration.
+- Display: the score can be switched off, or hidden from results or from the HTML report separately.
+- Preview: pick sample verdicts in the weights table to see what the draft would give. Nothing is saved until you press Save. Reset to defaults restores the first calibration: VirusTotal 40, AbuseIPDB 20, every other analyzer 10.
+
+The settings are also part of the configuration export and import.
+
 ## RefExposer: referentials and verdicts (alpha)
 
 The RefExposer analyzer searches your own reference tables. Set the base URL and the API token in Admin, Plugins & keys, enable it, then open Admin, RefExposer.
@@ -364,6 +377,7 @@ The page lists the referentials the token can read. Press Watch to add one to th
 Each watched referential also lists its columns. Select up to five to turn their values into tags on the result: a text value becomes `column:value` (for example `customer:Acme`), and a yes/no column becomes a flag named after the column when a matching row says yes. Empty cells give nothing, and at most ten values per column are kept. Tags come from the matched rows only, so a referential with masked personal data gives the masked value. Tested on mocks only.
 
 - Only watched referentials are searched. When several match, the most severe verdict wins (Malicious, then Suspicious, then Clean, then Unknown).
+- Override: on a referential set to Clean, tick "Override". A match then lifts a Malicious job verdict to Clean, so an internal allow-list can settle a false positive from a threat feed. Only the Malicious verdict changes: the malicious reports stay visible on the job, Suspicious stays Suspicious, and the Xeno-Score is not changed. Use it sparingly, since a stale allow-list entry hides a real threat.
 - With an empty watch list the analyzer searches everything the token can read, and the older `referentials` and `hit_verdict` options apply.
 - The token only sees what it was granted in RefExposer. A watched referential the token can no longer read is flagged and simply never matches.
 - The listing and the searches reach your RefExposer instance only; nothing is sent elsewhere.

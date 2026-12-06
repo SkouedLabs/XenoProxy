@@ -25,6 +25,7 @@ import { PageHeader } from '@/app/AppShell';
 import { Badge, Card, EmptyState, ErrorBanner, Skeleton, Stat } from '@/components/ui';
 import { JobStatusBadge, ReportStatusBadge, VerdictBadge } from '@/components/ui/verdict';
 import { ScreenshotViewer } from '@/components/ui/ScreenshotViewer';
+import { XenoScoreBadge } from '@/components/ui/XenoScoreBadge';
 import { ApiError } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
 import { jobsApi } from '../api';
@@ -64,7 +65,12 @@ function SubjectSection({ recap }: { recap: Recap }) {
     <Card
       title={subject.observable_value}
       description={`${subject.observable_type.toUpperCase()} · requested by ${subject.requested_by_name} · ${formatDateTime(subject.created_at)}`}
-      actions={<VerdictBadge verdict={subject.verdict} />}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <XenoScoreBadge score={recap.xeno_score} />
+          <VerdictBadge verdict={subject.verdict} />
+        </div>
+      }
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Job status" value={<JobStatusBadge status={subject.status} />} />

@@ -11,6 +11,7 @@ import { AssistantPage } from '@/features/assistant/AssistantPage';
 import { AuditPage } from '@/features/admin/pages/AuditPage';
 import { PlaybooksPage } from '@/features/admin/pages/PlaybooksPage';
 import { RefexposerPage } from '@/features/admin/pages/RefexposerPage';
+import { XenoScorePage } from '@/features/admin/pages/XenoScorePage';
 import { YaraRulesPage } from '@/features/admin/pages/YaraRulesPage';
 import { PluginPackagesPage } from '@/features/admin/pages/PluginPackagesPage';
 import { UsersPage } from '@/features/admin/pages/UsersPage';
@@ -124,6 +125,14 @@ function AuthenticatedRoutes() {
           element={
             <RequirePermission permission="analyzers:manage">
               <RefexposerPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/admin/xeno-score"
+          element={
+            <RequirePermission permission="settings:manage">
+              <XenoScorePage />
             </RequirePermission>
           }
         />

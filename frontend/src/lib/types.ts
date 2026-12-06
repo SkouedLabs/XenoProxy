@@ -1,13 +1,15 @@
 /** Types mirroring the API contract. */
 
-export type ObservableType = 'ip' | 'domain' | 'url' | 'hash' | 'file' | 'phone' | 'crypto' | 'generic';
-export type JobStatus =
-  | 'PENDING'
-  | 'RUNNING'
-  | 'SUCCESS'
-  | 'PARTIAL_FAILURE'
-  | 'FAILED'
-  | 'KILLED';
+export type ObservableType =
+  | 'ip'
+  | 'domain'
+  | 'url'
+  | 'hash'
+  | 'file'
+  | 'phone'
+  | 'crypto'
+  | 'generic';
+export type JobStatus = 'PENDING' | 'RUNNING' | 'SUCCESS' | 'PARTIAL_FAILURE' | 'FAILED' | 'KILLED';
 export type ReportStatus = 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'SKIPPED' | 'KILLED';
 /** Where a plugin sits in the job lifecycle. */
 export type PluginType = 'analyzer' | 'connector' | 'pivot';
@@ -196,8 +198,50 @@ export interface SampleRecord {
   last_submitted_at: string;
 }
 
+export interface XenoScoreContribution {
+  plugin: string;
+  verdict: Verdict;
+  weight: number;
+  points: number;
+}
+
+/** The weighted 0-100 second opinion, as the API computes it. */
+export interface XenoScore {
+  score: number | null;
+  band: Verdict;
+  scale: number;
+  enabled: boolean;
+  method: string;
+  alpha: boolean;
+  min_sources: number;
+  thresholds: { suspicious_from: number; malicious_from: number } | null;
+  sources_scored: number;
+  sources_considered: number;
+  contributions: XenoScoreContribution[];
+  unscored: string[];
+  /** Analyzers given a weight of 0: they answered but do not count. */
+  excluded: string[];
+}
+
+/** The `xeno_score` settings section. */
+export interface XenoScoreSettings {
+  enabled: boolean;
+  show_in_results: boolean;
+  show_in_exports: boolean;
+  points_clean: number;
+  points_suspicious: number;
+  points_malicious: number;
+  default_weight: number;
+  weights: Record<string, number>;
+  min_sources: number;
+  suspicious_from: number;
+  malicious_from: number;
+}
+
 export interface JobDetail extends JobSummary {
   sample?: SampleRecord | null;
+  /** Null when the administrator hides the score from results. */
+  xeno_score?: XenoScore | null;
   /** Present when the job was submitted as a file rather than a value. */
   file_name: string | null;
   file_size: number | null;
@@ -676,6 +720,8 @@ export interface RefexposerWatched {
   id: string;
   name: string;
   verdict: RefexposerVerdict;
+  /** With the clean verdict: a match lifts a malicious job verdict to clean. */
+  whitelist: boolean;
   /** Columns whose values become tags (or flags for yes/no columns) on a match. */
   tag_columns: string[];
   /** null when the instance could not be queried. */

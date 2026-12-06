@@ -9,6 +9,7 @@ from typing import Any
 
 from app.models.job import Job, ReportStatus
 from app.services import xeno_score
+from app.services.settings_sections import XenoScoreSettings
 
 _CSV_INJECTION_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
@@ -274,7 +275,11 @@ def _report_card(report: Any, image: str | None) -> str:
     return "\n".join(parts)
 
 
-def job_to_html(job: Job, images: Mapping[str, str] | None = None) -> str:
+def job_to_html(
+    job: Job,
+    images: Mapping[str, str] | None = None,
+    score_settings: XenoScoreSettings | None = None,
+) -> str:
     """Render a job as one self-contained HTML page for an analyst or a ticket.
 
     Everything comes from the job itself: no script, no remote stylesheet, no
@@ -285,14 +290,20 @@ def job_to_html(job: Job, images: Mapping[str, str] | None = None) -> str:
     images = images or {}
     summary = job.summary or {}
     verdict = job.verdict.value
-    score = xeno_score.compute(list(job.reports)).as_dict()
-    score_text = "—" if score.get("score") is None else f"{score['score']} / 100"
+    score = xeno_score.for_export(list(job.reports), score_settings)
+    score_text = None
+    if score is not None:
+        score_text = (
+            "—"
+            if score.get("score") is None
+            else f"{score['score']} / {score['scale']} · {str(score['band']).capitalize()}"
+        )
     reports = sorted(job.reports, key=lambda item: (item.plugin_type.value, item.plugin_name))
     exported = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
 
     stats = [
         _stat("Type", job.observable_type.value),
-        _stat("Xeno-Score", score_text),
+        *([_stat("Xeno-Score", score_text)] if score_text is not None else []),
         _stat("Status", job.status.value),
         _stat("Requested by", job.requested_by_name),
         _stat("Playbook", job.playbook_name),

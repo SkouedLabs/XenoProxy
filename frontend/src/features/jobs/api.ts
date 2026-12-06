@@ -13,6 +13,7 @@ import type {
   ReportStatus,
   Tlp,
   Verdict,
+  XenoScore,
 } from '@/lib/types';
 
 export interface GraphNode {
@@ -115,6 +116,7 @@ export interface Recap {
   /** Captures kept for the investigation, shown as images. */
   screenshots: RecapScreenshot[];
   graph: RelationGraphData;
+  xeno_score?: XenoScore | null;
 }
 
 export interface JobFilters {

@@ -37,6 +37,7 @@ import { Badge, Button, Card, ErrorBanner, Skeleton } from '@/components/ui';
 import { JsonViewer } from '@/components/ui/JsonViewer';
 import { ScreenshotViewer } from '@/components/ui/ScreenshotViewer';
 import { useToast } from '@/components/ui/Toast';
+import { XenoScoreBadge } from '@/components/ui/XenoScoreBadge';
 import {
   JobStatusBadge,
   ObservableTypeBadge,
@@ -796,6 +797,7 @@ export function JobDetailPage() {
           <span className="h-4 w-px bg-border" aria-hidden />
           <ObservableTypeBadge type={job.observable_type} />
           <JobStatusBadge status={job.status} />
+          <XenoScoreBadge score={job.xeno_score} />
           <Badge tone="neutral">TLP:{job.tlp.toUpperCase()}</Badge>
           {job.playbook_name ? <Badge tone="primary">{job.playbook_name}</Badge> : null}
           {job.force_rescan ? <Badge tone="warning">Cache bypassed</Badge> : null}

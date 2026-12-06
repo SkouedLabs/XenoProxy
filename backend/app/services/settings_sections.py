@@ -400,6 +400,67 @@ class McpSettings(BaseModel):
         return list(dict.fromkeys(kept))
 
 
+_ANALYZER_NAME = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
+DEFAULT_XENO_SCORE_WEIGHTS: dict[str, float] = {"virustotal": 40.0, "abuseipdb": 20.0}
+
+
+class XenoScoreSettings(BaseModel):
+    """How the Xeno-Score is computed, which band it reads as, and where it is shown.
+
+    The score is a second opinion next to the job verdict. The verdict stays the
+    worst verdict any source reported; the score is a weighted average, so one
+    loud source does not decide it alone. Each analyzer carries a weight, each
+    verdict is worth some points on a 0-100 scale, and two thresholds turn the
+    number into a band an analyst reads at a glance.
+
+    A score covering fewer sources than `min_sources` is shown with the Unknown
+    band, so a single quiet provider is not read as an exoneration.
+    """
+
+    enabled: bool = True
+    show_in_results: bool = True
+    show_in_exports: bool = True
+    # Points each verdict is worth on the 0-100 scale. They must not decrease
+    # with severity, or a worse verdict would pull the score down.
+    points_clean: int = Field(0, ge=0, le=100)
+    points_suspicious: int = Field(50, ge=0, le=100)
+    points_malicious: int = Field(100, ge=0, le=100)
+    # Weight of an analyzer with no entry in `weights`. Zero leaves it out.
+    default_weight: float = Field(10.0, ge=0, le=100)
+    # Weight per analyzer, by plugin name. Zero excludes that analyzer.
+    weights: dict[str, float] = Field(default_factory=lambda: dict(DEFAULT_XENO_SCORE_WEIGHTS))
+    # Fewer sources than this with a definite verdict: the band reads Unknown.
+    min_sources: int = Field(1, ge=1, le=50)
+    # From `suspicious_from` the score reads Suspicious, from `malicious_from`
+    # it reads Malicious, and below `suspicious_from` it reads Clean.
+    suspicious_from: int = Field(25, ge=0, le=100)
+    malicious_from: int = Field(60, ge=0, le=100)
+
+    @field_validator("weights")
+    @classmethod
+    def _weights(cls, value: dict[str, float]) -> dict[str, float]:
+        if len(value) > 200:
+            raise ValueError("at most 200 analyzers can carry a weight")
+        kept: dict[str, float] = {}
+        for name, weight in value.items():
+            key = str(name).strip().lower()
+            if not _ANALYZER_NAME.fullmatch(key):
+                raise ValueError(f"'{name}' is not a valid analyzer name")
+            number = float(weight)
+            if not 0 <= number <= 100:
+                raise ValueError(f"the weight of '{key}' must be between 0 and 100")
+            kept[key] = number
+        return kept
+
+    @model_validator(mode="after")
+    def _ordered(self) -> XenoScoreSettings:
+        if not self.points_clean <= self.points_suspicious <= self.points_malicious:
+            raise ValueError("the points must not decrease: clean <= suspicious <= malicious")
+        if self.suspicious_from > self.malicious_from:
+            raise ValueError("the Suspicious band must start at or below the Malicious band")
+        return self
+
+
 SECTIONS: dict[str, type[BaseModel]] = {
     "network": NetworkSettings,
     "assistant": AssistantSettings,
@@ -408,6 +469,7 @@ SECTIONS: dict[str, type[BaseModel]] = {
     "smtp": SmtpSettings,
     "notifications": NotificationsSettings,
     "mcp": McpSettings,
+    "xeno_score": XenoScoreSettings,
 }
 
 # *Names* of the sealed fields of each section, never their values, so this

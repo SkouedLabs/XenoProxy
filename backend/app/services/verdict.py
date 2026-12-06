@@ -42,18 +42,28 @@ def aggregate_verdict(reports: Sequence[PluginReport]) -> Verdict:
 
     OSINT sources disagree often; for triage the analyst needs the worst case
     surfaced, with the per-analyzer detail one click away.
+
+    One exception: a RefExposer referential the operator marked as an override
+    (whitelist) lifts a Malicious verdict to Clean. Only the verdict changes; the
+    malicious report stays visible on the job and the score is not touched.
     """
     worst = Verdict.UNKNOWN
+    whitelisted = False
     for report in analyzer_reports(reports):
         if report.status is not ReportStatus.SUCCESS:
             continue
-        raw = (report.summary_data or {}).get("verdict")
+        summary = report.summary_data or {}
+        if (summary.get("extra") or {}).get("whitelisted") is True:
+            whitelisted = True
+        raw = summary.get("verdict")
         try:
             candidate = Verdict(raw)
         except ValueError:
             continue
         if _SEVERITY[candidate] > _SEVERITY[worst]:
             worst = candidate
+    if whitelisted and worst is Verdict.MALICIOUS:
+        return Verdict.CLEAN
     return worst
 
 

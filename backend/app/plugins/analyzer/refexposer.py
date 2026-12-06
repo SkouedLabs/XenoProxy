@@ -70,6 +70,9 @@ def parse_watchlist(raw: Any) -> list[dict[str, str]]:
                 "id": ident,
                 "name": str(item.get("name") or ident)[:200],
                 "verdict": verdict,
+                # An override only means something on an allow-list: it lifts a malicious
+                # verdict to clean, so it is dropped on any other verdict.
+                "whitelist": verdict == "clean" and item.get("whitelist") is True,
                 "tag_columns": parse_tag_columns(item.get("tag_columns")),
             }
     return list(entries.values())
@@ -364,6 +367,7 @@ class RefExposerAnalyzer(BaseAnalyzer):
                 continue
             hit = _referential(entry, base)
             hit["verdict"] = watched["verdict"] if watched else hit_name_default
+            hit["whitelist"] = bool(watched and watched.get("whitelist"))
             hit["tags"] = (
                 column_tags(entry.get("rows") or [], watched.get("tag_columns") or [])
                 if watched
@@ -394,6 +398,10 @@ class RefExposerAnalyzer(BaseAnalyzer):
                     for hit in hits
                     if hit.get("url")
                 ],
-                extra={"referentials": hits},
+                # Read by the job verdict: a whitelisted match lifts a malicious verdict.
+                extra={
+                    "referentials": hits,
+                    "whitelisted": any(hit["whitelist"] for hit in hits),
+                },
             ),
         )

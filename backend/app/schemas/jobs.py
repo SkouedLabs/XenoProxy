@@ -196,6 +196,8 @@ class JobDetailOut(JobSummaryOut):
     summary: dict[str, Any]
     started_at: datetime | None
     sample: SampleOut | None = None
+    # Filled only where the job is read for display; None when the score is hidden.
+    xeno_score: XenoScoreOut | None = None
     reports: list[PluginReportOut]
 
 
@@ -281,14 +283,25 @@ class XenoScoreContribution(BaseModel):
     points: float
 
 
+class XenoScoreThresholds(BaseModel):
+    suspicious_from: int
+    malicious_from: int
+
+
 class XenoScoreOut(BaseModel):
     score: int | None
+    band: str = "unknown"
+    scale: int = 100
+    enabled: bool = True
     method: str
     alpha: bool = True
+    min_sources: int = 1
+    thresholds: XenoScoreThresholds | None = None
     sources_scored: int
     sources_considered: int
     contributions: list[XenoScoreContribution]
     unscored: list[str]
+    excluded: list[str] = Field(default_factory=list)
 
 
 class RecapScreenshot(BaseModel):
@@ -312,3 +325,6 @@ class RecapOut(BaseModel):
     screenshots: list[RecapScreenshot] = []
     graph: GraphOut
     xeno_score: XenoScoreOut | None = None
+
+
+JobDetailOut.model_rebuild()

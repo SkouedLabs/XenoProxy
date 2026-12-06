@@ -12,6 +12,34 @@ from app.plugins.base.registry import register
 from app.services.observables import Observable, hostname_of
 
 _AUTH_HELP = "Abuse.ch Auth-Key from your abuse.ch account profile."
+_HASH_IOC_TYPES = frozenset({"md5_hash", "sha1_hash", "sha256_hash"})
+
+
+def _names_observable(item: dict[str, Any], observable: Observable) -> bool:
+    """True when a ThreatFox IOC is about exactly this observable.
+
+    A URL IOC under ``google.com`` does not make ``google.com`` an IOC, and a hash
+    quoted inside another sample does not make that sample's domain malicious.
+    """
+    value = str(item.get("ioc_value") or "").strip().lower()
+    ioc_type = str(item.get("ioc_type") or "").lower()
+    target = observable.value.strip().lower()
+    if not value:
+        return False
+    if observable.type is ObservableType.DOMAIN:
+        return ioc_type == "domain" and value.rstrip(".") == target.rstrip(".")
+    if observable.type is ObservableType.URL:
+        return ioc_type == "url" and value.rstrip("/") == target.rstrip("/")
+    if observable.type is ObservableType.IP:
+        if ioc_type == "ip":
+            return value == target
+        if ioc_type == "ip:port":
+            host, _, port = value.rpartition(":")
+            return port.isdigit() and host == target
+        return False
+    if observable.type is ObservableType.HASH:
+        return ioc_type in _HASH_IOC_TYPES and value == target
+    return False
 
 
 @register
@@ -47,6 +75,18 @@ class ThreatFoxAnalyzer(BaseAnalyzer):
         ),
         rate_limit="Fair use.",
     )
+    options_schema: ClassVar[dict[str, Any]] = {
+        "malicious_threshold": {
+            "type": "integer",
+            "default": 50,
+            "label": "ThreatFox confidence (0-100) at or above which the verdict is Malicious",
+        },
+        "suspicious_threshold": {
+            "type": "integer",
+            "default": 25,
+            "label": "ThreatFox confidence (0-100) at or above which the verdict is Suspicious",
+        },
+    }
     max_tlp = Tlp.AMBER
     documentation_url = "https://threatfox.abuse.ch/api/"
     free_tier = True
@@ -68,7 +108,31 @@ class ThreatFoxAnalyzer(BaseAnalyzer):
         if raw.get("query_status") != "ok":
             return self.failed(f"ThreatFox answered: {raw.get('query_status')}.")
 
-        entries = [item for item in raw.get("data") or [] if isinstance(item, dict)]
+        candidates = [item for item in raw.get("data") or [] if isinstance(item, dict)]
+        # The search can return IOCs that merely mention the observable (a URL hosted under
+        # a domain, a hash inside a sample). Only an IOC that names this exact indicator counts.
+        entries = [item for item in candidates if _names_observable(item, observable)]
+        unrelated = len(candidates) - len(entries)
+        if not entries:
+            return self.ok(
+                raw,
+                PluginSummary(
+                    verdict=Verdict.UNKNOWN,
+                    headline="ThreatFox has related IOCs, none naming this exact indicator.",
+                    extra={"related_iocs_ignored": unrelated},
+                ),
+            )
+
+        confidence = max(int(item.get("confidence_level") or 0) for item in entries)
+        malicious_at = int(self.option("malicious_threshold", 50))
+        suspicious_at = min(int(self.option("suspicious_threshold", 25)), malicious_at)
+        if confidence >= malicious_at:
+            verdict = Verdict.MALICIOUS
+        elif confidence >= suspicious_at:
+            verdict = Verdict.SUSPICIOUS
+        else:
+            verdict = Verdict.UNKNOWN
+
         families = sorted(
             {
                 str(item.get("malware_printable"))
@@ -76,33 +140,32 @@ class ThreatFoxAnalyzer(BaseAnalyzer):
                 if item.get("malware_printable")
             }
         )
-        confidence = max(
-            (int(item.get("confidence_level") or 0) for item in entries),
-            default=0,
-        )
         tags: set[str] = set(families)
         for item in entries:
             for tag in item.get("tags") or []:
                 tags.add(str(tag).lower())
 
         summary = PluginSummary(
-            verdict=Verdict.MALICIOUS if entries else Verdict.UNKNOWN,
+            verdict=verdict,
             score=confidence,
             tags=sorted(tags),
             headline=f"Listed in ThreatFox as {', '.join(families) or 'a known IOC'}.",
             links=[{"label": "Open in ThreatFox", "url": "https://threatfox.abuse.ch/browse/"}],
             extra={
+                "related_iocs_ignored": unrelated,
                 "iocs": [
                     {
                         "id": item.get("id"),
+                        "ioc_type": item.get("ioc_type"),
                         "threat_type": item.get("threat_type"),
                         "malware": item.get("malware_printable"),
+                        "confidence_level": item.get("confidence_level"),
                         "first_seen": item.get("first_seen"),
                         "last_seen": item.get("last_seen"),
                         "reporter": item.get("reporter"),
                     }
                     for item in entries[:20]
-                ]
+                ],
             },
         )
         return self.ok(raw, summary)
