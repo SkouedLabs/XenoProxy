@@ -17,6 +17,7 @@ import {
   Moon,
   Puzzle,
   Radar,
+  BarChart3,
   ScrollText,
   Search,
   Settings,
@@ -117,6 +118,12 @@ const ADMIN_NAV: NavItem[] = [
     label: 'Users',
     icon: <Users className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'users:manage',
+  },
+  {
+    to: '/admin/usage',
+    label: 'Usage',
+    icon: <BarChart3 className="h-[18px] w-[18px]" aria-hidden />,
+    permission: 'stats:read',
   },
   {
     to: '/admin/audit',

@@ -17,6 +17,37 @@ import type {
   XenoReferenceLists,
 } from '@/lib/types';
 
+export interface UsageShare {
+  key: string;
+  count: number;
+  share: number;
+}
+
+export interface UsageStats {
+  period: { since: string; until: string; granularity: 'hour' | 'day' };
+  totals: {
+    jobs: number;
+    files: number;
+    observables: number;
+    analyzer_runs: number;
+    cache_hits: number;
+    cache_ratio: number;
+  };
+  by_type: UsageShare[];
+  by_origin: UsageShare[];
+  by_verdict: UsageShare[];
+  by_user: { user_id: string | null; name: string; jobs: number; files: number; share: number }[];
+  providers: {
+    plugin: string;
+    plugin_type: string;
+    runs: number;
+    cache_hits: number;
+    cache_ratio: number;
+    failures: number;
+  }[];
+  timeline: { bucket: string; jobs: number }[];
+}
+
 export interface UserPayload {
   username: string;
   display_name?: string | null;
@@ -117,6 +148,8 @@ export const adminApi = {
   deleteGroup: (id: string) => api.delete<{ message: string }>(`/admin/groups/${id}`),
   /** What a sign-in reporting these provider groups would resolve to. */
 
+  usage: (since: string, until: string) =>
+    api.get<UsageStats>('/admin/usage', { since, until }),
   audit: (page: number, pageSize: number, action?: string) =>
     api.get<Page<AuditEvent>>('/admin/audit', {
       page,

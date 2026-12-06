@@ -266,7 +266,7 @@ export function JobsPage() {
                     <th scope="col" className="w-28 px-3 py-2.5 text-left">
                       Status
                     </th>
-                    <th scope="col" className="w-20 px-3 py-2.5 text-right">
+                    <th scope="col" className="w-20 px-3 py-2.5 text-left">
                       Sources
                     </th>
                     <th scope="col" className="w-40 px-3 py-2.5 text-left">
@@ -315,7 +315,7 @@ export function JobsPage() {
                       <td className="px-3 py-2.5">
                         <JobStatusBadge status={job.status} />
                       </td>
-                      <td className="px-3 py-2.5 text-right text-muted">{job.analyzer_count}</td>
+                      <td className="px-3 py-2.5 text-left text-muted">{job.analyzer_count}</td>
                       <td className="px-3 py-2.5">
                         <Author
                           name={job.requested_by_name}

@@ -32,6 +32,7 @@ from app.api.v1 import (
     plugins,
     public,
     refexposer,
+    stats,
     takedown,
     xeno_lists,
     yara,
@@ -120,6 +121,7 @@ def create_app() -> FastAPI:
     v1.include_router(intel.router)
     v1.include_router(mcp.router)
     v1.include_router(admin.router)
+    v1.include_router(stats.router)
     v1.include_router(plugins.router)
     v1.include_router(yara.router)
     v1.include_router(xeno_lists.router)

@@ -274,7 +274,7 @@ export function DashboardPage() {
               <span className="hidden md:block">Requested by</span>
               <span>Verdict</span>
               <span>Status</span>
-              <span className="hidden text-right sm:block">Created</span>
+              <span className="hidden text-left sm:block">Created</span>
             </li>
             {(recentQuery.data?.items ?? []).map((job) => (
               <li key={job.id} className="border-b border-border-subtle last:border-0">
@@ -293,12 +293,13 @@ export function DashboardPage() {
                   >
                     {job.file_name ?? job.observable_value}
                   </span>
-                  <Author
-                    name={job.requested_by_name}
-                    origin={job.origin}
-                    address={job.submitter_ip}
-                    className="hidden md:flex"
-                  />
+                  <span className="hidden min-w-0 md:block">
+                    <Author
+                      name={job.requested_by_name}
+                      origin={job.origin}
+                      address={job.submitter_ip}
+                    />
+                  </span>
                   {/* The badges size to their own text, so each sits in a cell
                       of its own rather than pushing the next one along. */}
                   <span className="flex min-w-0 items-center gap-1 whitespace-nowrap">
@@ -308,7 +309,7 @@ export function DashboardPage() {
                   <span className="min-w-0">
                     <JobStatusBadge status={job.status} />
                   </span>
-                  <span className="hidden whitespace-nowrap text-right text-xs text-muted sm:block">
+                  <span className="hidden whitespace-nowrap text-left text-xs text-muted sm:block">
                     {formatRelative(job.created_at)}
                   </span>
                 </Link>

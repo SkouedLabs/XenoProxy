@@ -24,6 +24,7 @@ analysts. Start with [Getting started](install.md); the rest is read when you ne
 | [TLP policy](tlp-policy.md) | Which tool may run at which handling level, what stays inside, and why no sample is ever executed. |
 | [Assistant](assistant.md) | The chatbot on a model you host, what it can read, and agent mode with its limits. |
 | [Legal notices](legal-notices.md) | The terms an analyst accepts at sign-in, the banners of the scan pages, and the 24-hour acceptance. |
+| [Usage statistics](usage-statistics.md) | Instance-wide usage figures for administrators (UI and API), and the API request shown on the scan page. |
 
 ## Open it to your team
 

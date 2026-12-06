@@ -56,6 +56,7 @@ import { ApiError } from '@/lib/api-client';
 import { formatRelative, formatTtl } from '@/lib/format';
 import type { Plugin, Tlp } from '@/lib/types';
 import { scanApi, type SubmitPayload } from '../api';
+import { ApiReproduction } from '../ApiReproduction';
 import { fieldErrors, parseTags, scanFormSchema } from '../schemas';
 
 const DEBOUNCE_MS = 350;
@@ -293,11 +294,9 @@ export function NewScanPage() {
   const canSubmit =
     Boolean(preview) && !submitMutation.isPending && (selected.length > 0 || playbook !== null);
 
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (!preview) return;
-
-    const candidate = {
+  function candidateFromForm() {
+    if (!preview) return null;
+    return {
       observable: preview.value,
       analyzers: selected,
       connectors: selectedConnectors,
@@ -317,6 +316,12 @@ export function NewScanPage() {
           )
         : [],
     };
+  }
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const candidate = candidateFromForm();
+    if (!candidate) return;
     const result = scanFormSchema.safeParse(candidate);
     if (!result.success) {
       setErrors(fieldErrors(result));
@@ -891,6 +896,10 @@ export function NewScanPage() {
             ) : null}
           </Card>
         </div>
+      ) : null}
+
+      {preview ? (
+        <ApiReproduction candidate={candidateFromForm()} isFile={sample !== null} />
       ) : null}
 
       {/* The action bar floats over the page so the count and the button are

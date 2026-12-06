@@ -47,6 +47,7 @@ PERMISSIONS: dict[Role, frozenset[str]] = {
             "settings:manage",
             "plugins:manage",
             "audit:read",
+            "stats:read",
             "keys:manage",
         }
     ),

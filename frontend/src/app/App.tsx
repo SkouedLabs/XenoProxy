@@ -8,6 +8,7 @@ import { GroupsPage } from '@/features/admin/pages/GroupsPage';
 import { PluginCatalogPage } from '@/features/admin/pages/PluginCatalogPage';
 import { InstanceSettingsPage } from '@/features/admin/settings/SettingsPage';
 import { AssistantPage } from '@/features/assistant/AssistantPage';
+import { UsagePage } from '@/features/admin/pages/UsagePage';
 import { AuditPage } from '@/features/admin/pages/AuditPage';
 import { PlaybooksPage } from '@/features/admin/pages/PlaybooksPage';
 import { RefexposerPage } from '@/features/admin/pages/RefexposerPage';
@@ -170,6 +171,14 @@ function AuthenticatedRoutes() {
           element={
             <RequirePermission permission="audit:read">
               <AuditPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/admin/usage"
+          element={
+            <RequirePermission permission="stats:read">
+              <UsagePage />
             </RequirePermission>
           }
         />
