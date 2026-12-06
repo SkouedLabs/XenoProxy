@@ -124,6 +124,14 @@ class PluginReportDetail(PluginReportOut):
     raw_output: dict[str, Any] | None
 
 
+class XenoScoreBrief(BaseModel):
+    """The score as a list row shows it: the number and its band, nothing else."""
+
+    score: int | None
+    band: str = "unknown"
+    scale: int = 100
+
+
 class JobSummaryOut(BaseModel):
     id: uuid.UUID
     observable_value: str
@@ -148,6 +156,8 @@ class JobSummaryOut(BaseModel):
     parent_job_id: uuid.UUID | None = None
     pivot_name: str | None = None
     depth: int = 0
+    # Filled by the list endpoints; None when the score is off or hidden.
+    xeno_score: XenoScoreBrief | None = None
 
 
 class JobResultOut(JobSummaryOut):

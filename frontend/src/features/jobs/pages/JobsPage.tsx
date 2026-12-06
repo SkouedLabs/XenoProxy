@@ -29,6 +29,7 @@ import {
 import { Author } from '../components/Author';
 import { ApiError } from '@/lib/api-client';
 import { formatRelative } from '@/lib/format';
+import { XenoScoreChip } from '@/components/ui/XenoScoreBadge';
 import type { JobStatus, ObservableType, Verdict } from '@/lib/types';
 import { jobsApi } from '../api';
 
@@ -139,7 +140,9 @@ export function JobsPage() {
           className="w-auto min-w-32"
         >
           <option value="">All types</option>
-          {(['ip', 'domain', 'url', 'hash', 'phone', 'crypto', 'generic'] satisfies ObservableType[]).map((value) => (
+          {(
+            ['ip', 'domain', 'url', 'hash', 'phone', 'crypto', 'generic'] satisfies ObservableType[]
+          ).map((value) => (
             <option key={value} value={value}>
               {value}
             </option>
@@ -257,7 +260,7 @@ export function JobsPage() {
                     <th scope="col" className="w-24 px-3 py-2.5 text-left">
                       Type
                     </th>
-                    <th scope="col" className="w-32 px-3 py-2.5 text-left">
+                    <th scope="col" className="w-44 px-3 py-2.5 text-left">
                       Verdict
                     </th>
                     <th scope="col" className="w-28 px-3 py-2.5 text-left">
@@ -290,9 +293,7 @@ export function JobsPage() {
                           {job.observable_value}
                         </span>
                         {job.file_name ? (
-                          <span className="block truncate text-xs text-muted">
-                            {job.file_name}
-                          </span>
+                          <span className="block truncate text-xs text-muted">{job.file_name}</span>
                         ) : null}
                         {job.tags.length > 0 ? (
                           <span className="mt-1.5 flex flex-wrap gap-1">
@@ -306,7 +307,10 @@ export function JobsPage() {
                         <ObservableTypeBadge type={job.observable_type} />
                       </td>
                       <td className="px-3 py-2.5">
-                        <VerdictBadge verdict={job.verdict} />
+                        <span className="flex flex-wrap items-center gap-1">
+                          <VerdictBadge verdict={job.verdict} />
+                          <XenoScoreChip score={job.xeno_score} />
+                        </span>
                       </td>
                       <td className="px-3 py-2.5">
                         <JobStatusBadge status={job.status} />

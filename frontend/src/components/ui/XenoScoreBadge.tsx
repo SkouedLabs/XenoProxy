@@ -47,3 +47,25 @@ export function XenoScoreBadge({ score }: { score: XenoScore | null | undefined 
     </Badge>
   );
 }
+
+/** What a list row carries: the number and its band, without the per-source detail. */
+export interface XenoScoreBrief {
+  score: number | null;
+  band: Verdict;
+  scale: number;
+}
+
+/** A small "Gauge 67" chip for tables and lists; the band is the colour and the tooltip. */
+export function XenoScoreChip({ score }: { score: XenoScoreBrief | null | undefined }) {
+  if (!score || score.score === null) return null;
+  return (
+    <Badge
+      tone={TONE[score.band]}
+      title={`Xeno-Score ${score.score} / ${score.scale} · ${LABEL[score.band]}
+A second opinion: the job verdict is unchanged.`}
+    >
+      <Gauge className="h-3 w-3" aria-hidden />
+      {score.score}
+    </Badge>
+  );
+}

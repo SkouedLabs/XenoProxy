@@ -363,7 +363,7 @@ The Xeno-Score is a weighted 0-100 number shown beside the job verdict. It is a 
 - Points per verdict: what Clean, Suspicious and Malicious are worth before weighting (0, 50 and 100 by default). They must not decrease with severity. An Unknown verdict, or a failed analyzer, is left out of the average rather than counted as zero.
 - Bands: the score reads Clean below the Suspicious threshold (25 by default), Suspicious from it, and Malicious from the Malicious threshold (60 by default).
 - Minimum sources: with fewer sources than this holding a verdict, the band reads Unknown, so one quiet provider is not read as an exoneration.
-- Display: the score can be switched off, or hidden from results or from the HTML report separately.
+- Display: the score can be switched off, or hidden from results or from the HTML report separately. "Results" covers the job page, the recap, the Dashboard and Jobs lists, the results API and what the assistant sees.
 - Preview: pick sample verdicts in the weights table to see what the draft would give. Nothing is saved until you press Save. Reset to defaults restores the first calibration: VirusTotal 40, AbuseIPDB 20, every other analyzer 10.
 
 The settings are also part of the configuration export and import.

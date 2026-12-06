@@ -22,8 +22,10 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models.job import Job
+from app.services import app_settings, xeno_score
 
 # Keys a tool result uses for the same thing, in the order they are preferred.
 _VALUE_KEYS = ("observable", "value")
@@ -47,6 +49,12 @@ def _as_entry(payload: Any) -> dict[str, str] | None:
         candidate = payload.get(key)
         if isinstance(candidate, str) and candidate:
             entry[key] = candidate[:64]
+    score = payload.get("xeno_score")
+    if isinstance(score, int) and not isinstance(score, bool):
+        entry["score"] = str(score)
+        band = payload.get("xeno_band")
+        if isinstance(band, str) and band:
+            entry["band"] = band[:16]
     return entry
 
 
@@ -120,11 +128,24 @@ async def refresh(session: AsyncSession, entries: list[dict[str, str]]) -> list[
     if not wanted:
         return entries
 
-    rows = (await session.execute(select(Job).where(Job.id.in_(wanted)))).scalars()
+    rows = (
+        await session.execute(
+            select(Job).where(Job.id.in_(wanted)).options(selectinload(Job.reports))
+        )
+    ).scalars()
+    cfg = await app_settings.reload(session, "xeno_score")
     for job in rows:
         entry = wanted.get(job.id)
         if entry is None:
             continue
         entry["status"] = job.status.value
         entry["verdict"] = job.verdict.value
+        # Recomputed from the reports now, so a setting change shows at once and
+        # a score hidden by the administrator leaves the transcript's copy too.
+        entry.pop("score", None)
+        entry.pop("band", None)
+        score = xeno_score.for_results(list(job.reports), cfg)
+        if score is not None and score["score"] is not None:
+            entry["score"] = str(score["score"])
+            entry["band"] = score["band"]
     return entries

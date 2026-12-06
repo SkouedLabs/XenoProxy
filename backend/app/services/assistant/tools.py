@@ -38,6 +38,7 @@ from app.models.job import Job, JobOrigin, JobStatus, PluginKind, Tlp
 from app.models.user import User
 from app.plugins import load_all
 from app.plugins.base.registry import describe, iter_plugins
+from app.services import app_settings, xeno_score
 from app.services.observables import classify
 
 logger = get_logger(__name__)
@@ -155,11 +156,17 @@ async def _search_jobs(context: ToolContext, args: dict[str, Any]) -> Any:
 
     limit = max(1, min(int(args.get("limit") or 10), MAX_ROWS))
     rows = (
-        await context.session.execute(statement.order_by(Job.created_at.desc()).limit(limit))
+        await context.session.execute(
+            statement.order_by(Job.created_at.desc())
+            .limit(limit)
+            .options(selectinload(Job.reports))
+        )
     ).scalars()
+    cfg = await app_settings.reload(context.session, "xeno_score")
     return _trim(
         [
             {
+                **_score_fields(job, cfg),
                 "job_id": str(job.id),
                 "observable": job.observable_value,
                 "type": job.observable_type.value,
@@ -173,8 +180,20 @@ async def _search_jobs(context: ToolContext, args: dict[str, Any]) -> Any:
     )
 
 
-def _job_view(job: Job) -> dict[str, Any]:
+def _score_fields(job: Job, cfg: Any) -> dict[str, Any]:
+    """The Xeno-Score as two flat fields, or nothing when it is off or hidden.
+
+    Flat so the touched-observables panel can read it back from the step.
+    """
+    score = xeno_score.for_results(list(job.reports), cfg)
+    if score is None:
+        return {}
+    return {"xeno_score": score["score"], "xeno_band": score["band"]}
+
+
+def _job_view(job: Job, cfg: Any = None) -> dict[str, Any]:
     return {
+        **(_score_fields(job, cfg) if cfg is not None else {}),
         "job_id": str(job.id),
         "observable": job.observable_value,
         "type": job.observable_type.value,
@@ -200,7 +219,8 @@ def _job_view(job: Job) -> dict[str, Any]:
 async def _get_job(context: ToolContext, args: dict[str, Any]) -> Any:
     context.require("jobs:read")
     job = await load_visible_job(context, args.get("job_id"))
-    return _trim(_job_view(job))
+    cfg = await app_settings.reload(context.session, "xeno_score")
+    return _trim(_job_view(job, cfg))
 
 
 async def _wait_for_job(context: ToolContext, args: dict[str, Any]) -> Any:
@@ -224,11 +244,12 @@ async def _wait_for_job(context: ToolContext, args: dict[str, Any]) -> Any:
         job = await load_visible_job(context, args.get("job_id"))
         finished = job.status in TERMINAL_STATUSES
         if finished or time.monotonic() >= deadline:
+            cfg = await app_settings.reload(context.session, "xeno_score")
             return _trim(
                 {
                     "finished": finished,
                     "waited_seconds": round(time.monotonic() - started, 1),
-                    "job": _job_view(job),
+                    "job": _job_view(job, cfg),
                     "note": (
                         "the job has finished; answer from its result"
                         if finished

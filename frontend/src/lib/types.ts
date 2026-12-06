@@ -126,6 +126,8 @@ export interface PluginReportDetail extends PluginReport {
 export type JobOrigin = 'ui' | 'api' | 'assistant' | 'mcp' | 'pivot' | 'public';
 
 export interface JobSummary {
+  /** Compact Xeno-Score; absent when the score is off or hidden from results. */
+  xeno_score?: { score: number | null; band: Verdict; scale: number } | null;
   id: string;
   observable_value: string;
   observable_type: ObservableType;
@@ -634,6 +636,9 @@ export interface TouchedObservable {
   verdict?: string;
   status?: string;
   job_id?: string;
+  /** Xeno-Score as text, with its band; absent when hidden or not scored. */
+  score?: string;
+  band?: string;
 }
 
 export interface Conversation {

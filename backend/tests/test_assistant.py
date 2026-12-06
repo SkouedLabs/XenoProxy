@@ -15,7 +15,7 @@ from app.services import app_settings
 from app.services.assistant import tools as tool_registry
 from app.services.assistant.prompts import default_prompt, effective_prompt
 from app.services.assistant.provider import OllamaProvider, OpenAiProvider, build_provider
-from app.services.settings_sections import AssistantSettings
+from app.services.settings_sections import AssistantSettings, XenoScoreSettings
 from tests.test_identity import make_user
 
 
@@ -408,7 +408,11 @@ def _patch_polling(monkeypatch, job: _Polled) -> None:
     async def _no_sleep(_seconds: float) -> None:
         return None
 
+    async def _settings(_session: object, _name: str) -> XenoScoreSettings:
+        return XenoScoreSettings()
+
     monkeypatch.setattr(tool_registry, "load_visible_job", _load)
+    monkeypatch.setattr(tool_registry.app_settings, "reload", _settings)
     monkeypatch.setattr(tool_registry.asyncio, "sleep", _no_sleep)
 
 

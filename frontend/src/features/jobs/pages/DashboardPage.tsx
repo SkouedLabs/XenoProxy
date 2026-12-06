@@ -13,13 +13,9 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 
 import { PageHeader } from '@/app/AppShell';
+import { XenoScoreChip } from '@/components/ui/XenoScoreBadge';
 import { Button, Card, EmptyState, ErrorBanner, Skeleton, Stat } from '@/components/ui';
-import {
-  JobStatusBadge,
-  VERDICT_FILL,
-  VERDICT_RAIL,
-  VerdictBadge,
-} from '@/components/ui/verdict';
+import { JobStatusBadge, VERDICT_FILL, VERDICT_RAIL, VerdictBadge } from '@/components/ui/verdict';
 import { Author } from '../components/Author';
 import { ApiError } from '@/lib/api-client';
 import { formatNumber, formatRelative } from '@/lib/format';
@@ -36,7 +32,7 @@ const VERDICT_ORDER: Verdict[] = ['malicious', 'suspicious', 'clean', 'unknown']
  * them up by construction, which is the whole reason to read a list like
  * this one vertically.
  */
-const ROW_COLUMNS = 'minmax(0, 1fr) 9rem 7.5rem 6rem 7rem';
+const ROW_COLUMNS = 'minmax(0, 1fr) 9rem 11rem 6rem 7rem';
 
 /**
  * The distribution as one bar rather than four numbers.
@@ -44,7 +40,13 @@ const ROW_COLUMNS = 'minmax(0, 1fr) 9rem 7.5rem 6rem 7rem';
  * Four counters make the reader do the division; a single bar shows the shape
  * of the week at a glance, and the figures stay underneath for the exact value.
  */
-function VerdictBar({ counts, total }: { counts: Partial<Record<Verdict, number>>; total: number }) {
+function VerdictBar({
+  counts,
+  total,
+}: {
+  counts: Partial<Record<Verdict, number>>;
+  total: number;
+}) {
   if (total === 0) {
     return <p className="text-sm text-muted">No job has been run yet.</p>;
   }
@@ -131,7 +133,10 @@ export function DashboardPage() {
         title="Dashboard"
         description="Team activity and the quota saved by the report cache."
         actions={
-          <Button onClick={() => navigate('/jobs')} icon={<Layers className="h-4 w-4" aria-hidden />}>
+          <Button
+            onClick={() => navigate('/jobs')}
+            icon={<Layers className="h-4 w-4" aria-hidden />}
+          >
             All jobs
           </Button>
         }
@@ -148,7 +153,11 @@ export function DashboardPage() {
         <Stat
           label="Malicious"
           value={formatNumber(verdicts.malicious ?? 0)}
-          hint={total > 0 ? `${Math.round(((verdicts.malicious ?? 0) / total) * 100)}% of all jobs` : undefined}
+          hint={
+            total > 0
+              ? `${Math.round(((verdicts.malicious ?? 0) / total) * 100)}% of all jobs`
+              : undefined
+          }
           tone="danger"
           icon={<ShieldX className="h-4 w-4" aria-hidden />}
           onClick={() => navigate('/jobs?verdict=malicious')}
@@ -184,8 +193,8 @@ export function DashboardPage() {
               className="mt-4 flex items-center gap-2 rounded-lg border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning transition-colors duration-fast ease-out hover:border-warning"
             >
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              {formatNumber(statuses.PARTIAL_FAILURE ?? 0)} job(s) finished with at least one
-              source failing.
+              {formatNumber(statuses.PARTIAL_FAILURE ?? 0)} job(s) finished with at least one source
+              failing.
             </Link>
           ) : null}
         </Card>
@@ -291,8 +300,9 @@ export function DashboardPage() {
                   />
                   {/* The badges size to their own text, so each sits in a cell
                       of its own rather than pushing the next one along. */}
-                  <span className="min-w-0">
+                  <span className="flex min-w-0 flex-wrap items-center gap-1">
                     <VerdictBadge verdict={job.verdict} />
+                    <XenoScoreChip score={job.xeno_score} />
                   </span>
                   <span className="min-w-0">
                     <JobStatusBadge status={job.status} />

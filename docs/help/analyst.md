@@ -33,7 +33,7 @@ The banner shows the aggregated verdict, which is the worst verdict any
 across all sources. Exports and pivots do not vote: "published successfully"
 says nothing about whether the address is malicious.
 
-The **Xeno-Score** chip in the banner (also on the recap and in the HTML report) is a
+The **Xeno-Score** chip in the banner (also on the recap, in the HTML report, as a small gauge chip beside the verdict in the Dashboard's recent scans and the Jobs list, and in the assistant's observables panel) is a
 weighted 0-100 second opinion built from the analyzers that gave a verdict, with
 the band it falls in. Hover it to see which sources counted and their weights.
 It never changes the verdict above: a single Malicious source still makes the

@@ -49,6 +49,7 @@ from app.schemas.jobs import (
     ProxyChoice,
     RecapOut,
     SampleOut,
+    XenoScoreBrief,
     XenoScoreOut,
 )
 from app.services import (
@@ -533,9 +534,10 @@ async def list_jobs(
             .options(selectinload(Job.reports))
         )
     ).scalars()
+    cfg = await app_settings.reload(session, "xeno_score")
 
     return Page[JobSummaryOut](
-        items=[_job_summary(job) for job in rows],
+        items=[_job_summary(job, cfg) for job in rows],
         total=int(total),
         page=page,
         page_size=page_size,
@@ -574,11 +576,12 @@ async def list_job_results(
         )
     ).scalars()
 
-    items = [_job_result(job, filters) for job in rows]
+    cfg = await app_settings.reload(session, "xeno_score")
+    items = [_job_result(job, filters, cfg) for job in rows]
     return Page[JobResultOut](items=items, total=int(total), page=page, page_size=page_size)
 
 
-def _job_result(job: Job, filters: JobFilters) -> JobResultOut:
+def _job_result(job: Job, filters: JobFilters, cfg: Any = None) -> JobResultOut:
     reports = job.reports
     if filters.plugin:
         reports = [
@@ -588,7 +591,7 @@ def _job_result(job: Job, filters: JobFilters) -> JobResultOut:
             and (filters.plugin_status is None or report.status == filters.plugin_status)
         ]
     summaries = [PluginReportOut.model_validate(report, from_attributes=True) for report in reports]
-    return JobResultOut(**_job_summary(job).model_dump(), reports=summaries)
+    return JobResultOut(**_job_summary(job, cfg).model_dump(), reports=summaries)
 
 
 @router.get("/{job_id}", response_model=JobDetailOut, summary="Read one job with its reports")
@@ -620,7 +623,8 @@ async def get_children(
             .options(selectinload(Job.reports))
         )
     ).scalars()
-    return [_job_summary(job) for job in rows]
+    cfg = await app_settings.reload(session, "xeno_score")
+    return [_job_summary(job, cfg) for job in rows]
 
 
 MAX_RECAP_JOBS = 200
@@ -1066,8 +1070,19 @@ async def _load_job(session: DbSession, job_id: uuid.UUID, user: User) -> Job:
     return job
 
 
-def _job_summary(job: Job) -> JobSummaryOut:
+def _score_brief(job: Job, cfg: Any) -> XenoScoreBrief | None:
+    """The compact score for a list row. `cfg` None means the caller does not show it."""
+    if cfg is None:
+        return None
+    full = xeno_score.for_results(list(job.reports), cfg)
+    if full is None:
+        return None
+    return XenoScoreBrief(score=full["score"], band=full["band"], scale=full["scale"])
+
+
+def _job_summary(job: Job, cfg: Any = None) -> JobSummaryOut:
     return JobSummaryOut(
+        xeno_score=_score_brief(job, cfg),
         id=job.id,
         observable_value=job.observable_value,
         observable_type=job.observable_type,

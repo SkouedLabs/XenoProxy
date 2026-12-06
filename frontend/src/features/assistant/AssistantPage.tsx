@@ -43,6 +43,7 @@ import {
   MenuItem,
   Skeleton,
 } from '@/components/ui';
+import { XenoScoreChip } from '@/components/ui/XenoScoreBadge';
 import { useToast } from '@/components/ui/Toast';
 import { VerdictBadge } from '@/components/ui/verdict';
 import { ApiError } from '@/lib/api-client';
@@ -233,6 +234,11 @@ function TouchedPanel({ observables }: { observables: TouchedObservable[] }) {
                 </Badge>
               ) : entry.verdict && VERDICTS.has(entry.verdict) ? (
                 <VerdictBadge verdict={entry.verdict as Verdict} />
+              ) : null}
+              {entry.score !== undefined && VERDICTS.has(entry.band ?? '') ? (
+                <XenoScoreChip
+                  score={{ score: Number(entry.score), band: entry.band as Verdict, scale: 100 }}
+                />
               ) : null}
             </span>
           </>
@@ -444,7 +450,9 @@ export function AssistantPage() {
           lg the chat takes the full width, instead of landing in the rail's column. */}
       <div
         className={`grid h-[calc(100vh-var(--topbar-height)-11rem)] min-h-[32rem] grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_var(--assistant-aside)] ${
-          railOpen ? 'lg:grid-cols-[var(--assistant-rail)_minmax(0,1fr)_var(--assistant-aside)]' : ''
+          railOpen
+            ? 'lg:grid-cols-[var(--assistant-rail)_minmax(0,1fr)_var(--assistant-aside)]'
+            : ''
         }`}
       >
         <nav
@@ -692,7 +700,10 @@ export function AssistantPage() {
           )}
         </section>
 
-        <aside className="hidden min-h-0 flex-col lg:flex" aria-label="Observables in this conversation">
+        <aside
+          className="hidden min-h-0 flex-col lg:flex"
+          aria-label="Observables in this conversation"
+        >
           <p className="mb-2 flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-faint">
             <Search className="h-3 w-3" aria-hidden />
             Looked at

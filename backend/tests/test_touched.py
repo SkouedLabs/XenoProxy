@@ -11,7 +11,31 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.models.job import PluginKind, ReportStatus
+from app.services import app_settings
 from app.services.assistant import touched
+from app.services.settings_sections import XenoScoreSettings
+
+
+def _analyzer(name: str, verdict: str) -> SimpleNamespace:
+    return SimpleNamespace(
+        plugin_name=name,
+        plugin_type=PluginKind.ANALYZER,
+        status=ReportStatus.SUCCESS,
+        summary_data={"verdict": verdict},
+    )
+
+
+@pytest.fixture
+def score_cfg(monkeypatch: pytest.MonkeyPatch) -> dict[str, XenoScoreSettings]:
+    """The settings `refresh` reads; the fake session has no settings table."""
+    holder = {"cfg": XenoScoreSettings()}
+
+    async def fake_reload(_session: object, _name: str) -> XenoScoreSettings:
+        return holder["cfg"]
+
+    monkeypatch.setattr(app_settings, "reload", fake_reload)
+    return holder
 
 
 def test_a_single_object_yields_its_observable() -> None:
@@ -103,8 +127,11 @@ def test_nothing_in_a_result_without_an_observable() -> None:
 class _Job:
     """A job row, as `refresh` reads it back."""
 
-    def __init__(self, job_id: uuid.UUID, status: str, verdict: str) -> None:
+    def __init__(
+        self, job_id: uuid.UUID, status: str, verdict: str, reports: list[object] | None = None
+    ) -> None:
         self.id = job_id
+        self.reports = reports or []
         self.status = SimpleNamespace(value=status)
         self.verdict = SimpleNamespace(value=verdict)
 
@@ -126,7 +153,9 @@ class _Session:
 
 
 @pytest.mark.asyncio
-async def test_refresh_replaces_the_state_the_transcript_recorded() -> None:
+async def test_refresh_replaces_the_state_the_transcript_recorded(
+    score_cfg: dict[str, XenoScoreSettings],
+) -> None:
     """A scan submitted from the chat is PENDING in the transcript forever."""
     job_id = uuid.uuid4()
     entries = [{"value": "9.9.9.9", "type": "ip", "status": "PENDING", "job_id": str(job_id)}]
@@ -147,3 +176,49 @@ async def test_refresh_replaces_the_state_the_transcript_recorded() -> None:
 async def test_refresh_leaves_entries_without_a_job_alone() -> None:
     entries = [{"value": "example.com", "type": "domain"}]
     assert await touched.refresh(_Session([]), entries) == entries  # type: ignore[arg-type]
+
+
+def test_a_tool_result_carries_its_score_into_the_entry() -> None:
+    steps = [
+        {
+            "ok": True,
+            "result": {
+                "observable": "8.8.8.8",
+                "job_id": "a1",
+                "xeno_score": 40,
+                "xeno_band": "suspicious",
+            },
+        }
+    ]
+    entry = touched.from_steps(steps)[0]
+    assert entry["score"] == "40"
+    assert entry["band"] == "suspicious"
+
+
+@pytest.mark.asyncio
+async def test_refresh_recomputes_the_score_from_the_reports(
+    score_cfg: dict[str, XenoScoreSettings],
+) -> None:
+    job_id = uuid.uuid4()
+    entries = [{"value": "9.9.9.9", "job_id": str(job_id), "score": "1", "band": "clean"}]
+    job = _Job(job_id, "SUCCESS", "malicious", [_analyzer("virustotal", "malicious")])
+
+    refreshed = await touched.refresh(_Session([job]), entries)  # type: ignore[arg-type]
+
+    assert refreshed[0]["score"] == "100"
+    assert refreshed[0]["band"] == "malicious"
+
+
+@pytest.mark.asyncio
+async def test_refresh_drops_a_score_the_administrator_hides(
+    score_cfg: dict[str, XenoScoreSettings],
+) -> None:
+    score_cfg["cfg"] = XenoScoreSettings(show_in_results=False)
+    job_id = uuid.uuid4()
+    entries = [{"value": "9.9.9.9", "job_id": str(job_id), "score": "100", "band": "malicious"}]
+    job = _Job(job_id, "SUCCESS", "malicious", [_analyzer("virustotal", "malicious")])
+
+    refreshed = await touched.refresh(_Session([job]), entries)  # type: ignore[arg-type]
+
+    assert "score" not in refreshed[0]
+    assert "band" not in refreshed[0]
