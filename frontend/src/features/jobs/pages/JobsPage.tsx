@@ -260,7 +260,7 @@ export function JobsPage() {
                     <th scope="col" className="w-24 px-3 py-2.5 text-left">
                       Type
                     </th>
-                    <th scope="col" className="w-44 px-3 py-2.5 text-left">
+                    <th scope="col" className="w-60 px-3 py-2.5 text-left">
                       Verdict
                     </th>
                     <th scope="col" className="w-28 px-3 py-2.5 text-left">
@@ -307,7 +307,7 @@ export function JobsPage() {
                         <ObservableTypeBadge type={job.observable_type} />
                       </td>
                       <td className="px-3 py-2.5">
-                        <span className="flex flex-wrap items-center gap-1">
+                        <span className="flex items-center gap-1 whitespace-nowrap">
                           <VerdictBadge verdict={job.verdict} />
                           <XenoScoreChip score={job.xeno_score} />
                         </span>

@@ -32,7 +32,8 @@ const VERDICT_ORDER: Verdict[] = ['malicious', 'suspicious', 'clean', 'unknown']
  * them up by construction, which is the whole reason to read a list like
  * this one vertically.
  */
-const ROW_COLUMNS = 'minmax(0, 1fr) 9rem 11rem 6rem 7rem';
+// The verdict column sizes to its widest badge pair, so verdict and score never wrap.
+const ROW_COLUMNS = 'minmax(0, 1fr) 9rem max-content 6rem 7rem';
 
 /**
  * The distribution as one bar rather than four numbers.
@@ -300,7 +301,7 @@ export function DashboardPage() {
                   />
                   {/* The badges size to their own text, so each sits in a cell
                       of its own rather than pushing the next one along. */}
-                  <span className="flex min-w-0 flex-wrap items-center gap-1">
+                  <span className="flex min-w-0 items-center gap-1 whitespace-nowrap">
                     <VerdictBadge verdict={job.verdict} />
                     <XenoScoreChip score={job.xeno_score} />
                   </span>
