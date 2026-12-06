@@ -25,13 +25,14 @@ from app.core.rate_limit import (
     limiter,
 )
 from app.models.job import Job, JobOrigin, PluginKind, Tlp
+from app.schemas.legal import Banner, LegalBanners
 from app.schemas.public import (
     PublicQuotaOut,
     PublicSourceOut,
     PublicSubmissionIn,
     PublicSubmissionOut,
 )
-from app.services import audit, orchestrator, settings_store
+from app.services import app_settings, audit, orchestrator, settings_store
 
 router = APIRouter(prefix="/public", tags=["public"])
 
@@ -163,3 +164,33 @@ async def read_submission(
     if job is None:
         raise NotFoundError("The submission does not exist.")
     return _public_view(job)
+
+
+@router.get(
+    "/legal/banners",
+    response_model=LegalBanners,
+    summary="The legal banners of the scan pages, readable without a session",
+)
+async def legal_banners(session: DbSession) -> LegalBanners:
+    """Only the text an administrator wrote for display, so no secret and no account is involved."""
+    settings = await app_settings.load(session, "legal")
+
+    def banner(enabled: bool, tone: str, title: str, body: str) -> Banner:
+        if not enabled:
+            return Banner(enabled=False, tone="info", title="", body="")
+        return Banner(enabled=True, tone=tone, title=title, body=body)  # type: ignore[arg-type]
+
+    return LegalBanners(
+        scan_banner=banner(
+            settings.scan_banner_enabled,
+            settings.scan_banner_tone,
+            settings.scan_banner_title,
+            settings.scan_banner_body,
+        ),
+        public_banner=banner(
+            settings.public_banner_enabled,
+            settings.public_banner_tone,
+            settings.public_banner_title,
+            settings.public_banner_body,
+        ),
+    )

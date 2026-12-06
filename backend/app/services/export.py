@@ -553,6 +553,53 @@ def _report_card(report: Any, has_image: bool) -> str:
     return "\n".join(parts)
 
 
+AI_CONNECTOR = "ai_assessment"
+
+
+def _ai_section(reports: list[Any], aggregated: str) -> str:
+    """The language model's second opinion, labelled as such, or nothing at all.
+
+    It is shown only when the job asked for it and the model answered; the text
+    is escaped like every other value and never changes the verdict above it.
+    """
+    report = next((item for item in reports if item.plugin_name == AI_CONNECTOR), None)
+    if report is None or report.status is not ReportStatus.SUCCESS:
+        return ""
+    summary = report.summary_data or {}
+    extra = summary.get("extra") or {}
+    verdict = _tone(summary.get("verdict"))
+    confidence = next(
+        (
+            str(tag).removeprefix("ai-confidence-")
+            for tag in _as_list(summary.get("tags"), 20)
+            if str(tag).startswith("ai-confidence-")
+        ),
+        "unknown",
+    )
+    reasoning = extra.get("reasoning") if isinstance(extra, Mapping) else None
+    findings = _as_list(extra.get("key_findings") if isinstance(extra, Mapping) else None, 12)
+    conflicts = _as_list(extra.get("disagreements") if isinstance(extra, Mapping) else None, 12)
+    agreement = (
+        "Agrees with the aggregated verdict"
+        if verdict == aggregated
+        else "Differs from the aggregated verdict"
+    )
+    parts = [
+        '<section class="block"><h2>AI assessment</h2>',
+        f'<p class="meta">AI-generated second opinion · {_esc(confidence)} confidence · '
+        f"{_esc(agreement)}. It does not change the verdict.</p>",
+        f"<div>{_verdict_pill(verdict)}</div>",
+    ]
+    if isinstance(reasoning, str) and reasoning.strip():
+        parts.append(f'<p class="headline">{_esc(reasoning)}</p>')
+    for label, items in (("Key findings", findings), ("Where the analyzers disagree", conflicts)):
+        if items:
+            rows = "".join(f"<li>{_esc(item)}</li>" for item in items)
+            parts.append(f"<h3>{_esc(label)}</h3><ul>{rows}</ul>")
+    parts.append("</section>")
+    return "\n".join(parts)
+
+
 def _screenshots(reports: list[Any], images: Mapping[str, str]) -> str:
     """Every capture this instance kept, and why a referenced one is not shown."""
     figures = []
@@ -699,7 +746,9 @@ def job_to_html(
 
     counts = dict.fromkeys(_VERDICTS, 0)
     for report in reports:
-        counts[_report_verdict(report)] += 1
+        # The AI second opinion is not one more analyzer vote.
+        if report.plugin_name != AI_CONNECTOR:
+            counts[_report_verdict(report)] += 1
 
     stats = [
         _stat("Type", job.observable_type.value),
@@ -840,6 +889,8 @@ def job_to_html(
   <h2>Overview</h2>
   <dl class="grid">{"".join(stats)}</dl>
 </section>
+
+{_ai_section(reports, verdict)}
 
 <section class="block">
   <h2>Analysis</h2>

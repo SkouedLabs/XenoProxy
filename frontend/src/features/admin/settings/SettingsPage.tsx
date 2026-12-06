@@ -109,6 +109,13 @@ const TABS: Tab[] = [
     testable: true,
   },
   {
+    id: 'legal',
+    label: 'Legal notices',
+    kind: 'section',
+    description:
+      'The terms an analyst accepts at sign-in, and the banners shown on the scan pages. Editing the sign-in text asks everyone to accept it again.',
+  },
+  {
     id: 'mcp',
     label: 'MCP servers',
     kind: 'section',

@@ -23,6 +23,7 @@ analysts. Start with [Getting started](install.md); the rest is read when you ne
 | [REST API and MCP](api.md) | Authenticating a script, the endpoints, personal tokens, and the two MCP servers. |
 | [TLP policy](tlp-policy.md) | Which tool may run at which handling level, what stays inside, and why no sample is ever executed. |
 | [Assistant](assistant.md) | The chatbot on a model you host, what it can read, and agent mode with its limits. |
+| [Legal notices](legal-notices.md) | The terms an analyst accepts at sign-in, the banners of the scan pages, and the 24-hour acceptance. |
 
 ## Open it to your team
 

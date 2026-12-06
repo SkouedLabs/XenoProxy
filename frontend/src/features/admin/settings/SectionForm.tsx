@@ -44,7 +44,8 @@ function typeOf(property: SchemaProperty): string {
 const MONOSPACE_FIELDS = new Set(['ca_bundle', 'system_prompt']);
 
 function isMultiline(name: string, property: SchemaProperty): boolean {
-  return MONOSPACE_FIELDS.has(name) || (property.maxLength ?? 0) > 4096;
+  // Any `*_body` text is prose written by an administrator: it needs room.
+  return MONOSPACE_FIELDS.has(name) || name.endsWith('_body') || (property.maxLength ?? 0) > 4096;
 }
 
 function rowsFor(name: string): number {

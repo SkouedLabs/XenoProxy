@@ -1,9 +1,9 @@
 /** Current-user context, backed by the session cookie. */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 
-import { ApiError, api } from '@/lib/api-client';
+import { api, ApiError, LEGAL_REQUIRED_EVENT } from '@/lib/api-client';
 import type { AuthMethods, CurrentUser, LoginResult } from '@/lib/types';
 
 interface AuthState {
@@ -27,6 +27,14 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+
+  // A request refused for an expired legal acceptance re-reads the account, so
+  // the notice comes back without a reload.
+  useEffect(() => {
+    const reread = () => void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
+    window.addEventListener(LEGAL_REQUIRED_EVENT, reread);
+    return () => window.removeEventListener(LEGAL_REQUIRED_EVENT, reread);
+  }, [queryClient]);
 
   const userQuery = useQuery({
     queryKey: ['auth', 'me'],

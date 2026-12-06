@@ -66,6 +66,11 @@ class User(Base):
     # than a foreign key, so deleting a playbook degrades to no preference
     # instead of blocking the delete.
     default_playbook: Mapped[str | None] = mapped_column(String(128))
+    # The version of the sign-in notice the analyst last accepted, and when. An
+    # acceptance counts for 24 hours; refusing it records nothing, so the notice
+    # comes back at the next sign-in.
+    legal_notice_version: Mapped[str | None] = mapped_column(String(64))
+    legal_notice_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

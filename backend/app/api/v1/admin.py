@@ -314,6 +314,10 @@ async def update_playbook(
             "tlp": payload.tlp.value,
         },
     )
+    # updated_at is set by the database on UPDATE, so the flush leaves it expired;
+    # read it back here rather than lazily inside the serializer.
+    await session.flush()
+    await session.refresh(playbook)
     return PlaybookOut.model_validate(playbook, from_attributes=True)
 
 

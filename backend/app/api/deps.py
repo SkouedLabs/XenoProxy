@@ -17,7 +17,7 @@ from app.core.config import get_settings
 from app.core.errors import ForbiddenError, UnauthorizedError
 from app.core.logging import actor_var
 from app.models.user import AuthSource, Role, User
-from app.services import auth, mfa
+from app.services import auth, legal, mfa
 
 PERMISSIONS: dict[Role, frozenset[str]] = {
     Role.ANALYST: frozenset(
@@ -162,6 +162,13 @@ def require(permission: str) -> Callable[..., Coroutine[Any, Any, User]]:
                     "Two-factor authentication must be enrolled before using the platform.",
                     code="MFA_ENROLMENT_REQUIRED",
                 )
+        # The sign-in notice gates every permissioned route, setup-safe ones
+        # included: the data they return is what the notice is about.
+        if await legal.pending_for(session, user):
+            raise ForbiddenError(
+                "The legal notice must be accepted before using the platform.",
+                code="LEGAL_NOTICE_REQUIRED",
+            )
         return user
 
     dependency.__xenoproxy_permission__ = permission  # type: ignore[attr-defined]

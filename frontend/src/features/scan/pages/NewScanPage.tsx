@@ -49,16 +49,21 @@ import {
   Toggle,
 } from '@/components/ui';
 import { TLP_LEVELS, TlpBadge } from '@/components/ui/TlpBadge';
+import { LegalBanner } from '@/components/ui/LegalBanner';
 import { useToast } from '@/components/ui/Toast';
 import { ObservableTypeBadge, VerdictBadge } from '@/components/ui/verdict';
 import { LogoMark } from '@/components/ui/Logo';
 import { ApiError } from '@/lib/api-client';
 import { formatRelative, formatTtl } from '@/lib/format';
+import { useLegalBanners } from '@/features/legal/useLegalBanners';
 import type { Plugin, Tlp } from '@/lib/types';
 import { scanApi, type SubmitPayload } from '../api';
 import { fieldErrors, parseTags, scanFormSchema } from '../schemas';
 
 const DEBOUNCE_MS = 350;
+
+/** The connector that asks a language model for a second opinion on the finished job. */
+const AI_CONNECTOR = 'ai_assessment';
 
 /** The plugins the backend said can run on this observable, of one phase. */
 function runnable(plugins: Plugin[] | undefined, names: string[] | undefined): Plugin[] {
@@ -92,6 +97,7 @@ export function NewScanPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { user, refresh } = useAuth();
+  const banner = useLegalBanners();
 
   const [raw, setRaw] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -142,9 +148,19 @@ export function NewScanPage() {
     () => runnable(plugins, preview?.compatible_analyzers),
     [plugins, preview?.compatible_analyzers],
   );
-  const connectors = useMemo(
+  const allConnectors = useMemo(
     () => runnable(plugins, preview?.compatible_connectors),
     [plugins, preview?.compatible_connectors],
+  );
+  // The AI assessment sends the analyzer results to a language model rather
+  // than publishing them, so it is offered on its own, not among the platforms.
+  const aiConnector = useMemo(
+    () => allConnectors.find((plugin) => plugin.name === AI_CONNECTOR),
+    [allConnectors],
+  );
+  const connectors = useMemo(
+    () => allConnectors.filter((plugin) => plugin.name !== AI_CONNECTOR),
+    [allConnectors],
   );
   const pivots = useMemo(
     () => runnable(plugins, preview?.compatible_pivots),
@@ -337,6 +353,13 @@ export function NewScanPage() {
 
   return (
     <form onSubmit={submit} className="mx-auto max-w-5xl pb-24">
+      {banner.data?.scan_banner.enabled ? (
+        <LegalBanner
+          tone={banner.data.scan_banner.tone}
+          title={banner.data.scan_banner.title}
+          body={banner.data.scan_banner.body}
+        />
+      ) : null}
       {/* The input is the page, so it gets the first screen rather than a
           breadcrumb and a title the analyst does not need to read twice. */}
       <section className="mb-7 text-center">
@@ -713,12 +736,36 @@ export function NewScanPage() {
             ) : null}
           </Card>
 
-          {connectors.length > 0 || pivots.length > 0 ? (
+          {aiConnector || connectors.length > 0 || pivots.length > 0 ? (
             <Card
               title="After the analysis"
-              description="Optional. Neither runs unless you pick it here or the playbook includes it."
+              description="Optional. Nothing here runs unless you pick it or the playbook includes it."
               icon={<Send className="h-4 w-4" aria-hidden />}
             >
+              {aiConnector ? (
+                <fieldset className={connectors.length > 0 || pivots.length > 0 ? 'mb-5' : undefined}>
+                  <legend className="field-label flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                    Ask an AI for a second opinion
+                  </legend>
+                  <p className="mb-2.5 text-xs text-muted">
+                    A language model reads the analyzer results and explains, under the verdict, what
+                    it thinks and why. It never changes the verdict. The results are sent to the
+                    inference server set in Admin, and the TLP of the job decides whether that is
+                    allowed.
+                  </p>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <SelectTile
+                      selected={selectedConnectors.includes(aiConnector.name)}
+                      onToggle={() => toggleIn(setSelectedConnectors, aiConnector.name)}
+                      title="Use an LLM to explain the verdict"
+                      description={aiConnector.description}
+                      aside={<TlpBadge tlp={aiConnector.effective_tlp} />}
+                    />
+                  </div>
+                </fieldset>
+              ) : null}
+
               {connectors.length > 0 ? (
                 <fieldset className={pivots.length > 0 ? 'mb-5' : undefined}>
                   <legend className="field-label flex items-center gap-1.5">

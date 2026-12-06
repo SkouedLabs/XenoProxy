@@ -34,6 +34,31 @@ export interface CurrentUser {
   groups: string[];
   permissions: string[];
   default_playbook: string | null;
+  /** True while the sign-in legal notice has to be accepted before anything else. */
+  legal_notice_pending: boolean;
+}
+
+export type LegalTone = 'info' | 'warning' | 'danger';
+
+/** The sign-in notice, as the signed-in analyst reads it. */
+export interface LegalNotice {
+  enabled: boolean;
+  title: string;
+  body: string;
+  version: string;
+  pending: boolean;
+}
+
+export interface LegalBanner {
+  enabled: boolean;
+  tone: LegalTone;
+  title: string;
+  body: string;
+}
+
+export interface LegalBanners {
+  scan_banner: LegalBanner;
+  public_banner: LegalBanner;
 }
 
 /**

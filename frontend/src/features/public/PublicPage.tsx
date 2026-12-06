@@ -19,7 +19,9 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/app/auth-context';
 import { Badge, Button, Card, ErrorBanner, Input, Skeleton } from '@/components/ui';
 import { LogoMark } from '@/components/ui/Logo';
+import { LegalBanner } from '@/components/ui/LegalBanner';
 import { ObservableTypeBadge, VerdictBadge } from '@/components/ui/verdict';
+import { useLegalBanners } from '@/features/legal/useLegalBanners';
 import { ApiError, api } from '@/lib/api-client';
 import type { Verdict } from '@/lib/types';
 
@@ -182,6 +184,7 @@ function StatusLine({ submission }: { submission: PublicSubmission }) {
 
 export function PublicPage() {
   const { user } = useAuth();
+  const banner = useLegalBanners();
   const queryClient = useQueryClient();
   const [value, setValue] = useState('');
   const [submissionId, setSubmissionId] = useState<string | null>(readStoredId);
@@ -298,6 +301,13 @@ export function PublicPage() {
       </header>
 
       <main className="mx-auto max-w-3xl px-4 pb-24 pt-14">
+        {!user && banner.data?.public_banner.enabled ? (
+          <LegalBanner
+            tone={banner.data.public_banner.tone}
+            title={banner.data.public_banner.title}
+            body={banner.data.public_banner.body}
+          />
+        ) : null}
         <section className="mb-7 text-center">
           <LogoMark size={44} className="mx-auto" />
           <h1 className="mt-3.5 text-3xl font-semibold">

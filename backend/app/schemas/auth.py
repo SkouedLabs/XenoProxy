@@ -44,6 +44,8 @@ class CurrentUser(BaseModel):
     groups: list[str]
     permissions: list[str]
     default_playbook: str | None = None
+    # True while the sign-in legal notice must be accepted before anything else.
+    legal_notice_pending: bool = False
 
 
 class LoginResult(BaseModel):

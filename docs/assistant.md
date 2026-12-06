@@ -85,6 +85,12 @@ findings it considered decisive, and any disagreement between sources it noticed
 It records an opinion **beside** the aggregated verdict and never overrides it. A model's
 judgement is evidence for the analyst, not the answer.
 
+It is opt-in: tick **Ask an AI for a second opinion** on the scan form, or list the connector in
+a playbook. When it ran, the job page shows an **AI assessment** panel under the verdict (the
+model's verdict and confidence, whether it agrees with the aggregate, its reasoning, key findings
+and disagreements), and the HTML report carries the same section. The text is always rendered as
+plain text and labelled AI-generated. If the TLP gate refuses, the panel says why instead.
+
 ## Exposing it to your own agent
 
 The two [MCP servers](api.md#mcp-servers) let an agent outside XenoProxy do the same

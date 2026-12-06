@@ -148,3 +148,47 @@ def test_a_provider_hosted_screenshot_is_linked_not_fetched() -> None:
     page = job_to_html(job)
     assert 'href="https://urlscan.example/shot.png"' in page
     assert 'src="https://urlscan.example' not in page
+
+
+def _with_ai(job: Job, verdict: str = "suspicious") -> Job:
+    job.reports.append(
+        PluginReport(
+            id=uuid.uuid4(),
+            plugin_name="ai_assessment",
+            plugin_type=PluginKind.CONNECTOR,
+            status=ReportStatus.SUCCESS,
+            observable_value="evil.example.com",
+            observable_type=ObservableType.DOMAIN,
+            summary_data={
+                "verdict": verdict,
+                "tags": [f"ai-{verdict}", "ai-confidence-high"],
+                "extra": {
+                    "reasoning": f"Looks odd {_PAYLOAD}",
+                    "key_findings": ["Young domain"],
+                    "disagreements": ["dns failed"],
+                },
+            },
+            execution_time_ms=900,
+        )
+    )
+    return job
+
+
+def test_the_ai_opinion_is_labelled_escaped_and_not_counted_as_a_vote() -> None:
+    page = job_to_html(_with_ai(_job()))
+    assert "AI assessment" in page
+    assert "AI-generated second opinion" in page
+    assert "Differs from the aggregated verdict" in page
+    assert "Young domain" in page
+    assert _PAYLOAD not in page
+    assert "&lt;script&gt;" in page
+
+
+def test_without_the_connector_there_is_no_ai_section() -> None:
+    assert "AI assessment" not in job_to_html(_job())
+
+
+def test_a_failed_ai_run_adds_no_section() -> None:
+    job = _with_ai(_job())
+    job.reports[-1].status = ReportStatus.FAILED
+    assert "AI-generated second opinion" not in job_to_html(job)

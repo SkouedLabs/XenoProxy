@@ -48,7 +48,8 @@ from app.schemas.identity import (
     MfaRecoveryCodesOut,
     MfaStatus,
 )
-from app.services import audit, auth, mfa, oidc, settings_store
+from app.schemas.legal import LoginNotice
+from app.services import app_settings, audit, auth, legal, mfa, oidc, settings_store
 from app.services.password_policy import assert_acceptable
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -215,6 +216,65 @@ async def logout(
             actor_id=user.id,
             ip_address=client_ip(request),
         )
+    return MessageResponse(message="Signed out.")
+
+
+@router.get("/legal", response_model=LoginNotice, summary="The sign-in legal notice")
+async def legal_notice(session: DbSession, user: CurrentUser) -> LoginNotice:
+    settings = await app_settings.load(session, legal.LEGAL_SECTION)
+    return LoginNotice(
+        enabled=settings.login_enabled,
+        title=settings.login_title if settings.login_enabled else "",
+        body=settings.login_body if settings.login_enabled else "",
+        version=legal.notice_version(settings),
+        pending=legal.login_notice_pending(settings, user),
+    )
+
+
+@router.post(
+    "/legal/accept",
+    response_model=CurrentUserOut,
+    summary="Accept the sign-in legal notice for the next 24 hours",
+)
+async def accept_legal_notice(
+    request: Request, session: DbSession, user: CurrentUser
+) -> CurrentUserOut:
+    settings = await app_settings.load(session, legal.LEGAL_SECTION)
+    if settings.login_enabled:
+        legal.record_acceptance(settings, user)
+        await audit.record(
+            session,
+            action="auth.legal_accepted",
+            actor=user.username,
+            actor_id=user.id,
+            ip_address=client_ip(request),
+            user_agent=request.headers.get("user-agent"),
+            details={"version": legal.notice_version(settings)},
+        )
+    return await _current_user_payload(session, user)
+
+
+@router.post(
+    "/legal/refuse",
+    response_model=MessageResponse,
+    summary="Decline the sign-in legal notice and sign out",
+)
+async def refuse_legal_notice(
+    request: Request, response: Response, session: DbSession, user: CurrentUser
+) -> MessageResponse:
+    """Refusing records no consent, so the notice returns at the next sign-in."""
+    cookie = request.cookies.get(auth.SESSION_COOKIE)
+    if cookie:
+        await auth.revoke_session(session, cookie)
+    response.delete_cookie(auth.SESSION_COOKIE, path="/")
+    await audit.record(
+        session,
+        action="auth.legal_refused",
+        actor=user.username,
+        actor_id=user.id,
+        ip_address=client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+    )
     return MessageResponse(message="Signed out.")
 
 
@@ -569,4 +629,5 @@ async def _current_user_payload(session: DbSession, user: object) -> CurrentUser
         groups=sorted(group.name for group in user.groups),  # type: ignore[attr-defined]
         permissions=permissions_for(user.role),  # type: ignore[attr-defined]
         default_playbook=user.default_playbook,  # type: ignore[attr-defined]
+        legal_notice_pending=await legal.pending_for(session, user),  # type: ignore[arg-type]
     )

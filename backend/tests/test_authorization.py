@@ -37,6 +37,7 @@ PUBLIC_ROUTES: dict[tuple[str, str], str] = {
     ): "anonymous submission, off unless the instance enables it",
     ("GET", "/api/v1/public/submissions/{job_id}"): "reads one public result by its random id",
     ("GET", "/api/v1/public/quota"): "shows an anonymous caller what is left of their allowance",
+    ("GET", "/api/v1/public/legal/banners"): "the legal banner of the public scan page",
 }
 
 # Routes that only need an authenticated identity, with no further permission.
@@ -56,6 +57,11 @@ SELF_SERVICE_ROUTES: frozenset[tuple[str, str]] = frozenset(
         # nothing but the signed-in account, so it needs a session rather
         # than a permission.
         ("PUT", "/api/v1/auth/me/preferences"),
+        # The sign-in legal notice: an analyst reads it and answers it, or refuses it
+        # and is signed out. Gated only on the session, so the gate itself works.
+        ("GET", "/api/v1/auth/legal"),
+        ("POST", "/api/v1/auth/legal/accept"),
+        ("POST", "/api/v1/auth/legal/refuse"),
     }
 )
 

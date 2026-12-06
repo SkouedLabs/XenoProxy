@@ -15,6 +15,9 @@ export interface ApiErrorBody {
   };
 }
 
+export const LEGAL_NOTICE_REQUIRED = 'LEGAL_NOTICE_REQUIRED';
+export const LEGAL_REQUIRED_EVENT = 'xenoproxy:legal-required';
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -94,7 +97,11 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const payload = text ? (JSON.parse(text) as unknown) : null;
 
   if (!response.ok) {
-    throw new ApiError(response.status, payload as ApiErrorBody | null, response.statusText);
+    const error = new ApiError(response.status, payload as ApiErrorBody | null, response.statusText);
+    // The legal acceptance lapsed while the page was open: the auth state re-reads
+    // itself, which brings the notice back.
+    if (error.code === LEGAL_NOTICE_REQUIRED) window.dispatchEvent(new Event(LEGAL_REQUIRED_EVENT));
+    throw error;
   }
   return payload as T;
 }
@@ -153,7 +160,11 @@ export async function apiUpload<T>(
   const text = await response.text();
   const payload = text ? (JSON.parse(text) as unknown) : null;
   if (!response.ok) {
-    throw new ApiError(response.status, payload as ApiErrorBody | null, response.statusText);
+    const error = new ApiError(response.status, payload as ApiErrorBody | null, response.statusText);
+    // The legal acceptance lapsed while the page was open: the auth state re-reads
+    // itself, which brings the notice back.
+    if (error.code === LEGAL_NOTICE_REQUIRED) window.dispatchEvent(new Event(LEGAL_REQUIRED_EVENT));
+    throw error;
   }
   return payload as T;
 }

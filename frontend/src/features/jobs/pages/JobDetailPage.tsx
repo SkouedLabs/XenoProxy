@@ -35,6 +35,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '@/app/AppShell';
 import { Badge, Button, Card, ErrorBanner, Skeleton } from '@/components/ui';
 import { JsonViewer } from '@/components/ui/JsonViewer';
+import { AiVerdictPanel } from '@/components/ui/AiVerdictPanel';
 import { ScreenshotViewer } from '@/components/ui/ScreenshotViewer';
 import { useToast } from '@/components/ui/Toast';
 import { XenoScoreBadge, XenoScoreExplanationPanel } from '@/components/ui/XenoScoreBadge';
@@ -904,6 +905,10 @@ export function JobDetailPage() {
           ))}
         </div>
         <XenoScoreExplanationPanel score={job.xeno_score} />
+        <AiVerdictPanel
+          report={job.reports.find((report) => report.plugin_name === 'ai_assessment')}
+          aggregated={job.verdict}
+        />
 
         {/* What is running there, next to the verdict rather than four
             screens down in a raw payload. An analyst reading "malicious" on an

@@ -548,7 +548,47 @@ class XenoScoreSettings(BaseModel):
         return self
 
 
+LegalTone = Literal["info", "warning", "danger"]
+
+
+class LegalSettings(BaseModel):
+    """Legal notices: terms shown at sign-in, and banners on the scan pages.
+
+    The login notice is a gate. Each analyst must accept it, and the acceptance
+    is remembered for 24 hours; refusing it signs the analyst out. Editing the
+    title or the body raises the notice version, so everyone is asked again.
+
+    The banners are informational and never block anything. Every text is shown
+    as plain text: line breaks are kept, markup is not interpreted.
+    """
+
+    login_enabled: bool = False
+    login_title: str = Field("", max_length=200)
+    login_body: str = Field("", max_length=8000)
+
+    scan_banner_enabled: bool = False
+    scan_banner_tone: LegalTone = "info"
+    scan_banner_title: str = Field("", max_length=200)
+    scan_banner_body: str = Field("", max_length=2000)
+
+    public_banner_enabled: bool = False
+    public_banner_tone: LegalTone = "warning"
+    public_banner_title: str = Field("", max_length=200)
+    public_banner_body: str = Field("", max_length=2000)
+
+    @model_validator(mode="after")
+    def _filled(self) -> LegalSettings:
+        if self.login_enabled and not self.login_body.strip():
+            raise ValueError("the sign-in notice needs a body to be shown")
+        if self.scan_banner_enabled and not self.scan_banner_body.strip():
+            raise ValueError("the scan banner needs a body to be shown")
+        if self.public_banner_enabled and not self.public_banner_body.strip():
+            raise ValueError("the public banner needs a body to be shown")
+        return self
+
+
 SECTIONS: dict[str, type[BaseModel]] = {
+    "legal": LegalSettings,
     "network": NetworkSettings,
     "assistant": AssistantSettings,
     "oidc": OidcSettings,
@@ -562,6 +602,7 @@ SECTIONS: dict[str, type[BaseModel]] = {
 # *Names* of the sealed fields of each section, never their values, so this
 # mapping is safe to log.
 SECRET_FIELDS: dict[str, tuple[str, ...]] = {
+    "legal": (),
     "network": ("proxy_password", "proxy_passwords"),
     "assistant": ("api_key", "headers"),
     "oidc": ("client_secret",),

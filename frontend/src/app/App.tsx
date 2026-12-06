@@ -15,6 +15,7 @@ import { XenoScorePage } from '@/features/admin/pages/XenoScorePage';
 import { YaraRulesPage } from '@/features/admin/pages/YaraRulesPage';
 import { PluginPackagesPage } from '@/features/admin/pages/PluginPackagesPage';
 import { UsersPage } from '@/features/admin/pages/UsersPage';
+import { LegalNoticePage } from '@/features/legal/LegalNoticePage';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { SetupPage } from '@/features/auth/pages/SetupPage';
 import { SettingsPage } from '@/features/auth/pages/SettingsPage';
@@ -74,6 +75,10 @@ function AuthenticatedRoutes() {
   if (user.must_change_password || (user.mfa_required && !user.mfa_enabled)) {
     return <SetupPage />;
   }
+
+  // The notice comes after the account is set up, so the analyst reads it once
+  // the password and the second factor are in place.
+  if (user.legal_notice_pending) return <LegalNoticePage />;
 
   return (
     <AppShell>
