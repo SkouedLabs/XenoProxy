@@ -37,7 +37,23 @@ function localToIso(value: string): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
-function Bars({ rows, empty }: { rows: UsageShare[]; empty: string }) {
+/** Verdict bars use the verdict colours; the other breakdowns use the accent. */
+const VERDICT_BAR: Record<string, string> = {
+  malicious: 'bg-verdict-malicious',
+  suspicious: 'bg-verdict-suspicious',
+  clean: 'bg-verdict-clean',
+  unknown: 'bg-verdict-unknown',
+};
+
+function Bars({
+  rows,
+  empty,
+  colorOf,
+}: {
+  rows: UsageShare[];
+  empty: string;
+  colorOf?: (key: string) => string;
+}) {
   if (rows.length === 0) return <p className="text-sm text-muted">{empty}</p>;
   return (
     <ul className="space-y-2">
@@ -49,9 +65,9 @@ function Bars({ rows, empty }: { rows: UsageShare[]; empty: string }) {
               {row.count} · {percent(row.share)}
             </span>
           </div>
-          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
+          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-sunken">
             <div
-              className="h-full rounded-full bg-primary"
+              className={`h-full rounded-full ${colorOf ? colorOf(row.key) : 'bg-primary'}`}
               style={{ width: `${Math.max(row.share * 100, 1)}%` }}
             />
           </div>
@@ -73,7 +89,7 @@ function Timeline({ data }: { data: UsageStats }) {
         {data.timeline.map((point) => (
           <div
             key={point.bucket}
-            className="min-w-px flex-1 rounded-t bg-primary/70"
+            className="min-w-px flex-1 rounded-t bg-primary"
             style={{ height: `${Math.max((point.jobs / peak) * 100, point.jobs > 0 ? 3 : 0)}%` }}
             title={`${formatDateTime(point.bucket)}: ${point.jobs} job(s)`}
           />
@@ -221,7 +237,11 @@ export function UsagePage() {
               <Bars rows={data.by_origin} empty="No job in this period." />
             </Card>
             <Card title="By verdict">
-              <Bars rows={data.by_verdict} empty="No job in this period." />
+              <Bars
+                rows={data.by_verdict}
+                empty="No job in this period."
+                colorOf={(key) => VERDICT_BAR[key] ?? VERDICT_BAR.unknown ?? 'bg-primary'}
+              />
             </Card>
           </div>
 
