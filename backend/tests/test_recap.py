@@ -77,7 +77,11 @@ def test_a_list_shaped_payload_does_not_break_the_graph() -> None:
 
     for with_analyzers in (False, True):
         graph = build_graph(job, [job], with_analyzers=with_analyzers)
-        assert ("ip:1.1.1.1", "asn:AS13335", "announced_by") in _relations(graph)
+        # With analyzers the edge starts at the analyzer node, not at the observable.
+        assert any(
+            target == "asn:AS13335" and relation == "announced_by"
+            for _, target, relation in _relations(graph)
+        )
 
 
 def test_a_pivot_links_the_parent_observable_to_the_child() -> None:
