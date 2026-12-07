@@ -327,8 +327,13 @@ class OpenAiProvider(BaseProvider):
             )
             for call in (message.get("tool_calls") or [])
         ]
+        # Reasoning models (several OpenRouter "free" models among them) can put the
+        # answer in a separate field and leave `content` empty.
+        content = str(message.get("content") or "").strip()
+        if not content:
+            content = str(message.get("reasoning") or message.get("reasoning_content") or "")
         return Completion(
-            content=str(message.get("content") or ""),
+            content=content,
             tool_calls=[call for call in calls if call.name],
             finish_reason=str(choice.get("finish_reason") or ""),
         )

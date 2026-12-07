@@ -193,10 +193,16 @@ class AiAssessmentConnector(BaseConnector):
         except ProviderError as exc:
             return self.failed(str(exc))
 
-        return self._parse(completion.content, context, settings.model)
+        return self._parse(completion.content, context, settings.model, completion.finish_reason)
 
-    def _parse(self, answer: str, context: JobContext, model: str) -> PluginResult:
+    def _parse(
+        self, answer: str, context: JobContext, model: str, finish_reason: str = ""
+    ) -> PluginResult:
         """Read the model's answer as a verdict, or report that it was unusable."""
+        if not answer.strip():
+            # Usually the token budget ran out (finish reason "length") before any answer.
+            hint = " (the output limit was reached; raise max_tokens)" if finish_reason == "length" else ""
+            return self.failed(f"{model} returned an empty answer{hint}.")
         payload = _extract_object(answer)
         if payload is None:
             return self.failed(f"{model} did not answer with a JSON object: {answer.strip()[:200]}")

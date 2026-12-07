@@ -486,3 +486,22 @@ async def test_an_empty_model_reply_is_not_a_silent_answer(monkeypatch) -> None:
         if kind == "answer"
     ]
     assert events and events[0]["content"].startswith("The model returned no answer")
+
+
+async def test_a_reasoning_model_answer_is_read_from_the_reasoning_field() -> None:
+    import respx
+
+    with respx.mock:
+        respx.post("https://openrouter.ai/api/v1/chat/completions").respond(
+            json={
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": "", "reasoning": '{"verdict": "clean"}'},
+                    }
+                ]
+            }
+        )
+        completion = await _openrouter().chat([{"role": "user", "content": "hi"}])
+
+    assert completion.content == '{"verdict": "clean"}'
