@@ -38,6 +38,10 @@ def _as_list(value: object) -> list[Any]:
     return [value] if value else []
 
 
+def _as_dict(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def _port_order(label: str) -> tuple[int, str]:
     return (int(label), "") if label.isdigit() else (1 << 30, label)
 
@@ -166,9 +170,10 @@ def _add_report(graph: Graph, report: PluginReport) -> None:
     subject = graph.node(
         report.observable_type.value, _key(report.observable_value), report.observable_value
     )
-    summary: dict[str, Any] = report.summary_data or {}
-    extra: dict[str, Any] = summary.get("extra") or {}
-    raw: dict[str, Any] = report.raw_output or {}
+    # Some analyzers return a list (or nothing useful) rather than an object: only dicts are read.
+    summary = _as_dict(report.summary_data)
+    extra = _as_dict(summary.get("extra"))
+    raw = _as_dict(report.raw_output)
     plugin = report.plugin_name
     if not graph.with_analyzers:
         _add_findings(graph, subject, summary, extra, raw, plugin)
