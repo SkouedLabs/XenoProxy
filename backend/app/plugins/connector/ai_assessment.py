@@ -201,7 +201,9 @@ class AiAssessmentConnector(BaseConnector):
         """Read the model's answer as a verdict, or report that it was unusable."""
         if not answer.strip():
             # Usually the token budget ran out (finish reason "length") before any answer.
-            hint = " (the output limit was reached; raise max_tokens)" if finish_reason == "length" else ""
+            hint = ""
+            if finish_reason == "length":
+                hint = " (the output limit was reached; raise max_tokens)"
             return self.failed(f"{model} returned an empty answer{hint}.")
         payload = _extract_object(answer)
         if payload is None:

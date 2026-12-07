@@ -337,7 +337,7 @@ export function UsagePage() {
                   .filter((row) => row.count > 0)
                   .sort((a, b) => b.count - a.count)}
                 empty="No job in this period."
-                colorOf={(key) => VERDICT_BAR[key] ?? VERDICT_BAR.unknown}
+                colorOf={(key) => VERDICT_BAR[key] ?? 'bg-verdict-unknown'}
               />
             </Card>
           </div>
