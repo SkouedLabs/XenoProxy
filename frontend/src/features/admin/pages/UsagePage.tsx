@@ -38,46 +38,12 @@ function localToIso(value: string): string | null {
 }
 
 /** Verdict bars use the verdict colours; the other breakdowns use the accent. */
-const VERDICT_TEXT: Record<string, string> = {
-  malicious: 'text-verdict-malicious-fg',
-  suspicious: 'text-verdict-suspicious-fg',
-  clean: 'text-verdict-clean-fg',
-  unknown: 'text-verdict-unknown-fg',
-};
-
 const VERDICT_BAR: Record<string, string> = {
   malicious: 'bg-verdict-malicious',
   suspicious: 'bg-verdict-suspicious',
   clean: 'bg-verdict-clean',
   unknown: 'bg-verdict-unknown',
 };
-
-/** Scan results as proportional tiles: a tile's area is its share of the jobs. */
-function VerdictTreemap({ rows }: { rows: UsageShare[] }) {
-  const total = rows.reduce((sum, row) => sum + row.count, 0);
-  if (total === 0) return <p className="text-sm text-muted">No job in this period.</p>;
-  const ordered = [...rows].filter((row) => row.count > 0).sort((a, b) => b.count - a.count);
-  return (
-    <div className="flex h-44 flex-wrap gap-1.5" role="img" aria-label="Jobs by verdict">
-      {ordered.map((row) => (
-        <div
-          key={row.key}
-          className={`flex min-w-[7rem] flex-col justify-between rounded-lg p-3 text-left ${
-            VERDICT_BAR[row.key] ?? VERDICT_BAR.unknown
-          } ${VERDICT_TEXT[row.key] ?? VERDICT_TEXT.unknown}`}
-          style={{ flexGrow: row.count, flexBasis: `${Math.max(row.share * 100, 12)}%` }}
-          title={`${row.key}: ${row.count} job(s), ${percent(row.share)}`}
-        >
-          <span className="text-xs font-semibold uppercase tracking-wide">{row.key}</span>
-          <span>
-            <span className="block text-2xl font-semibold tabular-nums">{row.count}</span>
-            <span className="text-xs tabular-nums opacity-90">{percent(row.share)}</span>
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function Bars({
   rows,
@@ -99,15 +65,69 @@ function Bars({
               {row.count} · {percent(row.share)}
             </span>
           </div>
-          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-sunken">
+          <div className="mt-1 h-1.5 overflow-hidden rounded-sm bg-surface-sunken">
             <div
-              className={`h-full rounded-full ${colorOf ? colorOf(row.key) : 'bg-primary'}`}
+              className={`h-full rounded-sm ${colorOf ? colorOf(row.key) : 'bg-primary'}`}
               style={{ width: `${Math.max(row.share * 100, 1)}%` }}
             />
           </div>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Analyzer runs as horizontal bars, split into runs served from the cache and live runs. */
+type UsageProvider = UsageStats['providers'][number];
+
+function SourcesBars({ rows }: { rows: UsageProvider[] }) {
+  const ordered = [...rows].filter((row) => row.runs > 0).sort((a, b) => b.runs - a.runs);
+  if (ordered.length === 0) return <p className="text-sm text-muted">No source ran in this period.</p>;
+  const peak = Math.max(...ordered.map((row) => row.runs));
+  return (
+    <div>
+      <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+        <li className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm bg-primary" aria-hidden />
+          From cache
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm bg-info" aria-hidden />
+          Live
+        </li>
+      </ul>
+      <ul className="space-y-2.5">
+        {ordered.map((row) => {
+          const cached = Math.min(row.cache_hits, row.runs);
+          const live = row.runs - cached;
+          const width = (row.runs / peak) * 100;
+          return (
+            <li key={`${row.plugin_type}:${row.plugin}`}>
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="truncate">
+                  <span className="font-medium">{row.plugin}</span>
+                  <span className="ml-2 text-xs text-muted">{row.plugin_type}</span>
+                </span>
+                <span className="shrink-0 tabular-nums text-muted">
+                  {row.runs} runs · {percent(row.cache_ratio)} cached
+                  {row.failures > 0 ? (
+                    <span className="ml-2 text-danger">{row.failures} failed</span>
+                  ) : null}
+                </span>
+              </div>
+              <div
+                className="mt-1 flex h-1.5 overflow-hidden rounded-sm bg-surface-sunken"
+                style={{ width: `${Math.max(width, 1)}%` }}
+                title={`${row.plugin}: ${cached} from cache, ${live} live`}
+              >
+                <div className="h-full bg-primary" style={{ width: `${(cached / row.runs) * 100}%` }} />
+                <div className="h-full bg-info" style={{ width: `${(live / row.runs) * 100}%` }} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -140,18 +160,18 @@ function Timeline({ data }: { data: UsageStats }) {
         ))}
       </ul>
       <div
-        className="flex h-40 items-end gap-1 border-b border-border"
+        className="flex h-40 items-end gap-0.5 border-b border-border"
         role="img"
         aria-label="Jobs over the period, stacked by verdict"
       >
         {data.timeline.map((point) => (
           <div
             key={point.bucket}
-            className="flex h-full min-w-[3px] flex-1 flex-col justify-end"
+            className="flex h-full min-w-[2px] flex-1 flex-col items-center justify-end"
             title={`${formatBucket(point.bucket)}: ${point.jobs} job(s)`}
           >
             <div
-              className="flex flex-col-reverse overflow-hidden rounded-t-sm"
+              className="flex w-full max-w-[10px] flex-col-reverse overflow-hidden"
               style={{ height: `${(point.jobs / peak) * 100}%` }}
             >
               {VERDICT_ORDER.map((verdict) => {
@@ -307,19 +327,27 @@ export function UsagePage() {
             />
           </div>
 
-          <Card title="Jobs over time">
-            <Timeline data={data} />
-          </Card>
-
           <div className="grid gap-4 lg:grid-cols-3">
+            <Card title="Jobs over time" className="lg:col-span-2">
+              <Timeline data={data} />
+            </Card>
+            <Card title="By verdict">
+              <Bars
+                rows={data.by_verdict
+                  .filter((row) => row.count > 0)
+                  .sort((a, b) => b.count - a.count)}
+                empty="No job in this period."
+                colorOf={(key) => VERDICT_BAR[key] ?? VERDICT_BAR.unknown}
+              />
+            </Card>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
             <Card title="By type">
               <Bars rows={data.by_type} empty="No job in this period." />
             </Card>
             <Card title="By origin">
               <Bars rows={data.by_origin} empty="No job in this period." />
-            </Card>
-            <Card title="By verdict">
-              <VerdictTreemap rows={data.by_verdict} />
             </Card>
           </div>
 
@@ -352,37 +380,8 @@ export function UsagePage() {
             )}
           </Card>
 
-          <Card title="Sources">
-            {data.providers.length === 0 ? (
-              <p className="text-sm text-muted">No source ran in this period.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-left text-xs text-muted">
-                    <tr>
-                      <th className="py-1.5 pr-4 font-medium">Source</th>
-                      <th className="py-1.5 pr-4 font-medium">Kind</th>
-                      <th className="py-1.5 pr-4 font-medium">Runs</th>
-                      <th className="py-1.5 pr-4 font-medium">From cache</th>
-                      <th className="py-1.5 pr-4 font-medium">Cache</th>
-                      <th className="py-1.5 font-medium">Failures</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.providers.map((row) => (
-                      <tr key={`${row.plugin_type}:${row.plugin}`} className="border-t border-border">
-                        <td className="py-1.5 pr-4 font-medium">{row.plugin}</td>
-                        <td className="py-1.5 pr-4 text-muted">{row.plugin_type}</td>
-                        <td className="py-1.5 pr-4 tabular-nums">{row.runs}</td>
-                        <td className="py-1.5 pr-4 tabular-nums">{row.cache_hits}</td>
-                        <td className="py-1.5 pr-4 tabular-nums">{percent(row.cache_ratio)}</td>
-                        <td className="py-1.5 tabular-nums">{row.failures}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+          <Card title="By analyzer">
+            <SourcesBars rows={data.providers} />
           </Card>
         </>
       ) : null}
