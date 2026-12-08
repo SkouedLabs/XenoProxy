@@ -434,7 +434,7 @@ export function NewScanPage() {
           ) : preview ? (
             <div className="flex flex-wrap items-center justify-center gap-2 animate-fade-rise">
               <ObservableTypeBadge type={preview.type} />
-              <code className="rounded-pill border border-border bg-surface-sunken px-2.5 py-0.5 font-mono text-xs">
+              <code className="max-w-full [overflow-wrap:anywhere] rounded-pill border border-border bg-surface-sunken px-2.5 py-0.5 font-mono text-xs">
                 {preview.value}
               </code>
               {preview.refanged ? <Badge tone="info">Refanged</Badge> : null}

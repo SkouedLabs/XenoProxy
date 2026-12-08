@@ -46,7 +46,7 @@ function CopyLine({ label, path }: { label: string; path: string }) {
     <div className="flex items-center justify-between gap-3 py-1.5">
       <div className="min-w-0">
         <p className="text-xs font-medium text-muted">{label}</p>
-        <p className="break-all font-mono text-xs">{url}</p>
+        <p className="[overflow-wrap:anywhere] font-mono text-xs">{url}</p>
       </div>
       <Button
         variant="ghost"
@@ -130,8 +130,8 @@ export function IocsPage() {
         ) : null}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1.8fr_1fr]">
-        <Card bodyClassName="p-0">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+        <Card className="min-w-0" bodyClassName="min-w-0 p-0">
           {query.isLoading ? (
             <div className="p-4">
               <Skeleton className="h-40" />
@@ -155,7 +155,7 @@ export function IocsPage() {
             />
           ) : (
             <>
-              <div className="overflow-x-auto">
+              <div className="max-w-full overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-border-subtle text-xs uppercase tracking-wide text-faint">
                     <tr>
@@ -172,7 +172,7 @@ export function IocsPage() {
                         className="border-b border-border-subtle last:border-0"
                       >
                         <td className="px-4 py-2">
-                          <p className="break-all font-mono text-xs">{item.value}</p>
+                          <p className="[overflow-wrap:anywhere] font-mono text-xs">{item.value}</p>
                           <p className="mt-0.5 text-xs text-faint">
                             {item.type}
                             {item.score !== null ? ` · score ${item.score}` : ''}
@@ -229,6 +229,7 @@ export function IocsPage() {
         </Card>
 
         <Card
+          className="min-w-0"
           title="Sync elsewhere"
           description="Authenticated with a token that may export jobs. The filters of this page apply as query parameters."
         >

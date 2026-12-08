@@ -998,7 +998,7 @@ export function JobDetailPage() {
                   </span>
                 }
                 description="What this analysis yields to block, hunt or share, with the source that gave it."
-                className="mb-4"
+                className="mb-4 min-w-0"
               >
                 <ul className="divide-y divide-border-subtle">
                   {iocQuery.data.items.map((item) => (
@@ -1007,7 +1007,7 @@ export function JobDetailPage() {
                       className="flex flex-wrap items-center justify-between gap-2 py-2"
                     >
                       <div className="min-w-0">
-                        <p className="break-all font-mono text-xs">{item.value}</p>
+                        <p className="[overflow-wrap:anywhere] font-mono text-xs">{item.value}</p>
                         <p className="mt-0.5 text-xs text-faint">
                           {item.type} · {item.origin}
                           {item.sources.length > 0 ? ` · ${item.sources.join(', ')}` : ''}
