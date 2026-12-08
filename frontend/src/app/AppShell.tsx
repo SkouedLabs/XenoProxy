@@ -9,6 +9,7 @@ import {
   CircleHelp,
   Clipboard,
   Database,
+  Fingerprint,
   Gauge,
   KeyRound,
   LayoutDashboard,
@@ -51,6 +52,12 @@ interface NavItem {
 const MAIN_NAV: NavItem[] = [
   { to: '/scan', label: 'New scan', icon: <Radar className="h-[18px] w-[18px]" aria-hidden /> },
   { to: '/jobs', label: 'Jobs', icon: <Clipboard className="h-[18px] w-[18px]" aria-hidden /> },
+  {
+    to: '/iocs',
+    label: 'IOCs',
+    icon: <Fingerprint className="h-[18px] w-[18px]" aria-hidden />,
+    permission: 'jobs:export',
+  },
   {
     to: '/dashboard',
     label: 'Dashboard',

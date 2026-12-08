@@ -2,6 +2,7 @@
 
 import { api, apiDownload } from '@/lib/api-client';
 import type {
+  JobIocs,
   JobDetail,
   JobStats,
   JobStatus,
@@ -147,6 +148,7 @@ export const jobsApi = {
   get: (jobId: string) => api.get<JobDetail>(`/jobs/${jobId}`),
   children: (jobId: string) => api.get<JobSummary[]>(`/jobs/${jobId}/children`),
   recap: (jobId: string) => api.get<Recap>(`/jobs/${jobId}/recap`),
+  iocs: (jobId: string) => api.get<JobIocs>(`/jobs/${jobId}/iocs`),
   detectionGraph: (jobId: string) => api.get<DetectionGraphData>(`/jobs/${jobId}/detection-graph`),
   report: (jobId: string, pluginName: string) =>
     api.get<PluginReportDetail>(`/jobs/${jobId}/reports/${pluginName}`),

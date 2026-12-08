@@ -382,6 +382,8 @@ The page lists the referentials the token can read. Press Watch to add one to th
 
 Each watched referential also lists its columns. Select up to five to turn their values into tags on the result: a text value becomes `column:value` (for example `customer:Acme`), and a yes/no column becomes a flag named after the column when a matching row says yes. Empty cells give nothing, and at most ten values per column are kept. Tags come from the matched rows only, so a referential with masked personal data gives the masked value. Tested on mocks only.
 
+Each watched referential also has a "Tag on match" field. Whatever you type there is added to the tags of the job and to the RefExposer node of the detection graph whenever that referential holds the observable. The node takes the colour of its verdict (green for Clean, red for Malicious).
+
 - Only watched referentials are searched. When several match, the most severe verdict wins (Malicious, then Suspicious, then Clean, then Unknown).
 - Override: on a referential set to Clean, tick "Override". A match then lifts a Malicious job verdict to Clean, so an internal allow-list can settle a false positive from a threat feed. Only the Malicious verdict changes: the malicious reports stay visible on the job, Suspicious stays Suspicious, and the Xeno-Score is not changed. Use it sparingly, since a stale allow-list entry hides a real threat.
 - With an empty watch list the analyzer searches everything the token can read, and the older `referentials` and `hit_verdict` options apply.
@@ -397,6 +399,27 @@ The `refexposer_export` connector writes each analysis into an internal referent
 - Every TLP level is pushed, RED included, because the target is your own instance. At TLP:RED the instance must be on a private address, otherwise the export is skipped. Switch off the trusted internal option to apply the usual cap.
 - This referential is never offered in the watch list above, and saving it there is refused: Xeno would otherwise find its own verdicts and call them a match. In the "search everything" mode (empty watch list) it would still be found, so keep a watch list.
 - Tested on mocks only, not against a live RefExposer.
+
+## Indicators of compromise and sync (alpha)
+
+The IOCs page (sidebar, IOCs) lists the IPs, domains, URLs and hashes compiled from your analyses, with the verdict, the source that gave each one and the jobs behind it. Each job also shows its own indicators on the Overview tab. Nothing is stored: the set is computed from the reports when it is read.
+
+An indicator comes from one of three places:
+
+- **Observable**: the analysed value itself, when the job verdict is Suspicious or Malicious. Hashes of samples count here.
+- **Related**: an IP or a domain an analyzer reported (a resolution or a reverse-DNS name), carrying the verdict of that analyzer. Nameservers and certificate names are left out, since they are shared infrastructure.
+- **Xeno-Score**: an observable with no verdict whose Xeno-Score reaches the threshold (60 by default, set with `min_score`).
+
+Only jobs at TLP CLEAR, GREEN or AMBER are exported, internal addresses and names are dropped, and every value is checked before it leaves. The caller needs the `jobs:export` permission and only sees the jobs it may see.
+
+Ways to pull the same set, all authenticated with a token:
+
+- `GET /api/v1/iocs`: JSON, paged (`limit`, `offset`, `next_offset`). Filters: `days`, `type` (`ip`, `domain`, `url`, `hash`), `min_verdict`, `min_score`, `include_score`, `include_related`, and `since` to fetch only what was seen after an instant. This is the one to use from RefExposer or a script.
+- `GET /api/v1/iocs/stix`: a STIX 2.1 bundle with one `indicator` per value.
+- `/api/v1/taxii2/`: a minimal read-only TAXII 2.1 server with one collection, for OpenCTI or another platform to poll. Use `added_after` to fetch only what changed.
+- `GET /api/v1/jobs/{id}/iocs`: the indicators of one analysis.
+
+Each indicator keeps the same STIX identifier from one pull to the next, so a platform updates its record rather than adding a duplicate. This is an alpha: it was written against the specification and tested on synthetic jobs only, not against a live OpenCTI or another TAXII client. The OpenCTI and webhook connectors still push on their own; this is the pull side.
 
 ## Skouedlabs RDAP Proxy (alpha)
 

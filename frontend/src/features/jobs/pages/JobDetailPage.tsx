@@ -17,6 +17,7 @@ import {
   Database,
   Download,
   ExternalLink,
+  Fingerprint,
   FileText,
   Camera,
   GitBranch,
@@ -712,6 +713,13 @@ export function JobDetailPage() {
     refetchInterval: job && TERMINAL.has(job.status) ? false : 4000,
   });
 
+  const iocQuery = useQuery({
+    queryKey: ['job', jobId, 'iocs', job?.status],
+    queryFn: () => jobsApi.iocs(jobId),
+    enabled: Boolean(job),
+    retry: false,
+  });
+
   const rerunMutation = useMutation({
     mutationFn: () => jobsApi.rerun(jobId),
     onSuccess: (newJob) => {
@@ -979,6 +987,38 @@ export function JobDetailPage() {
                 <p className="text-sm text-muted">Nothing has been found yet.</p>
               )}
             </Card>
+
+            {iocQuery.data && !iocQuery.data.withheld && iocQuery.data.items.length > 0 ? (
+              <Card
+                title={
+                  <span className="flex items-center gap-2">
+                    <Fingerprint className="h-4 w-4 text-muted" aria-hidden />
+                    Indicators of compromise
+                    <Badge tone="warning">alpha</Badge>
+                  </span>
+                }
+                description="What this analysis yields to block, hunt or share, with the source that gave it."
+                className="mb-4"
+              >
+                <ul className="divide-y divide-border-subtle">
+                  {iocQuery.data.items.map((item) => (
+                    <li
+                      key={`${item.type}:${item.value}`}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="break-all font-mono text-xs">{item.value}</p>
+                        <p className="mt-0.5 text-xs text-faint">
+                          {item.type} · {item.origin}
+                          {item.sources.length > 0 ? ` · ${item.sources.join(', ')}` : ''}
+                        </p>
+                      </div>
+                      <VerdictBadge verdict={item.verdict} />
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            ) : null}
 
             {PHASES.map((phase) => (
               <PhaseGrid key={phase.type} job={job} phase={phase} onSelect={setTab} />

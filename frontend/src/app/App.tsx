@@ -23,6 +23,7 @@ import { SettingsPage } from '@/features/auth/pages/SettingsPage';
 import { DashboardPage } from '@/features/jobs/pages/DashboardPage';
 import { JobDetailPage } from '@/features/jobs/pages/JobDetailPage';
 import { RecapPage } from '@/features/jobs/pages/RecapPage';
+import { IocsPage } from '@/features/jobs/pages/IocsPage';
 import { JobsPage } from '@/features/jobs/pages/JobsPage';
 import { PublicPage } from '@/features/public/PublicPage';
 import { NewScanPage } from '@/features/scan/pages/NewScanPage';
@@ -90,6 +91,14 @@ function AuthenticatedRoutes() {
         <Route path="/jobs/:jobId" element={<JobDetailPage />} />
         <Route path="/jobs/:jobId/info" element={<RecapPage />} />
         <Route path="/jobs/:jobId/recap" element={<RecapPage />} />
+        <Route
+          path="/iocs"
+          element={
+            <RequirePermission permission="jobs:export">
+              <IocsPage />
+            </RequirePermission>
+          }
+        />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/help" element={<HelpPage />} />

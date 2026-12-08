@@ -869,3 +869,34 @@ export interface RefexposerOverview {
   available: RefexposerAvailable[];
   error: string | null;
 }
+
+/** One compiled indicator of compromise. */
+export interface IocItem {
+  type: 'ip' | 'domain' | 'url' | 'hash';
+  value: string;
+  verdict: Verdict;
+  score: number | null;
+  origin: 'observable' | 'related' | 'score';
+  sources: string[];
+  job_ids: string[];
+  tags: string[];
+  first_seen: string | null;
+  last_seen: string | null;
+}
+
+export interface IocList {
+  generated_at: string;
+  total: number;
+  by_type: Record<string, number>;
+  offset: number;
+  limit: number;
+  next_offset: number | null;
+  items: IocItem[];
+}
+
+export interface JobIocs {
+  job_id: string;
+  tlp: Tlp;
+  withheld: boolean;
+  items: IocItem[];
+}

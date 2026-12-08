@@ -26,6 +26,7 @@ from app.api.v1 import (
     catalog,
     identity,
     intel,
+    ioc,
     jobs,
     mcp,
     passwords,
@@ -127,6 +128,7 @@ def create_app() -> FastAPI:
     v1.include_router(xeno_lists.router)
     v1.include_router(refexposer.router)
     v1.include_router(blocklist.router)
+    v1.include_router(ioc.router)
     v1.include_router(passwords.router)
     v1.include_router(takedown.router)
     v1.include_router(identity.router)
