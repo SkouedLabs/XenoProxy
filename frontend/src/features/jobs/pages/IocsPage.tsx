@@ -84,7 +84,7 @@ export function IocsPage() {
   const data = query.data;
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="w-full min-w-0">
       <PageHeader
         breadcrumb={['Home', 'IOCs']}
         title="Indicators of compromise"
