@@ -849,6 +849,8 @@ export interface RefexposerWatched {
   verdict: RefexposerVerdict;
   /** With the clean verdict: a match lifts a malicious job verdict to clean. */
   whitelist: boolean;
+  /** Fixed tag added to the job and to the analyzer node on a match; empty for none. */
+  tag?: string;
   /** Columns whose values become tags (or flags for yes/no columns) on a match. */
   tag_columns: string[];
   /** null when the instance could not be queried. */

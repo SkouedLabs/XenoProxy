@@ -251,6 +251,18 @@ async def test_columns_of_a_referential_are_listed() -> None:
     assert route.calls[0].request.headers["authorization"] == f"Bearer {_TOKEN}"
 
 
+@respx.mock
+async def test_a_fixed_tag_is_added_on_a_match() -> None:
+    respx.get(f"{_HOST}/api/search").mock(
+        return_value=httpx.Response(200, json={"results": [_tagged_entry()]})
+    )
+    watch = [{"id": "assets", "name": "Assets", "verdict": "malicious", "tag": "  VIP  asset "}]
+    result = await _analyzer(watchlist=watch).execute(classify("203.0.113.9"))
+    summary = result.summary.as_dict()
+    assert summary["verdict"] == Verdict.MALICIOUS.value
+    assert set(summary["tags"]) == {"inventory", "VIP asset"}
+
+
 def test_tag_columns_are_cleaned() -> None:
     from app.plugins.analyzer.refexposer import parse_watchlist
 

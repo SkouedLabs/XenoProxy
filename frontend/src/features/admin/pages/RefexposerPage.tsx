@@ -37,10 +37,48 @@ interface Entry {
   name: string;
   verdict: RefexposerVerdict;
   whitelist: boolean;
+  tag: string;
   tag_columns: string[];
 }
 
 const MAX_TAG_COLUMNS = 5;
+
+/** The fixed tag a match adds. Saved when the field loses focus, not on every keystroke. */
+function FixedTagInput({
+  entry,
+  disabled,
+  onSave,
+}: {
+  entry: Entry;
+  disabled: boolean;
+  onSave: (tag: string) => void;
+}) {
+  const [draft, setDraft] = useState(entry.tag);
+  const commit = () => {
+    const clean = draft.trim();
+    if (clean !== entry.tag) onSave(clean);
+  };
+  return (
+    <label className="mt-3 block text-xs font-medium text-muted">
+      Tag on match{' '}
+      <span className="font-normal text-faint">
+        (added to the job and to the RefExposer node of the detection graph)
+      </span>
+      <Input
+        value={draft}
+        maxLength={80}
+        disabled={disabled}
+        placeholder="e.g. customer-asset"
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') commit();
+        }}
+        className="mt-1.5"
+      />
+    </label>
+  );
+}
 
 function TagColumnPicker({
   entry,
@@ -189,11 +227,12 @@ export function RefexposerPage() {
   const data = query.data;
   const watched: Entry[] = useMemo(
     () =>
-      (data?.watchlist ?? []).map(({ id, name, verdict, whitelist, tag_columns }) => ({
+      (data?.watchlist ?? []).map(({ id, name, verdict, whitelist, tag, tag_columns }) => ({
         id,
         name,
         verdict,
         whitelist: Boolean(whitelist),
+        tag: tag ?? '',
         tag_columns: tag_columns ?? [],
       })),
     [data],
@@ -224,7 +263,9 @@ export function RefexposerPage() {
     );
   const setWhitelist = (id: string, whitelist: boolean) =>
     save.mutate(watched.map((entry) => (entry.id === id ? { ...entry, whitelist } : entry)));
-  const setTagColumns = (id: string, tag_columns: string[]) =>
+  const setTag = (id: string, tag: string) =>
+    save.mutate(watched.map((entry) => (entry.id === id ? { ...entry, tag } : entry)));
+  const setTagColumns =(id: string, tag_columns: string[]) =>
     save.mutate(watched.map((entry) => (entry.id === id ? { ...entry, tag_columns } : entry)));
   const unwatch = (id: string) => save.mutate(watched.filter((entry) => entry.id !== id));
   const watch = (entry: Entry) => save.mutate([...watched, entry]);
@@ -384,6 +425,12 @@ export function RefexposerPage() {
                         </span>
                       </label>
                     ) : null}
+                    <FixedTagInput
+                      key={`${entry.id}:${entry.tag}`}
+                      entry={entry}
+                      disabled={save.isPending}
+                      onSave={(tag) => setTag(entry.id, tag)}
+                    />
                     {readable === false ? null : (
                       <TagColumnPicker
                         entry={entry}
@@ -466,6 +513,7 @@ export function RefexposerPage() {
                             name: entry.name,
                             verdict: 'unknown',
                             whitelist: false,
+                            tag: '',
                             tag_columns: [],
                           })
                         }

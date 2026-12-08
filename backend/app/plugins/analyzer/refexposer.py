@@ -74,8 +74,14 @@ def parse_watchlist(raw: Any) -> list[dict[str, str]]:
                 # verdict to clean, so it is dropped on any other verdict.
                 "whitelist": verdict == "clean" and item.get("whitelist") is True,
                 "tag_columns": parse_tag_columns(item.get("tag_columns")),
+                "tag": parse_tag(item.get("tag")),
             }
     return list(entries.values())
+
+
+def parse_tag(raw: Any) -> str:
+    """The fixed tag a match in a referential adds: one short line, or empty for none."""
+    return " ".join(str(raw or "").split())[:_MAX_TAG]
 
 
 def parse_tag_columns(raw: Any) -> list[str]:
@@ -373,6 +379,8 @@ class RefExposerAnalyzer(BaseAnalyzer):
                 if watched
                 else []
             )
+            if watched and watched.get("tag") and watched["tag"] not in hit["tags"]:
+                hit["tags"].insert(0, watched["tag"])
             hits.append(hit)
 
         raw = {"q": observable.value, "referentials": hits}

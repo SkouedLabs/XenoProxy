@@ -39,6 +39,8 @@ class WatchedReferential(BaseModel):
     verdict: VerdictName = "unknown"
     # Only honoured with the clean verdict: a match then lifts a malicious job verdict.
     whitelist: bool = False
+    # Added to the job tags and to the analyzer node of the detection graph on a match.
+    tag: str = Field(default="", max_length=80)
     tag_columns: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(
         default_factory=list, max_length=5
     )
@@ -154,6 +156,7 @@ async def put_watchlist(
             "watched": [
                 f"{entry['id']}={entry['verdict']}"
                 + (" whitelist" if entry["whitelist"] else "")
+                + (f" tag:{entry['tag']}" if entry["tag"] else "")
                 + (f" tags:{','.join(entry['tag_columns'])}" if entry["tag_columns"] else "")
                 for entry in entries
             ]
