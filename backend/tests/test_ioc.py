@@ -107,10 +107,10 @@ def test_the_same_value_seen_twice_is_merged() -> None:
 def test_the_minimum_verdict_and_the_types_filter_the_set() -> None:
     jobs = [
         _job("93.184.216.9", verdict=Verdict.SUSPICIOUS),
-        _job("evil.example", ObservableType.DOMAIN),
+        _job("evil-sample.net", ObservableType.DOMAIN),
     ]
     only_bad = _collect(jobs, min_verdict=Verdict.MALICIOUS)
-    assert [i.value for i in only_bad] == ["evil.example"]
+    assert [i.value for i in only_bad] == ["evil-sample.net"]
     only_ip = _collect(jobs, kinds=frozenset({"ip"}))
     assert [i.kind for i in only_ip] == ["ip"]
 
@@ -125,10 +125,10 @@ def test_a_hash_is_lowercased_and_typed_by_its_length() -> None:
 
 
 def test_a_url_with_unsafe_characters_is_refused() -> None:
-    assert ioc.normalise("url", "http://evil.example/a?b=1") == "http://evil.example/a?b=1"
-    assert ioc.normalise("url", "http://evil.example/a'b") is None
+    assert ioc.normalise("url", "http://evil-sample.net/a?b=1") == "http://evil-sample.net/a?b=1"
+    assert ioc.normalise("url", "http://evil-sample.net/a'b") is None
     assert ioc.normalise("url", "javascript:alert(1)") is None
-    assert ioc.normalise("url", "http://evil.example/a b") is None
+    assert ioc.normalise("url", "http://evil-sample.net/a b") is None
 
 
 def test_a_high_score_makes_an_indicator_without_a_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -144,30 +144,30 @@ def test_a_high_score_makes_an_indicator_without_a_verdict(monkeypatch: pytest.M
 
 def test_resolved_addresses_inherit_the_verdict_of_the_analyzer() -> None:
     report = _report(
-        "evil.example",
+        "evil-sample.net",
         ObservableType.DOMAIN,
         plugin="dns",
         raw={"records": {"A": ["151.101.1.1"], "NS": ["ns1.example.net"]}},
     )
-    job = _job("evil.example", ObservableType.DOMAIN, reports=[report])
+    job = _job("evil-sample.net", ObservableType.DOMAIN, reports=[report])
     found = {(i.kind, i.value): i for i in _collect([job])}
-    assert set(found) == {("domain", "evil.example"), ("ip", "151.101.1.1")}
+    assert set(found) == {("domain", "evil-sample.net"), ("ip", "151.101.1.1")}
     related = found[("ip", "151.101.1.1")]
     assert related.origin == "related"
     assert related.sources == {"dns"}
     assert related.verdict is Verdict.MALICIOUS
-    assert _collect([job], include_related=False)[0].value == "evil.example"
+    assert _collect([job], include_related=False)[0].value == "evil-sample.net"
 
 
 def test_a_clean_analyzer_does_not_taint_what_it_reports() -> None:
     report = _report(
-        "evil.example",
+        "evil-sample.net",
         ObservableType.DOMAIN,
         plugin="dns",
         verdict="clean",
         raw={"records": {"A": ["151.101.1.1"]}},
     )
-    job = _job("evil.example", ObservableType.DOMAIN, verdict=Verdict.UNKNOWN, reports=[report])
+    job = _job("evil-sample.net", ObservableType.DOMAIN, verdict=Verdict.UNKNOWN, reports=[report])
     assert _collect([job]) == []
 
 
@@ -180,7 +180,7 @@ def test_the_newest_indicator_comes_first() -> None:
 def test_stix_patterns_are_typed_and_escaped() -> None:
     assert ioc_stix.pattern("ip", "93.184.216.9") == "[ipv4-addr:value = '93.184.216.9']"
     assert ioc_stix.pattern("ip", "2606:4700::1111") == "[ipv6-addr:value = '2606:4700::1111']"
-    assert ioc_stix.pattern("domain", "evil.example") == "[domain-name:value = 'evil.example']"
+    assert ioc_stix.pattern("domain", "evil-sample.net") == "[domain-name:value = 'evil-sample.net']"
     assert ioc_stix.pattern("hash", SHA256) == f"[file:hashes.'SHA-256' = '{SHA256}']"
     assert ioc_stix.escape("a'b\\c") == "a\\'b\\\\c"
     with pytest.raises(ValueError):
@@ -203,7 +203,7 @@ def test_a_stix_indicator_has_a_stable_id_and_valid_timestamps() -> None:
 
 
 def test_a_bundle_carries_the_identity_once() -> None:
-    found = _collect([_job("93.184.216.9"), _job("evil.example", ObservableType.DOMAIN)])
+    found = _collect([_job("93.184.216.9"), _job("evil-sample.net", ObservableType.DOMAIN)])
     built = ioc_stix.bundle(ioc_stix.objects(found))
     assert built["type"] == "bundle"
     kinds = [item["type"] for item in built["objects"]]
