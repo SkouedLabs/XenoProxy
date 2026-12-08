@@ -180,7 +180,9 @@ def test_the_newest_indicator_comes_first() -> None:
 def test_stix_patterns_are_typed_and_escaped() -> None:
     assert ioc_stix.pattern("ip", "93.184.216.9") == "[ipv4-addr:value = '93.184.216.9']"
     assert ioc_stix.pattern("ip", "2606:4700::1111") == "[ipv6-addr:value = '2606:4700::1111']"
-    assert ioc_stix.pattern("domain", "evil-sample.net") == "[domain-name:value = 'evil-sample.net']"
+    assert ioc_stix.pattern("domain", "evil-sample.net") == (
+        "[domain-name:value = 'evil-sample.net']"
+    )
     assert ioc_stix.pattern("hash", SHA256) == f"[file:hashes.'SHA-256' = '{SHA256}']"
     assert ioc_stix.escape("a'b\\c") == "a\\'b\\\\c"
     with pytest.raises(ValueError):
