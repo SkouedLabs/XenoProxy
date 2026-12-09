@@ -5,6 +5,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 
 import { ToastProvider } from '@/components/ui/Toast';
 import { GroupsPage } from '@/features/admin/pages/GroupsPage';
+import { PluginAlertsPage } from '@/features/admin/pages/PluginAlertsPage';
 import { PluginCatalogPage } from '@/features/admin/pages/PluginCatalogPage';
 import { InstanceSettingsPage } from '@/features/admin/settings/SettingsPage';
 import { AssistantPage } from '@/features/assistant/AssistantPage';
@@ -108,6 +109,14 @@ function AuthenticatedRoutes() {
           element={
             <RequirePermission permission="analyzers:manage">
               <PluginCatalogPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/admin/plugin-alerts"
+          element={
+            <RequirePermission permission="analyzers:manage">
+              <PluginAlertsPage />
             </RequirePermission>
           }
         />

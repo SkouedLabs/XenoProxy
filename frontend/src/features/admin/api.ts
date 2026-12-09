@@ -17,6 +17,35 @@ import type {
   XenoReferenceLists,
 } from '@/lib/types';
 
+export type PluginAlertKind =
+  | 'missing_credentials'
+  | 'credentials'
+  | 'quota'
+  | 'failing'
+  | 'health_probe';
+
+export interface PluginAlert {
+  plugin: string;
+  label: string;
+  plugin_type: string;
+  kind: PluginAlertKind;
+  severity: 'critical' | 'warning';
+  message: string;
+  failures: number;
+  runs: number;
+  jobs: number;
+  last_seen: string | null;
+  last_error: string | null;
+  last_job_id: string | null;
+}
+
+export interface PluginAlerts {
+  days: number;
+  total: number;
+  critical: number;
+  items: PluginAlert[];
+}
+
 export interface UsageShare {
   key: string;
   count: number;
@@ -148,6 +177,7 @@ export const adminApi = {
   deleteGroup: (id: string) => api.delete<{ message: string }>(`/admin/groups/${id}`),
   /** What a sign-in reporting these provider groups would resolve to. */
 
+  pluginAlerts: (days: number) => api.get<PluginAlerts>('/admin/plugin-alerts', { days }),
   usage: (since: string, until: string) =>
     api.get<UsageStats>('/admin/usage', { since, until }),
   audit: (page: number, pageSize: number, action?: string) =>

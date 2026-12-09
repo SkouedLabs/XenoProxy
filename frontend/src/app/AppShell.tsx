@@ -5,6 +5,7 @@ import {
   Bot,
   Braces,
   ChevronLeft,
+  BellRing,
   ChevronRight,
   CircleHelp,
   Clipboard,
@@ -35,6 +36,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Badge, Button, Menu, MenuItem } from '@/components/ui';
 import { LegalBanner } from '@/components/ui/LegalBanner';
 import { LogoMark } from '@/components/ui/Logo';
+import { usePluginAlerts } from '@/features/admin/usePluginAlerts';
 import { useLegalBanners } from '@/features/legal/useLegalBanners';
 import { initialsOf } from '@/lib/format';
 import { useAuth } from './auth-context';
@@ -47,6 +49,8 @@ interface NavItem {
   label: string;
   icon: ReactNode;
   permission?: string;
+  /** Shown beside the label when above zero. */
+  badge?: { count: number; tone: 'danger' | 'warning' };
 }
 
 const MAIN_NAV: NavItem[] = [
@@ -71,11 +75,19 @@ const MAIN_NAV: NavItem[] = [
   },
 ];
 
+const PLUGIN_ALERTS_PATH = '/admin/plugin-alerts';
+
 const ADMIN_NAV: NavItem[] = [
   {
     to: '/admin/plugins',
     label: 'Plugins & keys',
     icon: <Settings className="h-[18px] w-[18px]" aria-hidden />,
+    permission: 'analyzers:manage',
+  },
+  {
+    to: PLUGIN_ALERTS_PATH,
+    label: 'Plugin alerts',
+    icon: <BellRing className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'analyzers:manage',
   },
   {
@@ -176,8 +188,29 @@ function SidebarLink({ item, collapsed }: { item: NavItem; collapsed: boolean })
             )}
             aria-hidden
           />
-          {item.icon}
+          <span className="relative inline-flex">
+            {item.icon}
+            {/* Collapsed, there is no room for a number: a dot on the icon says the same. */}
+            {collapsed && item.badge ? (
+              <span
+                className={clsx(
+                  'absolute -right-1 -top-1 h-2 w-2 rounded-pill',
+                  item.badge.tone === 'danger' ? 'bg-danger' : 'bg-warning',
+                )}
+                aria-hidden
+              />
+            ) : null}
+          </span>
           {collapsed ? null : <span className="truncate">{item.label}</span>}
+          {!collapsed && item.badge ? (
+            <Badge
+              tone={item.badge.tone}
+              className="ml-auto"
+              title={`${item.badge.count} plugin alert${item.badge.count === 1 ? '' : 's'}`}
+            >
+              {item.badge.count}
+            </Badge>
+          ) : null}
         </>
       )}
     </NavLink>
@@ -252,7 +285,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (term) navigate(`/jobs?search=${encodeURIComponent(term)}`);
   }
 
-  const adminItems = ADMIN_NAV.filter((item) => !item.permission || can(item.permission));
+  const pluginAlerts = usePluginAlerts(can('analyzers:manage')).data;
+  const adminItems = ADMIN_NAV.filter((item) => !item.permission || can(item.permission)).map(
+    (item) =>
+      item.to === PLUGIN_ALERTS_PATH && pluginAlerts && pluginAlerts.total > 0
+        ? {
+            ...item,
+            badge: {
+              count: pluginAlerts.total,
+              tone: pluginAlerts.critical > 0 ? ('danger' as const) : ('warning' as const),
+            },
+          }
+        : item,
+  );
   const displayName = user?.display_name ?? user?.username ?? '';
   const railCollapsed = collapsed && !drawerOpen;
 

@@ -30,6 +30,7 @@ from app.api.v1 import (
     jobs,
     mcp,
     passwords,
+    plugin_alerts,
     plugins,
     public,
     refexposer,
@@ -123,6 +124,7 @@ def create_app() -> FastAPI:
     v1.include_router(mcp.router)
     v1.include_router(admin.router)
     v1.include_router(stats.router)
+    v1.include_router(plugin_alerts.router)
     v1.include_router(plugins.router)
     v1.include_router(yara.router)
     v1.include_router(xeno_lists.router)
