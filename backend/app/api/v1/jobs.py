@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -33,6 +34,7 @@ from app.models.job import (
     Verdict,
 )
 from app.models.playbook import Playbook
+from app.models.sandbox_artifact import SandboxArtifact
 from app.models.user import User
 from app.plugins import load_all
 from app.schemas.common import MessageResponse, Page
@@ -64,6 +66,7 @@ from app.services import (
     orchestrator,
     recap,
     reports,
+    sandbox_artifacts,
     settings_store,
     uploads,
     xeno_score,
@@ -1203,5 +1206,61 @@ async def report_screenshot(
             "Content-Security-Policy": "default-src 'none'; sandbox",
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, max-age=3600",
+        },
+    )
+
+
+@router.get(
+    "/{job_id}/artifacts",
+    summary="Files a sandbox produced for this job (reports, IOC lists, screenshots)",
+)
+async def list_artifacts(job_id: uuid.UUID, session: DbSession, user: AnalystUser) -> list[dict]:
+    job = await _load_job(session, job_id, user)
+    rows = (
+        await session.execute(
+            select(SandboxArtifact)
+            .where(SandboxArtifact.job_id == job.id)
+            .order_by(SandboxArtifact.created_at)
+        )
+    ).scalars()
+    return [sandbox_artifacts.view(row) for row in rows]
+
+
+@router.get(
+    "/{job_id}/artifacts/{artifact_id}",
+    summary="Download one file a sandbox produced for this job",
+)
+async def download_artifact(
+    job_id: uuid.UUID,
+    artifact_id: uuid.UUID,
+    session: DbSession,
+    user: AnalystUser,
+) -> Response:
+    """Always an attachment, never rendered inline.
+
+    The content is what a malware sandbox saw and wrote: an HTML report, for instance,
+    runs scripts of its own. Served as a download with a locked-down policy, it can be
+    saved and inspected but never executed in the application's origin.
+    """
+    job = await _load_job(session, job_id, user)
+    row = (
+        await session.execute(
+            select(SandboxArtifact).where(
+                SandboxArtifact.id == artifact_id, SandboxArtifact.job_id == job.id
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise NotFoundError("Unknown artifact.", code="ARTIFACT_NOT_FOUND")
+
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", row.name)[:120] or "artifact.bin"
+    return Response(
+        content=row.content,
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
         },
     )

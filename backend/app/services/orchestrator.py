@@ -67,6 +67,7 @@ from app.services import (
     captures,
     job_control,
     plugin_runtime,
+    sandbox_artifacts,
     secrets_vault,
     settings_store,
     uploads,
@@ -1072,6 +1073,11 @@ async def _store_result(
     report.finished_at = datetime.now(UTC)
     if result.capture is not None:
         await _keep_capture(session, report, result.capture)
+    if report.job_id is not None:
+        for artifact in result.artifacts:
+            sandbox_artifacts.record_for_report(
+                session, job_id=report.job_id, report_id=report.id, artifact=artifact
+            )
     await session.commit()
 
 

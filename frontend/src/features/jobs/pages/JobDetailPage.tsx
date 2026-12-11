@@ -37,6 +37,7 @@ import { PageHeader } from '@/app/AppShell';
 import { Badge, Button, Card, ErrorBanner, Skeleton } from '@/components/ui';
 import { JsonViewer } from '@/components/ui/JsonViewer';
 import { AiVerdictPanel } from '@/components/ui/AiVerdictPanel';
+import { SandboxReportPanel, type SandboxNative } from '@/features/jobs/components/SandboxReportPanel';
 import { ScreenshotViewer } from '@/components/ui/ScreenshotViewer';
 import { useToast } from '@/components/ui/Toast';
 import { XenoScoreBadge, XenoScoreExplanationPanel } from '@/components/ui/XenoScoreBadge';
@@ -446,6 +447,13 @@ function ReportPanel({ jobId, report }: { jobId: string; report: PluginReport })
       Array.isArray(summary.extra?.referentials) &&
       (summary.extra.referentials as ReferentialHit[]).length > 0 ? (
         <ReferentialHits hits={summary.extra.referentials as ReferentialHit[]} />
+      ) : null}
+
+      {report.plugin_name.startsWith('joesandbox') && summary.extra?.sandbox ? (
+        <SandboxReportPanel
+          jobId={jobId}
+          native={summary.extra.sandbox as SandboxNative}
+        />
       ) : null}
 
       {/* The capture comes back through the API, never from the provider: the

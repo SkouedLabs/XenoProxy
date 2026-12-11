@@ -165,6 +165,10 @@ class PluginResult:
     # plus checked metadata). The orchestrator keeps it as a capture of the job and
     # never serialises it into the report: the bytes stay out of raw_output.
     capture: dict[str, Any] | None = None
+    # Files the plugin fetched for the analysis (a sandbox's HTML report, its IOC list,
+    # its screenshots), each {"kind", "name", "content_type", "content": bytes}. Like the
+    # capture, they are kept as rows beside the report and never serialised into it.
+    artifacts: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

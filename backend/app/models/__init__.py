@@ -13,6 +13,7 @@ from app.models.plugin_config import (
     UserPluginSecret,
 )
 from app.models.sample import Sample
+from app.models.sandbox_artifact import SandboxArtifact
 from app.models.setting import InstanceSetting
 from app.models.user import ApiKey, MfaRecoveryCode, Session, User
 
@@ -31,6 +32,7 @@ __all__ = [
     "PluginReport",
     "PluginSecret",
     "Sample",
+    "SandboxArtifact",
     "Session",
     "User",
     "UserPluginConfig",

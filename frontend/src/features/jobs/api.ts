@@ -143,7 +143,21 @@ export interface JobFilters {
 
 const EXPORT_EXTENSION = { json: 'json', markdown: 'md', html: 'html' } as const;
 
+export interface SandboxArtifactInfo {
+  id: string;
+  report_id: string;
+  kind: string;
+  name: string;
+  content_type: string;
+  size: number;
+  sha256: string;
+  created_at: string;
+  download_url: string;
+}
+
 export const jobsApi = {
+  /** Files kept locally from a sandbox analysis (reports, IOC lists). */
+  artifacts: (jobId: string) => api.get<SandboxArtifactInfo[]>(`/jobs/${jobId}/artifacts`),
   list: (filters: JobFilters) => api.get<Page<JobSummary>>('/jobs', { ...filters }),
   get: (jobId: string) => api.get<JobDetail>(`/jobs/${jobId}`),
   children: (jobId: string) => api.get<JobSummary[]>(`/jobs/${jobId}/children`),

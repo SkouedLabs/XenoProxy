@@ -1,13 +1,15 @@
 """Indicators of compromise compiled from stored jobs, in one shape for every consumer.
 
 An indicator is a network or file identifier worth blocking, hunting or sharing, with the
-verdict it carries and the sources that gave it. Three origins feed the set:
+verdict it carries and the sources that gave it. Four origins feed the set:
 
 - `observable`: the job's own observable, when its aggregated verdict is suspicious or
   malicious.
 - `related`: an IP or a domain an analyzer reported as a resolution or a reverse-DNS name,
   inheriting the verdict of the analyzer that reported it. Nameservers and certificate names
   are left out: they are shared infrastructure, not an indicator of their own.
+- `sandbox`: an IP, domain, URL or hash a Joe Sandbox report listed as malicious, kept only
+  when that analyzer reported suspicious or worse.
 - `score`: any observable whose Xeno-Score reaches a threshold, even without a verdict.
 
 Nothing is stored. The set is derived from the reports when it is read, so it can never
@@ -30,7 +32,7 @@ from app.services import blocklist, recap, xeno_score
 from app.services.settings_sections import XenoScoreSettings
 
 IOC_TYPES = ("ip", "domain", "url", "hash")
-ORIGINS = ("observable", "related", "score")
+ORIGINS = ("observable", "related", "sandbox", "score")
 DEFAULT_MIN_SCORE = 60
 MAX_URL = 2048
 MAX_JOBS = 2000
@@ -173,6 +175,46 @@ def _related(job: Any, kind_of_observable: str | None) -> list[Indicator]:
     return found
 
 
+_SANDBOX_KEYS = (("ips", "ip"), ("domains", "domain"), ("urls", "url"), ("hashes", "hash"))
+
+
+def _sandbox(job: Any) -> list[Indicator]:
+    """Malicious indicators a sandbox listed itself, kept only when it judged the sample bad."""
+    found: list[Indicator] = []
+    for report in job.reports:
+        if report.plugin_type != "analyzer" or report.status is not ReportStatus.SUCCESS:
+            continue
+        if not str(report.plugin_name).startswith("joesandbox"):
+            continue
+        summary = report.summary_data or {}
+        verdict = _VERDICT_BY_NAME.get(str(summary.get("verdict") or ""))
+        if verdict is None or _SEVERITY[verdict] < _SEVERITY[_SCORE_VERDICT_FLOOR]:
+            continue
+        iocs = ((summary.get("extra") or {}).get("sandbox") or {}).get("iocs") or {}
+        for key, kind in _SANDBOX_KEYS:
+            values = iocs.get(key)
+            if not isinstance(values, list):
+                continue
+            for raw in values:
+                value = normalise(kind, raw) if isinstance(raw, str) else None
+                if value is None or value == job_value(job):
+                    continue
+                found.append(
+                    Indicator(
+                        kind=kind,
+                        value=value,
+                        verdict=verdict,
+                        origin="sandbox",
+                        sources={str(report.plugin_name)},
+                        job_ids={str(job.id)},
+                        observable=str(job.observable_value),
+                        first_seen=job.created_at,
+                        last_seen=job.created_at,
+                    )
+                )
+    return found
+
+
 def job_value(job: Any) -> str:
     return str(job.observable_value).strip().lower()
 
@@ -234,6 +276,7 @@ def from_job(job: Any, settings: XenoScoreSettings, min_score: int) -> list[Indi
                     )
                 )
     found.extend(_related(job, kind))
+    found.extend(_sandbox(job))
     return found
 
 
@@ -260,7 +303,7 @@ def collect(
                 continue
             if indicator.origin == "score" and not include_score:
                 continue
-            if indicator.origin == "related" and not include_related:
+            if indicator.origin in ("related", "sandbox") and not include_related:
                 continue
             key = (indicator.kind, indicator.value)
             if key in merged:

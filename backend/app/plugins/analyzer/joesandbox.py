@@ -20,11 +20,15 @@ when nothing is already indexed.
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 from typing import Any, ClassVar
 
 from app.core import http_client
 from app.core.http_client import HttpResult
 from app.models.job import ObservableType, Tlp, Verdict
+from app.models.sandbox_artifact import SandboxArtifactKind
+from app.plugins.analyzer import joesandbox_report
 from app.plugins.base.analyzer import BaseAnalyzer
 from app.plugins.base.plugin import (
     PluginQuotaError,
@@ -34,6 +38,7 @@ from app.plugins.base.plugin import (
     SecretSpec,
 )
 from app.plugins.base.registry import register
+from app.services import sandbox_artifacts
 from app.services.observables import Observable
 
 CLOUD_API = "https://jbxcloud.joesecurity.org/api"
@@ -43,6 +48,28 @@ _DETECTIONS = {
     "suspicious": Verdict.SUSPICIOUS,
     "malicious": Verdict.MALICIOUS,
 }
+
+_FILE_NAME = re.compile(r'filename="?([^";]+)"?')
+
+# What is downloaded for each analysis, in order. The JSON report feeds the native
+# view; the HTML report, the IOC list and the screenshots are kept as files.
+# The type names are the ones the public client documents (html, jsonfixed) and the
+# XSOAR integration lists (iocjson). The screenshot type name is NOT confirmed: a
+# provider that answers differently makes that download "unavailable", not a failure.
+_DOWNLOADS: tuple[tuple[str, str, str], ...] = (
+    ("jsonfixed", SandboxArtifactKind.JSON_REPORT, "application/json"),
+    ("html", SandboxArtifactKind.HTML_REPORT, "text/html"),
+    ("iocjson", SandboxArtifactKind.IOC_LIST, "application/json"),
+    ("screenshots", SandboxArtifactKind.SCREENSHOTS, "application/octet-stream"),
+)
+
+
+def _file_name(disposition: str, fallback: str) -> str:
+    match = _FILE_NAME.search(disposition or "")
+    name = match.group(1).strip() if match else ""
+    # Only the base name: a provider's path is not ours to honour.
+    name = name.replace("\\", "/").rsplit("/", 1)[-1][:255]
+    return name or fallback
 
 
 class BaseJoeSandbox(BaseAnalyzer):
@@ -221,7 +248,8 @@ class BaseJoeSandbox(BaseAnalyzer):
         if threat and threat.lower() not in {"unknown", "none"}:
             headline += f", {threat}"
 
-        return self.ok(
+        artifacts, native = await self._collect(api_key, web_id)
+        result = self.ok(
             raw,
             PluginSummary(
                 verdict=_DETECTIONS.get(detection, Verdict.UNKNOWN),
@@ -240,9 +268,68 @@ class BaseJoeSandbox(BaseAnalyzer):
                     "classification": data.get("classification"),
                     "threatname": threat,
                     "runs": data.get("runs"),
+                    "sandbox": native,
                 },
             ),
         )
+        result.artifacts = artifacts
+        return result
+
+    async def _download(
+        self, api_key: str, web_id: str, download_type: str, max_bytes: int
+    ) -> tuple[bytes, str, str] | None:
+        """One download, bounded. None when the provider refuses it or it is too large."""
+        return await http_client.post_bytes(
+            f"{self.base_url()}/v2/analysis/download",
+            data={"apikey": api_key, "webid": web_id, "type": download_type},
+            timeout=self.timeout,
+            max_bytes=max_bytes,
+            allow_private=True,
+        )
+
+    async def _collect(self, api_key: str, web_id: str) -> tuple[list[dict[str, Any]], dict]:
+        """Every file of the analysis, and what the native view reads from them.
+
+        A download that fails is listed under `unavailable` and the rest still count:
+        an analyst must be able to see which part of the analysis is missing.
+        """
+        artifacts: list[dict[str, Any]] = []
+        unavailable: list[str] = []
+        native: dict[str, Any] = {"iocs": {}}
+
+        for download_type, kind, content_type in _DOWNLOADS:
+            got = await self._download(
+                api_key, web_id, download_type, sandbox_artifacts.MAX_BYTES[kind]
+            )
+            if got is None:
+                unavailable.append(download_type)
+                continue
+            body, reported_type, disposition = got
+            artifacts.append(
+                {
+                    "kind": kind,
+                    "name": _file_name(disposition, f"{web_id}-{download_type}"),
+                    "content_type": reported_type or content_type,
+                    "content": body,
+                }
+            )
+            if kind == SandboxArtifactKind.JSON_REPORT:
+                try:
+                    document = json.loads(body)
+                except ValueError:
+                    unavailable.append("jsonfixed (unreadable)")
+                else:
+                    native.update(joesandbox_report.report_summary(document))
+            elif kind == SandboxArtifactKind.IOC_LIST:
+                listed = joesandbox_report.ioc_list(body)
+                # An empty or unreadable list must not wipe what the report itself flagged.
+                for key, values in listed.items():
+                    merged = [*native["iocs"].get(key, []), *values]
+                    native["iocs"][key] = list(dict.fromkeys(merged))
+
+        native["artifacts"] = [entry["kind"] for entry in artifacts]
+        native["unavailable"] = unavailable
+        return artifacts, native
 
 
 @register

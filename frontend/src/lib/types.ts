@@ -876,7 +876,7 @@ export interface IocItem {
   value: string;
   verdict: Verdict;
   score: number | null;
-  origin: 'observable' | 'related' | 'score';
+  origin: 'observable' | 'related' | 'score' | 'sandbox';
   sources: string[];
   job_ids: string[];
   tags: string[];

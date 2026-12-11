@@ -551,3 +551,44 @@ async def get_bytes(
         return None
     finally:
         await client.aclose()
+
+
+async def post_bytes(
+    url: str,
+    *,
+    data: dict[str, str],
+    timeout: float = 120.0,
+    max_bytes: int = 8 * 1024 * 1024,
+    allow_private: bool | None = None,
+) -> tuple[bytes, str, str] | None:
+    """POST a form and read a binary body back, bounded, through the installed route.
+
+    For providers whose download is a form post rather than a GET (Joe Sandbox).
+    Returns (body, content type, Content-Disposition file name), or None when the
+    destination refuses, answers an error, or the body exceeds `max_bytes`.
+    The same chunked bound as `get_bytes` applies: a declared length is not trusted.
+    """
+    validate_destination(url, allow_private=allow_private)
+    client = stream_client(timeout, url)
+    try:
+        async with client.stream("POST", url, data=data) as response:
+            if not response.is_success:
+                return None
+            chunks: list[bytes] = []
+            total = 0
+            async for chunk in response.aiter_bytes():
+                total += len(chunk)
+                if total > max_bytes:
+                    logger.warning("outbound_body_too_large", url=url[:200], limit=max_bytes)
+                    return None
+                chunks.append(chunk)
+            return (
+                b"".join(chunks),
+                response.headers.get("content-type", ""),
+                response.headers.get("content-disposition", ""),
+            )
+    except (httpx.HTTPError, OutboundRequestError) as exc:
+        logger.info("outbound_body_failed", url=url[:200], error=str(exc)[:200])
+        return None
+    finally:
+        await client.aclose()
