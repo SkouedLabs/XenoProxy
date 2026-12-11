@@ -152,12 +152,13 @@ async def test_joe_cloud_keeps_every_download_and_builds_the_native_summary() ->
     assert native["score"] == 80
     assert native["iocs"]["ips"] == ["198.51.100.4"]
     assert [sig["name"] for sig in native["signatures"]] == ["Detected Emotet"]
-    assert native["unavailable"] == ["screenshots"]
+    assert native["unavailable"] == []
     kinds = {artifact["kind"] for artifact in result.artifacts}
     assert kinds == {
         SandboxArtifactKind.JSON_REPORT,
         SandboxArtifactKind.HTML_REPORT,
         SandboxArtifactKind.IOC_LIST,
+        SandboxArtifactKind.SCREENSHOTS,
     }
     html = next(a for a in result.artifacts if a["kind"] == SandboxArtifactKind.HTML_REPORT)
     assert html["name"] == "report.html"
@@ -197,7 +198,9 @@ def test_sandbox_iocs_feed_the_ioc_set() -> None:
         status=ReportStatus.SUCCESS,
         summary_data={
             "verdict": Verdict.MALICIOUS.value,
-            "extra": {"sandbox": {"iocs": {"ips": ["203.0.113.9"], "domains": ["Evil.Example"]}}},
+            "extra": {
+                "sandbox": {"iocs": {"ips": ["93.184.216.34"], "domains": ["Malware-Host.org"]}}
+            },
         },
     )
     job = SimpleNamespace(
@@ -208,8 +211,8 @@ def test_sandbox_iocs_feed_the_ioc_set() -> None:
     )
     found = ioc._sandbox(job)
     assert {(item.kind, item.value) for item in found} == {
-        ("ip", "203.0.113.9"),
-        ("domain", "evil.example"),
+        ("ip", "93.184.216.34"),
+        ("domain", "malware-host.org"),
     }
     assert all(item.origin == "sandbox" for item in found)
     report.summary_data["verdict"] = Verdict.CLEAN.value
