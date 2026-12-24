@@ -1,7 +1,8 @@
 """Cooperative job cancellation.
 
-An analyst can stop a running job. The request arrives in the API process while the job runs in a worker
-process, so the two communicate through a short-lived key in the queue.
+An analyst can stop a running job. The request arrives in the API process while
+the job runs in a worker process, so the two communicate through a short-lived
+key in the queue.
 
 The cancellation is cooperative, and deliberately so: the orchestrator checks
 the flag before it starts each plugin and between phases. A provider call that
