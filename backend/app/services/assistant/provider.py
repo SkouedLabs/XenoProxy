@@ -243,7 +243,8 @@ class OllamaProvider(BaseProvider):
         if not line:
             return None
         try:
-            return json.loads(line)
+            chunk: dict[str, Any] = json.loads(line)
+            return chunk
         except ValueError:
             return None
 
@@ -346,7 +347,8 @@ class OpenAiProvider(BaseProvider):
         if not data or data == "[DONE]":
             return None
         try:
-            return json.loads(data)
+            chunk: dict[str, Any] = json.loads(data)
+            return chunk
         except ValueError:
             return None
 

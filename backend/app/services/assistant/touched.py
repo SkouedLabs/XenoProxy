@@ -135,17 +135,17 @@ async def refresh(session: AsyncSession, entries: list[dict[str, str]]) -> list[
     ).scalars()
     cfg = await app_settings.reload(session, "xeno_score")
     for job in rows:
-        entry = wanted.get(job.id)
-        if entry is None:
+        shown = wanted.get(job.id)
+        if shown is None:
             continue
-        entry["status"] = job.status.value
-        entry["verdict"] = job.verdict.value
+        shown["status"] = job.status.value
+        shown["verdict"] = job.verdict.value
         # Recomputed from the reports now, so a setting change shows at once and
         # a score hidden by the administrator leaves the transcript's copy too.
-        entry.pop("score", None)
-        entry.pop("band", None)
+        shown.pop("score", None)
+        shown.pop("band", None)
         score = xeno_score.for_results(job, cfg)
         if score is not None and score["score"] is not None:
-            entry["score"] = str(score["score"])
-            entry["band"] = score["band"]
+            shown["score"] = str(score["score"])
+            shown["band"] = score["band"]
     return entries

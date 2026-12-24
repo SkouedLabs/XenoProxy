@@ -9,7 +9,7 @@ from alembic import context
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import get_settings
-from app.core.db import Base
+from app.core.db import Base, connect_arguments
 from app.models import *  # noqa: F403 - import every model so metadata is complete
 
 config = context.config
@@ -38,7 +38,10 @@ def _run(connection: object) -> None:
 
 
 async def _run_async() -> None:
-    engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    settings = get_settings()
+    engine = create_async_engine(
+        settings.database_url, pool_pre_ping=True, connect_args=connect_arguments(settings)
+    )
     async with engine.connect() as connection:
         await connection.run_sync(_run)
     await engine.dispose()

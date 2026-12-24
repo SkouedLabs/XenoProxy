@@ -34,8 +34,10 @@ docker compose run --rm api reset-admin
 ```
 
 It resets the password to the configured value, revokes every open session and
-requires a change at the next sign-in. `docker compose run --rm api reset-admin
-"another password"` uses a different one. The command is deliberately not
+requires a change at the next sign-in. To use a different one, add
+`--password-file PATH`, or `--password-stdin` and type it (`docker compose run
+--rm api reset-admin --password-stdin`). A password given as an argument is
+refused, because every process of the host could read it. The command is deliberately not
 exposed over the API: running it requires access to the host, and it is written
 to the audit trail.
 
@@ -169,6 +171,12 @@ with a working example.
 A new plugin is picked up immediately. Replacing one already loaded needs a
 backend restart: `docker compose restart api worker`.
 
+## New sign-in notice
+
+When an administrator account is opened from an address or a browser it has not used recently, its
+other sessions show a **New sign-in** banner, and an e-mail is sent if the account has an address and
+mail is configured. If it was not you, end that session under **Settings** and change the password.
+
 ## Audit
 
 **Admin > Audit** lists every sign-in, credential change, configuration change
@@ -177,11 +185,12 @@ recomputes it and names the first altered entry if the trail was tampered with.
 
 ## Backups
 
-`python scripts/backup.py` writes a dump into `./backups`. Encrypt it before
-storing it, and keep the encryption key separate from the backup. Plugin
+`python scripts/backup.py` writes an encrypted dump into `./backups`. Create the
+key pair once with `--new-key PATH`, and keep that private key off the server:
+no backup can be read without it. Plugin
 credentials in a restored dump are unreadable without the master key, so back
-the master key up separately too. `python scripts/restore_test.py` proves the
-newest dump can be read back.
+the master key up separately too. `python scripts/restore_test.py --key PATH`
+proves the newest dump can be read back.
 
 ## Two-factor authentication
 
@@ -207,6 +216,10 @@ two-factor off needs both the password and a current code, so losing either one
 cannot be used to remove the second factor.
 
 ## Instance settings
+
+Retention is applied once a day by the worker: old jobs, unused accounts, dead sessions
+and expired API keys. Each run is recorded in the audit trail as `retention.…` or
+`user.disabled_inactive`.
 
 **Admin, Settings** holds what applies to the whole deployment. The scalar
 switches — sessions, two-factor, scanning defaults, pivot limits, retention —
@@ -366,7 +379,7 @@ The method is a Noisy-OR, `S = 1 - Π(1 - p_i × w_i)`, not an average: independ
 - Time decay: the weight of a source halves every half-life, counted from the provider's last-seen date, or from when the analyzer ran. Defaults in days: IP 30, domain 180, URL 60, phone and crypto 365, other 180. Hash and file never decay. A cached answer keeps the date of the original lookup.
 - Bands and minimum sources: Clean below the Suspicious threshold (25), Suspicious from it, Malicious from the Malicious threshold (60). With fewer answering sources than the minimum the band reads Unknown (vetoes are exempt).
 - Allowlist: observables forced to 0, exact or with their subdomains (an internal NSRL/Tranco-style list). The hard-block list forces 100. A hard block wins over an allowlist match. The RefExposer override (a referential set to Clean) also forces 0, and can be switched off here.
-- Reference lists (Tranco, NSRL): for an instance that does not run RefExposer. Off by default. Tranco (a rank,domain CSV, top N ranks, 10 000 by default) vetoes to 0 a domain or URL whose exact host is listed, with a leading "www." ignored; sub-domains of a ranked host are not trusted. NSRL (the RDS CSV, or one digest per line) vetoes to 0 a hash or file whose SHA-1 or MD5 is listed. Place the vendor file in the import folder (`score_lists_dir/import`), then import it from the Xeno-Score page. Nothing is downloaded. The import runs in the background (the NSRL archive can take minutes): the list shows "Importing�" and the page updates when it ends, with the error if it failed. One import per list at a time, and a list cannot be cleared while it imports. Re-importing replaces the list; an import that fails leaves the previous list in place. The preview on the same page checks the typed observable against a list whose switch is on, so a listed domain or hash shows the veto there too. In Docker, `score_lists_dir` is the `score_lists` volume. A hard-block match still wins over both lists. Trust is not proof: a popular domain can be compromised and a known-good file can be a trojanised copy, so the veto only lowers the score.
+- Reference lists (Tranco, NSRL): for an instance that does not run RefExposer. Off by default. Tranco (a rank,domain CSV, top N ranks, 10 000 by default) vetoes to 0 a domain or URL whose exact host is listed, with a leading "www." ignored; sub-domains of a ranked host are not trusted. NSRL (the RDS CSV, or one digest per line) vetoes to 0 a hash or file whose SHA-1 or MD5 is listed. Place the vendor file in the import folder (`score_lists_dir/import`), then import it from the Xeno-Score page. Nothing is downloaded. The import runs in the background (the NSRL archive can take minutes): the list shows "Importing…" and the page updates when it ends, with the error if it failed. One import per list at a time, and a list cannot be cleared while it imports. Re-importing replaces the list; an import that fails leaves the previous list in place. The preview on the same page checks the typed observable against a list whose switch is on, so a listed domain or hash shows the veto there too. In Docker, `score_lists_dir` is the `score_lists` volume. A hard-block match still wins over both lists. Trust is not proof: a popular domain can be compromised and a known-good file can be a trojanised copy, so the veto only lowers the score.
 - Display: the score can be switched off, or hidden from results or from the HTML report separately.
 - Preview: apply the draft to sample answers, with the same rules as the server. Nothing is saved until you press Save.
 

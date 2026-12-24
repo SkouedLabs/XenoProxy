@@ -34,6 +34,11 @@ jobs:
           docker run --rm -v "$PWD:/repo" -w /repo/backend xenoproxy-tests \
             ruff check app tests
 
+      - name: Type-check
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo/backend xenoproxy-tests \
+            mypy app --cache-dir /tmp/mypy
+
   frontend:
     name: Frontend build
     runs-on: ubuntu-latest
@@ -53,6 +58,10 @@ jobs:
 
       - name: Lint
         run: npx eslint src
+        working-directory: frontend
+
+      - name: Unit tests
+        run: npm test
         working-directory: frontend
 
       - name: Type-check and build
@@ -75,13 +84,65 @@ jobs:
       - name: Screenshot image
         run: docker build -t xenoproxy-screenshot ./screenshot
 
+      - name: Database, queue and proxy images
+        run: |
+          for target in database queue proxy; do
+            docker build --target "$target" -t "xenoproxy-$target" ./deploy/images
+          done
+
+  e2e:
+    name: First sign-in, end to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install exactly what the lock file says
+        run: npm ci --ignore-scripts
+        working-directory: frontend
+
+      - name: Draw the passwords of this run
+        run: |
+          for name in XENOPROXY_ADMIN_PASSWORD XENOPROXY_DEMO_PASSWORD; do
+            value="$(openssl rand -hex 16)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Start a new instance
+        run: docker compose up -d --build --wait --wait-timeout 300
+
+      # The image carries the browser of the @playwright/test version in package.json.
+      - name: Sign in for the first time
+        run: |
+          docker run --rm --network host -v "$PWD:/repo" -w /repo/frontend \
+            -e XENOPROXY_BASE_URL=http://localhost:8099 \
+            -e XENOPROXY_BOOTSTRAP_PASSWORD="$XENOPROXY_ADMIN_PASSWORD" \
+            -e XENOPROXY_DEMO_PASSWORD \
+            mcr.microsoft.com/playwright:v1.56.0-noble \
+            npx playwright test check.spec.ts
+
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs --tail 200
+
+      - name: Remove the instance
+        if: always()
+        run: docker compose down -v
+
   migrations:
     name: Migrations on PostgreSQL
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:17.6-alpine
+        image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
         env:
           POSTGRES_PASSWORD: ci
           POSTGRES_USER: xenoproxy_app

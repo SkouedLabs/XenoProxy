@@ -23,7 +23,7 @@ from app.plugins.base.plugin import BasePlugin, PluginType
 
 registry: dict[str, type[BasePlugin]] = {}
 
-_EXPECTED_BASE: dict[PluginType, type[BasePlugin]] = {
+_EXPECTED_BASE: dict[PluginType, type[object]] = {
     PluginType.ANALYZER: BaseAnalyzer,
     PluginType.CONNECTOR: BaseConnector,
     PluginType.PIVOT: BasePivot,

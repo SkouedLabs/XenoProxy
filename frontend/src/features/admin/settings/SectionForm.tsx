@@ -18,7 +18,10 @@
 import { useMemo, useState } from 'react';
 
 import { Badge, Button, Field, Input, Select, Textarea, Toggle } from '@/components/ui';
+import { strings } from '@/lib/i18n';
 import type { SchemaProperty, SectionSchema, SectionValues } from '@/lib/types';
+import { useUnsavedChanges } from '@/lib/useUnsavedChanges';
+import { hasSectionChanges, withoutSecrets } from './section-changes';
 
 const SECRET_SUFFIX = '_set';
 
@@ -56,9 +59,9 @@ function rowsFor(name: string): number {
 
 function placeholderFor(name: string): string {
   if (name === 'ca_bundle') {
-    return '-----BEGIN CERTIFICATE-----\nMIIF...\n-----END CERTIFICATE-----\n\nPaste one or more certificates.';
+    return strings.sectionForm.beginCertificateMiifEndCertificate;
   }
-  if (name === 'system_prompt') return 'Leave empty to use the prompt shipped with the application.';
+  if (name === 'system_prompt') return strings.sectionForm.leaveEmptyToUseThePromptShippedWith;
   return '';
 }
 
@@ -87,7 +90,8 @@ export function SectionForm({
   schema: SectionSchema;
   stored: SectionValues;
   managed: string[];
-  onSave: (values: SectionValues) => void;
+  /** `onSaved` runs once the server accepted the values; a refusal keeps the draft. */
+  onSave: (values: SectionValues, onSaved: () => void) => void;
   onTest?: (values: SectionValues, target: string) => void;
   saving: boolean;
   testing: boolean;
@@ -106,6 +110,7 @@ export function SectionForm({
   children?: React.ReactNode;
 }) {
   const [draft, setDraft] = useState<SectionValues>(() => ({ ...stored }));
+  const [saved, setSaved] = useState<SectionValues>(draft);
   const [target, setTarget] = useState('');
   const [cleared, setCleared] = useState<Record<string, boolean>>({});
 
@@ -128,6 +133,7 @@ export function SectionForm({
       ),
     [stored],
   );
+  useUnsavedChanges(hasSectionChanges(draft, saved, secretNames, cleared));
 
   // Switches first and together: they are the policy of the section, and
   // scattering them between text inputs is what made it hard to read.
@@ -156,7 +162,11 @@ export function SectionForm({
       payload[key] = draft[key];
     }
     for (const key of owned ?? []) payload[key] = draft[key];
-    onSave(payload);
+    onSave(payload, () => {
+      setSaved(withoutSecrets(draft, secretNames));
+      setDraft((current) => withoutSecrets(current, secretNames));
+      setCleared({});
+    });
   }
 
   function renderInput(key: string, property: SchemaProperty) {
@@ -176,7 +186,11 @@ export function SectionForm({
             autoComplete="off"
             spellCheck={false}
             disabled={readOnly}
-            placeholder={isSet ? 'Stored — enter a new value to replace it' : 'Not set'}
+            placeholder={
+              isSet
+                ? strings.sectionForm.storedEnterANewValueToReplaceIt
+                : strings.sectionForm.notSet
+            }
             value={String(current ?? '')}
             onChange={(event) => {
               set(key, event.target.value);
@@ -184,8 +198,14 @@ export function SectionForm({
             }}
           />
           <div className="flex flex-wrap items-center gap-2">
-            {isSet ? <Badge tone="success">Stored</Badge> : <Badge tone="neutral">Not set</Badge>}
-            {cleared[key] ? <Badge tone="warning">Will be removed on save</Badge> : null}
+            {isSet ? (
+              <Badge tone="success">{strings.sectionForm.stored}</Badge>
+            ) : (
+              <Badge tone="neutral">{strings.sectionForm.notSet}</Badge>
+            )}
+            {cleared[key] ? (
+              <Badge tone="warning">{strings.sectionForm.willBeRemovedOnSave}</Badge>
+            ) : null}
             {isSet && !readOnly ? (
               <Button
                 type="button"
@@ -196,7 +216,7 @@ export function SectionForm({
                   setCleared((previous) => ({ ...previous, [key]: true }));
                 }}
               >
-                Clear it
+                {strings.sectionForm.clearIt}
               </Button>
             ) : null}
           </div>
@@ -230,7 +250,7 @@ export function SectionForm({
           rows={4}
           disabled={readOnly}
           value={lines}
-          placeholder="One entry per line"
+          placeholder={strings.sectionForm.oneEntryPerLine}
           onChange={(event) =>
             set(
               key,
@@ -297,8 +317,8 @@ export function SectionForm({
     if (!managed.includes(key)) return null;
     return (
       <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
-        <Badge tone="info">Managed by the environment</Badge>
-        Pinned by the deployment.
+        <Badge tone="info">{strings.sectionForm.managedByTheEnvironment}</Badge>
+        {strings.sectionForm.pinnedByTheDeployment}
       </p>
     );
   }
@@ -310,7 +330,7 @@ export function SectionForm({
       {switches.length > 0 ? (
         <fieldset className="space-y-3.5 rounded-lg border border-border-subtle bg-surface-sunken p-4">
           <legend className="px-1 text-xs font-medium uppercase tracking-wide text-faint">
-            Behaviour
+            {strings.sectionForm.behaviour}
           </legend>
           {switches.map(([key, property]) => (
             <div key={key}>
@@ -364,11 +384,11 @@ export function SectionForm({
             disabled={Boolean(testTarget?.required) && !target.trim()}
             onClick={() => onTest(draft, target.trim())}
           >
-            Test connection
+            {strings.sectionForm.testConnection}
           </Button>
         ) : null}
         <Button type="submit" variant="primary" loading={saving}>
-          Save this section
+          {strings.sectionForm.saveThisSection}
         </Button>
       </div>
     </form>

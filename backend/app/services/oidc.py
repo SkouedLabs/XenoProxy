@@ -24,19 +24,19 @@ import re
 import secrets
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlencode
 
 import httpx
 from joserfc import jwt
-from joserfc.jwk import KeySet
+from joserfc.jwk import KeySet, KeySetSerialization
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.errors import AppError, UnauthorizedError
-from app.core.http_client import HttpResult, get, post
+from app.core.http_client import HttpResult, OutboundRequestError, get, post
 from app.core.logging import get_logger
-from app.services import app_settings
+from app.services import app_settings, settings_probe
 from app.services.settings_sections import OidcSettings
 
 logger = get_logger(__name__)
@@ -51,17 +51,8 @@ _metadata_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _jwks_cache: dict[str, tuple[float, Any]] = {}
 _CACHE_TTL_SECONDS = 3600
 
+
 # Section field -> configuration attribute that pins it from the environment.
-_ENVIRONMENT_FIELDS = {
-    "enabled": "oidc_enabled",
-    "issuer": "oidc_issuer",
-    "client_id": "oidc_client_id",
-    "client_secret": "oidc_client_secret",
-    "scopes": "oidc_scopes",
-    "admin_group": "oidc_admin_group",
-}
-
-
 class OidcNotConfiguredError(AppError):
     status_code = 503
     code = "OIDC_NOT_CONFIGURED"
@@ -81,15 +72,7 @@ class OidcIdentity:
 async def effective_config(session: AsyncSession) -> OidcSettings:
     """The stored section, overlaid with the fields the environment pins."""
     section: OidcSettings = await app_settings.load(session, "oidc")
-    settings = get_settings()
-    pinned: dict[str, Any] = {
-        field: getattr(settings, attribute)
-        for field, attribute in _ENVIRONMENT_FIELDS.items()
-        if settings.managed_by_environment(attribute) and getattr(settings, attribute) is not None
-    }
-    if not pinned:
-        return section
-    return OidcSettings.model_validate({**section.model_dump(), **pinned})
+    return cast(OidcSettings, settings_probe.with_environment("oidc", section))
 
 
 def is_available(config: OidcSettings) -> bool:
@@ -115,7 +98,7 @@ async def _provider_call(method: str, url: str, **kwargs: Any) -> HttpResult:
     call = get if method == "GET" else post
     try:
         return await call(url, allow_private=True, **kwargs)
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, OutboundRequestError) as exc:
         reason = str(exc) or exc.__class__.__name__
         logger.warning("oidc_provider_unreachable", url=url, error=reason)
         hint = ""
@@ -156,7 +139,7 @@ async def _jwks(issuer: str) -> Any:
     response = await _provider_call("GET", jwks_uri, timeout=15)
     if not response.ok or not isinstance(response.json_body, dict):
         raise OidcNotConfiguredError("The provider signing keys could not be read.")
-    key_set = KeySet.import_key_set(response.json_body)
+    key_set = KeySet.import_key_set(cast(KeySetSerialization, response.json_body))
     _jwks_cache[issuer] = (now, key_set)
     return key_set
 
@@ -376,5 +359,9 @@ def safe_next_path(candidate: str | None) -> str:
     if not candidate:
         return "/"
     if not candidate.startswith("/") or candidate.startswith("//"):
+        return "/"
+    # Browsers drop control characters and read a backslash as a slash, so either one
+    # can turn a relative path into another site's address.
+    if "\\" in candidate or any(ord(char) <= 32 or ord(char) == 127 for char in candidate):
         return "/"
     return candidate[:512]

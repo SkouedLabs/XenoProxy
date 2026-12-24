@@ -28,8 +28,8 @@ curl -sS -H "Authorization: Bearer $XENOPROXY_API_KEY" \
 - `since` and `until` are ISO 8601. A timestamp without zone is read as UTC.
 - Both left out: the last 24 hours.
 - `until` must be after `since`; the span cannot exceed 366 days.
-- The call needs the `stats:read` permission, held by administrators only. An API key acts as its
-  owner, so use a key created by an administrator.
+- The call needs the `stats:read` permission, held by administrators only. The API key must be
+  created by an administrator with the `stats:read` scope selected.
 
 ## Reproducing a scan through the API
 

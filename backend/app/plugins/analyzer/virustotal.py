@@ -161,11 +161,10 @@ class VirusTotalAnalyzer(BaseAnalyzer):
         if isinstance(categories, dict):
             tags.extend(sorted({str(value) for value in categories.values()}))
 
+        reputation = attributes.get("reputation")
         summary = PluginSummary(
             verdict=verdict,
-            score=int(attributes.get("reputation"))
-            if attributes.get("reputation") is not None
-            else None,
+            score=int(reputation) if reputation is not None else None,
             tags=tags,
             country=attributes.get("country"),
             asn=f"AS{attributes.get('asn')}" if attributes.get("asn") else None,

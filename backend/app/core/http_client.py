@@ -23,6 +23,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -35,7 +36,11 @@ logger = get_logger(__name__)
 
 _USER_AGENT = "XenoProxy-OSINT/0.1"
 _BLOCKED_PORTS = frozenset({22, 23, 25, 110, 135, 137, 138, 139, 445, 3389})
-_METADATA_HOSTS = frozenset({"169.254.169.254", "fd00:ec2::254", "metadata.google.internal"})
+_METADATA_NAME = "metadata.google.internal"
+_METADATA_IPV6 = ipaddress.IPv6Address("fd00:ec2::254")
+_NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
+# Carrier-grade NAT and overlay networks (RFC 6598). `ipaddress` does not call it private.
+_SHARED = ipaddress.IPv4Network("100.64.0.0/10")
 
 
 class OutboundRequestError(RuntimeError):
@@ -56,11 +61,40 @@ class HttpResult:
         return 200 <= self.status_code < 300
 
 
-def is_private_address(value: str) -> bool:
-    """Report whether a literal IP address must never be scanned or contacted."""
+def url_host(url: str) -> str:
+    """The lowercase host of a URL, empty when there is none or the URL cannot be parsed."""
+    try:
+        return (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def _ip(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    """The address a literal really leads to: an IPv4 address written inside an IPv6 one
+    reaches the IPv4 host, so the checks must see that one."""
     try:
         address = ipaddress.ip_address(value)
     except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv6Address):
+        if address in _NAT64:
+            return ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+        return address.ipv4_mapped or address.sixtofour or address
+    return address
+
+
+def _is_metadata(value: str) -> bool:
+    """Cloud metadata services answer on link-local addresses, not only the best-known one."""
+    address = _ip(value)
+    if address is None:
+        return value.lower().rstrip(".") == _METADATA_NAME
+    return address.is_link_local or address == _METADATA_IPV6
+
+
+def is_private_address(value: str) -> bool:
+    """Report whether a literal IP address must never be scanned or contacted."""
+    address = _ip(value)
+    if address is None:
         return False
     return (
         address.is_private
@@ -69,6 +103,7 @@ def is_private_address(value: str) -> bool:
         or address.is_multicast
         or address.is_reserved
         or address.is_unspecified
+        or (address.version == 4 and address in _SHARED)
     )
 
 
@@ -77,7 +112,7 @@ def _resolve(host: str) -> list[str]:
         infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
     except socket.gaierror as exc:
         raise OutboundRequestError(f"host {host} could not be resolved") from exc
-    return sorted({info[4][0] for info in infos})
+    return sorted({str(info[4][0]) for info in infos})
 
 
 def validate_destination(url: str, *, allow_private: bool | None = None) -> None:
@@ -89,7 +124,11 @@ def validate_destination(url: str, *, allow_private: bool | None = None) -> None
     settings = get_settings()
     allow_private = settings.allow_private_targets if allow_private is None else allow_private
 
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError as exc:
+        raise OutboundRequestError("the destination is not a valid address") from exc
     if parts.scheme not in {"http", "https"}:
         raise OutboundRequestError("only http and https destinations are allowed")
     if settings.is_production and parts.scheme != "https" and not allow_private:
@@ -97,14 +136,14 @@ def validate_destination(url: str, *, allow_private: bool | None = None) -> None
     host = parts.hostname
     if not host:
         raise OutboundRequestError("destination has no host")
-    if parts.port and parts.port in _BLOCKED_PORTS:
-        raise OutboundRequestError(f"port {parts.port} is not allowed")
-    if host.lower() in _METADATA_HOSTS:
+    if port in _BLOCKED_PORTS:
+        raise OutboundRequestError(f"port {port} is not allowed")
+    if _is_metadata(host):
         raise OutboundRequestError("cloud metadata endpoints are not allowed")
 
     addresses = [host] if is_private_address(host) else _resolve(host)
     for address in addresses:
-        if address in _METADATA_HOSTS:
+        if _is_metadata(address):
             raise OutboundRequestError("cloud metadata endpoints are not allowed")
         if is_private_address(address) and not allow_private:
             raise OutboundRequestError(
@@ -278,6 +317,18 @@ def _ssl_context(ca_bundle: str) -> ssl.SSLContext:
     return context
 
 
+def trusted_authorities(section: Any) -> str:
+    """The extra authorities to trust, as PEM, for a client that is not httpx.
+
+    Same precedence as the outbound route: the Network section, then the file
+    the deployment names.
+    """
+    if bundle := getattr(section, "ca_bundle", ""):
+        return str(bundle)
+    path = get_settings().custom_ca_file
+    return Path(path).read_text(encoding="utf-8") if path else ""
+
+
 def _proxy_with_credentials(url: str, username: str, password: str) -> str:
     """Put the credentials in the proxy URL, escaped so a password cannot break it."""
     if not username:
@@ -386,7 +437,7 @@ def current_route() -> OutboundRoute:
 
 def _bypasses_proxy(url: str, no_proxy: str) -> bool:
     """Whether this destination is listed in the no-proxy exceptions."""
-    host = (urlsplit(url).hostname or "").lower()
+    host = url_host(url)
     if not host:
         return False
     for entry in (part.strip().lower() for part in no_proxy.split(",")):

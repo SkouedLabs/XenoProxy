@@ -30,6 +30,16 @@ from app.models.user import User
 from app.services import app_settings, blocklist, ioc, ioc_stix
 
 logger = get_logger(__name__)
+
+
+class StixResponse(JSONResponse):
+    media_type = ioc_stix.STIX_MEDIA_TYPE
+
+
+class TaxiiResponse(JSONResponse):
+    media_type = ioc_stix.TAXII_MEDIA_TYPE
+
+
 router = APIRouter(tags=["iocs"])
 
 Exporter = Annotated[User, Depends(require("jobs:export"))]
@@ -134,7 +144,12 @@ async def list_iocs(
     return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
 
-@router.get("/iocs/stix", response_model=dict, summary="STIX 2.1 bundle of the IOCs (alpha)")
+@router.get(
+    "/iocs/stix",
+    response_model=dict,
+    response_class=StixResponse,
+    summary="STIX 2.1 bundle of the IOCs (alpha)",
+)
 async def stix_bundle(
     session: DbSession,
     user: Exporter,
@@ -174,8 +189,8 @@ async def job_iocs(
 # --- TAXII 2.1: discovery, API root, one read-only collection -------------------------------
 
 
-def _taxii(body: dict[str, Any]) -> JSONResponse:
-    return JSONResponse(body, media_type=ioc_stix.TAXII_MEDIA_TYPE)
+def _taxii(body: dict[str, Any]) -> TaxiiResponse:
+    return TaxiiResponse(body)
 
 
 def _root_url() -> str:
@@ -193,7 +208,12 @@ def _collection() -> dict[str, Any]:
     }
 
 
-@router.get("/taxii2/", response_model=dict, summary="TAXII 2.1 discovery (alpha)")
+@router.get(
+    "/taxii2/",
+    response_model=dict,
+    response_class=TaxiiResponse,
+    summary="TAXII 2.1 discovery (alpha)",
+)
 async def taxii_discovery(_user: Exporter) -> JSONResponse:
     return _taxii(
         {
@@ -205,7 +225,12 @@ async def taxii_discovery(_user: Exporter) -> JSONResponse:
     )
 
 
-@router.get("/taxii2/roots/{root}/", response_model=dict, summary="TAXII 2.1 API root (alpha)")
+@router.get(
+    "/taxii2/roots/{root}/",
+    response_model=dict,
+    response_class=TaxiiResponse,
+    summary="TAXII 2.1 API root (alpha)",
+)
 async def taxii_root(root: str, _user: Exporter) -> JSONResponse:
     _check_root(root)
     return _taxii(
@@ -218,7 +243,10 @@ async def taxii_root(root: str, _user: Exporter) -> JSONResponse:
 
 
 @router.get(
-    "/taxii2/roots/{root}/collections/", response_model=dict, summary="TAXII 2.1 collections"
+    "/taxii2/roots/{root}/collections/",
+    response_model=dict,
+    response_class=TaxiiResponse,
+    summary="TAXII 2.1 collections",
 )
 async def taxii_collections(root: str, _user: Exporter) -> JSONResponse:
     _check_root(root)
@@ -228,6 +256,7 @@ async def taxii_collections(root: str, _user: Exporter) -> JSONResponse:
 @router.get(
     "/taxii2/roots/{root}/collections/{collection_id}/",
     response_model=dict,
+    response_class=TaxiiResponse,
     summary="TAXII 2.1 collection",
 )
 async def taxii_collection(root: str, collection_id: str, _user: Exporter) -> JSONResponse:
@@ -238,6 +267,7 @@ async def taxii_collection(root: str, collection_id: str, _user: Exporter) -> JS
 @router.get(
     "/taxii2/roots/{root}/collections/{collection_id}/objects/",
     response_model=dict,
+    response_class=TaxiiResponse,
     summary="TAXII 2.1 objects of the collection (alpha)",
 )
 async def taxii_objects(

@@ -10,6 +10,7 @@ import { Info, ShieldAlert, TriangleAlert, type LucideIcon } from 'lucide-react'
 
 import { Inline } from '@/components/ui/Markdown';
 import { cn } from '@/lib/cn';
+import { strings } from '@/lib/i18n';
 import type { LegalTone } from '@/lib/types';
 
 const TONES: Record<LegalTone, { box: string; icon: string; Icon: LucideIcon }> = {
@@ -38,7 +39,7 @@ export function LegalBanner({
 
   return (
     <section
-      aria-label="Notice"
+      aria-label={strings.legalBanner.notice}
       title={line}
       className={cn(
         'flex w-full items-center justify-center gap-2 border-b px-4 py-1.5 text-xs font-medium text-text',
@@ -47,7 +48,7 @@ export function LegalBanner({
       )}
     >
       <Icon className={cn('h-4 w-4 shrink-0', style.icon)} aria-hidden />
-      <p className="min-w-0 truncate whitespace-nowrap">
+      <p className="min-w-0 truncate whitespace-nowrap" title={line}>
         <Inline text={line} />
       </p>
     </section>

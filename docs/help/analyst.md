@@ -240,6 +240,11 @@ It always runs a fixed set of sources at TLP:CLEAR and returns the verdict and e
 verdict, with a limit of 10 submissions an hour per address. A `404` means public mode is off.
 Signed-in users find these jobs in the history with the origin `public`.
 
+## Staying signed in
+
+Two minutes before the session ends, a dialog offers **Stay signed in**. A session also has a maximum
+length; when that is reached, save your work and sign in again.
+
 ## Keyboard
 
 `Ctrl+K` or `/` focuses the search, `Esc` closes a dialog, `Enter` submits a form.

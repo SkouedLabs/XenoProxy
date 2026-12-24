@@ -6,6 +6,8 @@
  * a flaky network never creates a second job.
  */
 
+import { strings } from '@/lib/i18n';
+
 export interface ApiErrorBody {
   error: {
     code: string;
@@ -17,6 +19,14 @@ export interface ApiErrorBody {
 
 export const LEGAL_NOTICE_REQUIRED = 'LEGAL_NOTICE_REQUIRED';
 export const LEGAL_REQUIRED_EVENT = 'xenoproxy:legal-required';
+
+const CONFIRMATION_REQUIRED = 'CONFIRMATION_REQUIRED';
+let askConfirmation: (() => Promise<boolean>) | null = null;
+
+/** Register what asks for the password again; one dialog serves the whole app. */
+export function setConfirmationAsker(asker: (() => Promise<boolean>) | null): void {
+  askConfirmation = asker;
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -53,6 +63,22 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined | null>;
 }
 
+let answeredAt = Date.now();
+let clockOffset = 0;
+
+/** Now on the server's clock, which is the one that ends the session. */
+export const serverNow = () => Date.now() + clockOffset;
+
+/** When the server last accepted a request, on its own clock. */
+export const lastAnsweredAt = () => answeredAt;
+
+function noteAnswer(response: Response) {
+  if (!response.ok) return;
+  const served = Date.parse(response.headers.get('Date') ?? '');
+  if (!Number.isNaN(served)) clockOffset = served - Date.now();
+  answeredAt = serverNow();
+}
+
 function buildUrl(path: string, query?: RequestOptions['query']): string {
   const url = new URL(`/api/v1${path}`, window.location.origin);
   if (query) {
@@ -79,25 +105,41 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     headers['Idempotency-Key'] = options.idempotencyKey ?? newIdempotencyKey();
   }
 
-  const response = await fetch(buildUrl(path, options.query), {
-    method,
-    headers,
-    credentials: 'same-origin',
-    cache: 'no-store',
-    redirect: 'error',
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
+  const send = async () => {
+    const response = await fetch(buildUrl(path, options.query), {
+      method,
+      headers,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+    noteAnswer(response);
+    const text = response.status === 204 ? '' : await response.text();
+    return { response, payload: text ? (JSON.parse(text) as unknown) : undefined };
+  };
+
+  let { response, payload } = await send();
+  if (
+    response.status === 403 &&
+    (payload as ApiErrorBody | undefined)?.error?.code === CONFIRMATION_REQUIRED &&
+    (await askConfirmation?.())
+  ) {
+    // The same headers, so the same idempotency key: it is still one action.
+    ({ response, payload } = await send());
+  }
 
   if (response.status === 204) {
     return undefined as T;
   }
 
-  const text = await response.text();
-  const payload = text ? (JSON.parse(text) as unknown) : null;
-
   if (!response.ok) {
-    const error = new ApiError(response.status, payload as ApiErrorBody | null, response.statusText);
+    const error = new ApiError(
+      response.status,
+      (payload as ApiErrorBody | undefined) ?? null,
+      response.statusText,
+    );
     // The legal acceptance lapsed while the page was open: the auth state re-reads
     // itself, which brings the notice back.
     if (error.code === LEGAL_NOTICE_REQUIRED) window.dispatchEvent(new Event(LEGAL_REQUIRED_EVENT));
@@ -108,19 +150,21 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
 /** Download an export without leaving the current page. */
 export async function apiDownload(path: string, filename: string): Promise<void> {
-  const response = await fetch(buildUrl(path), {
-    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-    credentials: 'same-origin',
-    cache: 'no-store',
-  });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new ApiError(
-      response.status,
-      text ? (JSON.parse(text) as ApiErrorBody) : null,
-      'The export failed.',
-    );
+  const send = async () => {
+    const response = await fetch(buildUrl(path), {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    noteAnswer(response);
+    const text = response.ok ? '' : await response.text();
+    return { response, failure: text ? (JSON.parse(text) as ApiErrorBody) : null };
+  };
+  let { response, failure } = await send();
+  if (failure?.error?.code === CONFIRMATION_REQUIRED && (await askConfirmation?.())) {
+    ({ response, failure } = await send());
   }
+  if (!response.ok) throw new ApiError(response.status, failure, strings.apiClient.theExportFailed);
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -156,11 +200,16 @@ export async function apiUpload<T>(
     redirect: 'error',
     body: form,
   });
+  noteAnswer(response);
 
   const text = await response.text();
   const payload = text ? (JSON.parse(text) as unknown) : null;
   if (!response.ok) {
-    const error = new ApiError(response.status, payload as ApiErrorBody | null, response.statusText);
+    const error = new ApiError(
+      response.status,
+      payload as ApiErrorBody | null,
+      response.statusText,
+    );
     // The legal acceptance lapsed while the page was open: the auth state re-reads
     // itself, which brings the notice back.
     if (error.code === LEGAL_NOTICE_REQUIRED) window.dispatchEvent(new Event(LEGAL_REQUIRED_EVENT));

@@ -13,6 +13,7 @@ analysts. Start with [Getting started](install.md); the rest is read when you ne
 | [Configuration](configuration.md) | Every environment variable, with its default and what it changes, and which settings are edited in the interface instead. |
 | [Deployment](deployment.md) | TLS and the reverse proxy, rootless Podman, egress proxies and internal certificate authorities, backups and what to keep where. |
 | [Operations](operations.md) | Day-to-day commands, stopping and retrying work, the audit trail, backups and restore drills, upgrading. |
+| [Continuity](continuity.md) | What to restore first, the exact commands, what still works during an outage, and the contacts to fill in. |
 
 ## Use it
 
@@ -42,4 +43,3 @@ analysts. Start with [Getting started](install.md); the rest is read when you ne
 | [Architecture](architecture.md) | The components, what happens from submission to verdict, the data model, and the repository layout. |
 | [Writing a plugin](plugin-example/README.md) | A complete worked analyzer, the manifest, and how to install it without rebuilding the image. |
 | [Development](development.md) | Running the checks, the test suites, the conventions, and regenerating the screenshots. |
-| [Functional specification](specification.md) | The reference for behaviour: observables, plugin phases, precedence, cache, failure handling, access. |

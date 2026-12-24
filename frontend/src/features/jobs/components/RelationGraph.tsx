@@ -19,6 +19,7 @@ import { Maximize2, Minus, Plus, RotateCcw } from 'lucide-react';
 
 import { Badge } from '@/components/ui';
 import { cn } from '@/lib/cn';
+import { fill, strings } from '@/lib/i18n';
 import type { GraphNode, RelationGraphData } from '../api';
 
 const WIDTH = 960;
@@ -275,7 +276,11 @@ export function RelationGraph({ graph }: { graph: RelationGraphData }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Element kinds shown">
+      <div
+        className="flex flex-wrap gap-1.5"
+        role="group"
+        aria-label={strings.relationGraph.elementKindsShown}
+      >
         {kinds.map((kind) => {
           const on = visible.has(kind);
           return (
@@ -301,10 +306,14 @@ export function RelationGraph({ graph }: { graph: RelationGraphData }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <div className="inline-flex items-center gap-1" role="group" aria-label="Zoom">
+        <div
+          className="inline-flex items-center gap-1"
+          role="group"
+          aria-label={strings.relationGraph.zoom}
+        >
           <button
             type="button"
-            aria-label="Zoom out"
+            aria-label={strings.common.zoomOut}
             onClick={() => zoomBy(1 / 1.25)}
             className="rounded-md border border-border p-1 hover:bg-surface-raised"
           >
@@ -313,7 +322,7 @@ export function RelationGraph({ graph }: { graph: RelationGraphData }) {
           <span className="w-12 text-center tabular-nums">{Math.round(view.k * 100)}%</span>
           <button
             type="button"
-            aria-label="Zoom in"
+            aria-label={strings.common.zoomIn}
             onClick={() => zoomBy(1.25)}
             className="rounded-md border border-border p-1 hover:bg-surface-raised"
           >
@@ -321,17 +330,17 @@ export function RelationGraph({ graph }: { graph: RelationGraphData }) {
           </button>
           <button
             type="button"
-            aria-label="Fit the view"
+            aria-label={strings.relationGraph.fitTheView}
             onClick={() => setView(RESET_VIEW)}
             className="ml-1 inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 hover:bg-surface-raised"
           >
             <Maximize2 className="h-3.5 w-3.5" aria-hidden />
-            Fit
+            {strings.relationGraph.fit}
           </button>
         </div>
 
         <label className="inline-flex items-center gap-2">
-          Spacing
+          {strings.relationGraph.spacing}
           <input
             type="range"
             min={MIN_SPACING}
@@ -353,9 +362,11 @@ export function RelationGraph({ graph }: { graph: RelationGraphData }) {
           className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 hover:bg-surface-raised"
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-          Reset layout
+          {strings.relationGraph.resetLayout}
         </button>
-        <span className="text-faint">Drag the background to pan, drag an element to move it.</span>
+        <span className="text-faint">
+          {strings.relationGraph.dragTheBackgroundToPanDragAnElement}
+        </span>
       </div>
 
       <div className="overflow-hidden rounded-lg border border-border bg-surface-sunken">
@@ -363,8 +374,11 @@ export function RelationGraph({ graph }: { graph: RelationGraphData }) {
           ref={svgRef}
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           className="block h-auto w-full touch-none select-none"
-          role="img"
-          aria-label={`Relation graph with ${placed.length} elements and ${edges.length} relations`}
+          role="group"
+          aria-label={fill(strings.relationGraph.relationGraphWithCountElementsAnd, {
+            count: placed.length,
+            count2: edges.length,
+          })}
           onPointerDown={onBackgroundDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerEnd}
@@ -438,7 +452,7 @@ export function RelationGraph({ graph }: { graph: RelationGraphData }) {
 
       {graph.truncated ? (
         <p className="text-xs text-warning">
-          The graph was capped at its size limit; some elements are not shown.
+          {strings.relationGraph.theGraphWasCappedAtItsSizeLimitSome}
         </p>
       ) : null}
 
@@ -463,16 +477,16 @@ export function RelationGraph({ graph }: { graph: RelationGraphData }) {
 
       <details className="rounded-lg border border-border bg-surface p-3">
         <summary className="cursor-pointer text-sm font-medium">
-          Relations as a table ({edges.length})
+          {fill(strings.relationGraph.relationsAsATableCount, { count: edges.length })}
         </summary>
         <div className="mt-3 max-h-96 overflow-auto">
           <table className="w-full text-left text-xs">
             <thead className="text-faint">
               <tr>
-                <th className="py-1 pr-3 font-medium">From</th>
-                <th className="py-1 pr-3 font-medium">Relation</th>
-                <th className="py-1 pr-3 font-medium">To</th>
-                <th className="py-1 font-medium">Source</th>
+                <th className="py-1 pr-3 font-medium">{strings.common.from}</th>
+                <th className="py-1 pr-3 font-medium">{strings.common.relation}</th>
+                <th className="py-1 pr-3 font-medium">{strings.common.to}</th>
+                <th className="py-1 font-medium">{strings.common.source}</th>
               </tr>
             </thead>
             <tbody>

@@ -29,16 +29,18 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import PERMISSIONS
+from app.core.errors import ServiceUnavailableError
 from app.core.logging import get_logger
 from app.models.job import Job, JobOrigin, JobStatus, PluginKind, Tlp
 from app.models.user import User
 from app.plugins import load_all
 from app.plugins.base.registry import describe, iter_plugins
-from app.services import app_settings, xeno_score
+from app.services import app_settings, dispatch, xeno_score
 from app.services.observables import classify
 
 logger = get_logger(__name__)
@@ -73,10 +75,16 @@ class ToolContext:
     # deployment. Closed by default: the engine opens it only after checking
     # where the server is.
     withhold_red: bool = True
+    # The scopes of the API key the caller came with; None for a session. The
+    # assistant must not do for a key what the key could not do itself.
+    scopes: frozenset[str] | None = None
 
     def require(self, permission: str) -> None:
         """Refuse exactly as the API would, with the same words."""
-        if permission not in PERMISSIONS.get(self.user.role, frozenset()):
+        allowed = PERMISSIONS.get(self.user.role, frozenset())
+        if self.scopes is not None:
+            allowed &= self.scopes
+        if permission not in allowed:
             raise ToolError(
                 f"you do not have the '{permission}' permission, so this cannot be done for you"
             )
@@ -104,7 +112,7 @@ class Tool:
         }
 
 
-def _visible_jobs(user: User) -> Any:
+def _visible_jobs(user: User) -> Select[Job]:
     """The same visibility rule the jobs API applies, imported from it."""
     from app.api.v1.jobs import _visible_jobs as visible
 
@@ -149,7 +157,7 @@ async def _search_jobs(context: ToolContext, args: dict[str, Any]) -> Any:
 
     search = str(args.get("observable") or "").strip()
     if search:
-        statement = statement.where(Job.observable_value.ilike(f"%{search[:256]}%"))
+        statement = statement.where(Job.observable_value.icontains(search[:256], autoescape=True))
     verdict = str(args.get("verdict") or "").strip().lower()
     if verdict:
         statement = statement.where(Job.verdict == verdict)
@@ -354,7 +362,10 @@ async def _submit_scan(context: ToolContext, args: dict[str, Any]) -> Any:
             "error": "the job was created but could not be queued, so it will not run",
         }
 
-    await context.queue.enqueue_job("run_job", str(job.id))
+    try:
+        await dispatch.run_job(context.session, context.queue, job.id)
+    except ServiceUnavailableError as exc:
+        return {"job_id": str(job.id), "observable": job.observable_value, "error": str(exc)}
     return {
         "job_id": str(job.id),
         "observable": job.observable_value,

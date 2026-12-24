@@ -13,6 +13,7 @@ import { Bot, GitBranch, Plug, Terminal } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
 import { initialsOf } from '@/lib/format';
+import { fill, strings } from '@/lib/i18n';
 import type { JobOrigin } from '@/lib/types';
 
 // Hues spaced around the wheel, kept away from the verdict colours so an
@@ -58,10 +59,10 @@ export function AuthorAvatar({ name, className }: { name: string; className?: st
  * doubt the history. `ui` is the ordinary case and carries no mark.
  */
 const ORIGINS: Partial<Record<JobOrigin, { icon: typeof Bot; label: string }>> = {
-  assistant: { icon: Bot, label: 'Submitted by the assistant' },
-  mcp: { icon: Plug, label: 'Submitted by an agent over MCP' },
-  api: { icon: Terminal, label: 'Submitted with an API token' },
-  pivot: { icon: GitBranch, label: 'Created by a pivot' },
+  assistant: { icon: Bot, label: strings.author.submittedByTheAssistant },
+  mcp: { icon: Plug, label: strings.author.submittedByAnAgentOverMcp },
+  api: { icon: Terminal, label: strings.author.submittedWithAnApiToken },
+  pivot: { icon: GitBranch, label: strings.author.createdByAPivot },
 };
 
 export function OriginMark({ origin, className }: { origin: JobOrigin; className?: string }) {
@@ -102,7 +103,7 @@ export function Author({
   /** On a narrow column the avatar carries it, with the name as a tooltip. */
   hideName?: boolean;
 }) {
-  const label = name || 'Unknown';
+  const label = name || strings.common.unknown;
   return (
     <span className={cn('flex min-w-0 items-center gap-1.5', className)}>
       <AuthorAvatar name={label} className="shrink-0" />
@@ -117,7 +118,11 @@ export function Author({
       {address ? (
         <span
           className="shrink-0 font-mono text-[11px] text-muted"
-          title={userAgent ? `User agent: ${userAgent}` : `Address: ${address}`}
+          title={
+            userAgent
+              ? fill(strings.author.userAgentUseragent, { userAgent })
+              : fill(strings.author.addressAddress, { address })
+          }
         >
           {address}
         </span>

@@ -12,6 +12,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.core.json_values import as_dict
 from app.models.job import Job, ObservableType, PluginReport, ReportStatus
 from app.services import xeno_score
 from app.services.captures import REF_PREFIX as CAPTURE_REF_PREFIX
@@ -38,10 +39,6 @@ def _as_list(value: object) -> list[Any]:
     return [value] if value else []
 
 
-def _as_dict(value: object) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
-
-
 def _port_order(label: str) -> tuple[int, str]:
     return (int(label), "") if label.isdigit() else (1 << 30, label)
 
@@ -57,7 +54,7 @@ class Graph:
     # Detection view only. Analyzers and pivots become nodes of their own, so every
     # finding is reached through the source that produced it and the chain reads back.
     with_analyzers: bool = False
-    _anchor: tuple[str, str] | None = field(default=None, repr=False)
+    _anchor: tuple[str | None, str] | None = field(default=None, repr=False)
 
     def node(self, kind: str, value: str, label: str | None = None, **data: Any) -> str | None:
         node_id = f"{kind}:{value}"
@@ -171,9 +168,9 @@ def _add_report(graph: Graph, report: PluginReport) -> None:
         report.observable_type.value, _key(report.observable_value), report.observable_value
     )
     # Some analyzers return a list (or nothing useful) rather than an object: only dicts are read.
-    summary = _as_dict(report.summary_data)
-    extra = _as_dict(summary.get("extra"))
-    raw = _as_dict(report.raw_output)
+    summary = as_dict(report.summary_data)
+    extra = as_dict(summary.get("extra"))
+    raw = as_dict(report.raw_output)
     plugin = report.plugin_name
     if not graph.with_analyzers:
         _add_findings(graph, subject, summary, extra, raw, plugin)
@@ -407,7 +404,7 @@ def _screenshot_entry(job: Job, report: PluginReport) -> dict[str, Any] | None:
     summary: dict[str, Any] = report.summary_data or {}
     if not str(summary.get("screenshot_url") or "").startswith(CAPTURE_REF_PREFIX):
         return None
-    extra = summary.get("extra") if isinstance(summary.get("extra"), dict) else {}
+    extra = as_dict(summary.get("extra"))
     return {
         "job_id": job.id,
         "report_id": report.id,
@@ -431,7 +428,7 @@ def _registration_date(root: Job) -> str | None:
         if report.plugin_type != "analyzer" or report.status is not ReportStatus.SUCCESS:
             continue
         extra: dict[str, Any] = (report.summary_data or {}).get("extra") or {}
-        events = extra.get("events") if isinstance(extra.get("events"), dict) else {}
+        events = as_dict(extra.get("events"))
         found = extra.get("registered") or events.get("registration")
         if isinstance(found, str) and found.strip():
             return found.strip()[:64]

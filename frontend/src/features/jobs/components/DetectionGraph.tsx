@@ -17,6 +17,7 @@ import { useMemo, useState } from 'react';
 
 import { Badge } from '@/components/ui';
 import { cn } from '@/lib/cn';
+import { fill, strings } from '@/lib/i18n';
 import type { DetectionGraphData, DetectionNode } from '../api';
 import { KIND_COLOUR } from './RelationGraph';
 
@@ -175,7 +176,11 @@ export function DetectionGraph({ graph }: { graph: DetectionGraphData }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Element kinds shown">
+      <div
+        className="flex flex-wrap gap-1.5"
+        role="group"
+        aria-label={strings.detectionGraph.elementKindsShown}
+      >
         {kinds.map((kind) => {
           const on = !hidden.has(kind);
           return (
@@ -205,8 +210,11 @@ export function DetectionGraph({ graph }: { graph: DetectionGraphData }) {
           width={width}
           height={height}
           viewBox={`0 0 ${width} ${height}`}
-          role="img"
-          aria-label={`Detection graph with ${placed.size} elements and ${edges.length} relations`}
+          role="group"
+          aria-label={fill(strings.detectionGraph.detectionGraphWithCountElementsAnd, {
+            count: placed.size,
+            count2: edges.length,
+          })}
         >
           <defs>
             <marker
@@ -316,15 +324,11 @@ export function DetectionGraph({ graph }: { graph: DetectionGraphData }) {
         </svg>
       </div>
 
-      <p className="text-xs text-faint">
-        Read left to right: the observable, the sources that looked at it, what they found, and what
-        that led to. Select an element to follow it back to where it came from. A dashed outline is
-        a source that did not return a result.
-      </p>
+      <p className="text-xs text-faint">{strings.detectionGraph.readLeftToRightTheObservableThe}</p>
 
       {graph.truncated ? (
         <p className="text-xs text-warning">
-          The graph was capped at its size limit; some elements are not shown.
+          {strings.detectionGraph.theGraphWasCappedAtItsSizeLimitSome}
         </p>
       ) : null}
 
@@ -344,7 +348,9 @@ export function DetectionGraph({ graph }: { graph: DetectionGraphData }) {
               ))}
             </dl>
           ) : null}
-          <h4 className="mt-3 text-xs font-medium text-faint">How it was reached</h4>
+          <h4 className="mt-3 text-xs font-medium text-faint">
+            {strings.detectionGraph.howItWasReached}
+          </h4>
           <ol className="mt-1 space-y-1">
             {chain.map((step) => (
               <li key={step.id} className="text-xs">
@@ -367,16 +373,16 @@ export function DetectionGraph({ graph }: { graph: DetectionGraphData }) {
 
       <details className="rounded-lg border border-border bg-surface p-3">
         <summary className="cursor-pointer text-sm font-medium">
-          Relations as a table ({edges.length})
+          {fill(strings.detectionGraph.relationsAsATableCount, { count: edges.length })}
         </summary>
         <div className="mt-3 max-h-96 overflow-auto">
           <table className="w-full text-left text-xs">
             <thead className="text-faint">
               <tr>
-                <th className="py-1 pr-3 font-medium">From</th>
-                <th className="py-1 pr-3 font-medium">Relation</th>
-                <th className="py-1 pr-3 font-medium">To</th>
-                <th className="py-1 font-medium">Source</th>
+                <th className="py-1 pr-3 font-medium">{strings.common.from}</th>
+                <th className="py-1 pr-3 font-medium">{strings.common.relation}</th>
+                <th className="py-1 pr-3 font-medium">{strings.common.to}</th>
+                <th className="py-1 font-medium">{strings.common.source}</th>
               </tr>
             </thead>
             <tbody>

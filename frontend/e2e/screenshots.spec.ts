@@ -8,20 +8,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { DEMO_ADMIN, DEMO_OBSERVABLES } from './fixtures/demo-data';
+import { signIn } from './fixtures/sign-in';
 
 const SHOTS = '../docs/screenshots';
 
 test.describe.configure({ mode: 'serial' });
 
-async function signIn(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.locator('#username').fill(DEMO_ADMIN.username);
-  await page.locator('#password').fill(DEMO_ADMIN.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: /What are we looking at/ })).toBeVisible();
-}
-
 async function seed(page: Page): Promise<void> {
+  const ids: string[] = [];
   for (const [index, observable] of DEMO_OBSERVABLES.entries()) {
     const response = await page.request.post('/api/v1/jobs', {
       headers: {
@@ -41,6 +35,18 @@ async function seed(page: Page): Promise<void> {
     // A silent failure here used to leave the captures showing whatever was
     // already in the database, so the seed must be loud.
     expect(response.ok(), await response.text()).toBeTruthy();
+    ids.push(((await response.json()) as { id: string }).id);
+  }
+  for (const id of ids) {
+    await expect
+      .poll(
+        async () => {
+          const job = await page.request.get(`/api/v1/jobs/${id}`);
+          return ((await job.json()) as { status: string }).status;
+        },
+        { timeout: 240_000, intervals: [2000] },
+      )
+      .toMatch(/^(SUCCESS|PARTIAL_FAILURE|FAILED)$/);
   }
 }
 
@@ -48,13 +54,15 @@ test('capture the README screenshots', async ({ page }) => {
   test.skip(!DEMO_ADMIN.password, 'Set XENOPROXY_DEMO_PASSWORD to capture screenshots.');
 
   await signIn(page);
+  test.setTimeout(300_000);
   await seed(page);
 
   // New scan, filled in, with the detected type and the compatible sources.
   await page.goto('/scan');
   await page.locator('#observable').fill('93.184.216[.]34');
   await expect(page.getByText('Refanged')).toBeVisible();
-  await page.getByRole('radio', { name: /Free sources only/ }).click();
+  // Preselected for an account without a default playbook.
+  await expect(page.getByRole('radio', { name: /Free sources only/ })).toBeChecked();
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}/new-scan.png`, fullPage: false });
 
@@ -64,9 +72,9 @@ test('capture the README screenshots', async ({ page }) => {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${SHOTS}/jobs-list.png`, fullPage: false });
 
-  // A finished job, with its aggregated verdict and per-source tabs.
-  await page.locator('tbody tr').first().click();
-  await expect(page.getByRole('tab', { name: 'Overview' })).toBeVisible();
+  // A finished job, with its aggregated verdict and its sources.
+  await page.locator('tbody tr', { hasText: 'example.com' }).click();
+  await expect(page.getByText('Aggregated verdict')).toBeVisible();
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${SHOTS}/job-detail.png`, fullPage: false });
 

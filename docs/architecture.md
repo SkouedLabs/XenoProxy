@@ -1,6 +1,6 @@
 # Architecture
 
-[Documentation](README.md) · [Functional specification](specification.md) · [Development](development.md)
+[Documentation](README.md) · [Development](development.md)
 
 ```mermaid
 flowchart LR

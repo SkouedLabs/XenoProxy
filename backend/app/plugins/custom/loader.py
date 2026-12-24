@@ -141,8 +141,8 @@ def load_plugin(directory: Path) -> LoadedPlugin:
             )
 
         plugin_class = _import_plugin(directory, manifest)
-        plugin_class.is_custom = True  # type: ignore[attr-defined]
-        plugin_class.plugin_version = manifest.version  # type: ignore[attr-defined]
+        plugin_class.is_custom = True
+        plugin_class.plugin_version = manifest.version
         registry[manifest.name] = plugin_class
 
         entry.plugin_name = manifest.name

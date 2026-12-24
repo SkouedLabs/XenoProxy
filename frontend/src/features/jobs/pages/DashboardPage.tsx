@@ -19,6 +19,7 @@ import { JobStatusBadge, VERDICT_FILL, VERDICT_RAIL, VerdictBadge } from '@/comp
 import { Author } from '../components/Author';
 import { ApiError } from '@/lib/api-client';
 import { formatNumber, formatRelative } from '@/lib/format';
+import { fill, strings } from '@/lib/i18n';
 import type { Verdict } from '@/lib/types';
 import { jobsApi } from '../api';
 
@@ -49,7 +50,7 @@ function VerdictBar({
   total: number;
 }) {
   if (total === 0) {
-    return <p className="text-sm text-muted">No job has been run yet.</p>;
+    return <p className="text-sm text-muted">{strings.dashboardPage.noJobHasBeenRunYet}</p>;
   }
   return (
     <div>
@@ -96,7 +97,10 @@ export function DashboardPage() {
   if (statsQuery.isLoading) {
     return (
       <div>
-        <PageHeader breadcrumb={['Home', 'Dashboard']} title="Dashboard" />
+        <PageHeader
+          breadcrumb={[strings.common.home, strings.dashboardPage.dashboard]}
+          title={strings.dashboardPage.dashboard}
+        />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <Skeleton key={index} className="h-24 rounded-lg" />
@@ -112,7 +116,7 @@ export function DashboardPage() {
         message={
           statsQuery.error instanceof ApiError
             ? statsQuery.error.message
-            : 'The dashboard could not be loaded.'
+            : strings.dashboardPage.theDashboardCouldNotBeLoaded
         }
         onRetry={() => void statsQuery.refetch()}
       />
@@ -130,33 +134,37 @@ export function DashboardPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Home', 'Dashboard']}
-        title="Dashboard"
-        description="Team activity and the quota saved by the report cache."
+        breadcrumb={[strings.common.home, strings.dashboardPage.dashboard]}
+        title={strings.dashboardPage.dashboard}
+        description={strings.dashboardPage.teamActivityAndTheQuotaSavedByThe}
         actions={
           <Button
             onClick={() => navigate('/jobs')}
             icon={<Layers className="h-4 w-4" aria-hidden />}
           >
-            All jobs
+            {strings.dashboardPage.allJobs}
           </Button>
         }
       />
 
       <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
-          label="Jobs total"
+          label={strings.dashboardPage.jobsTotal}
           value={formatNumber(total)}
-          hint={`${formatNumber(statuses.RUNNING ?? 0)} running now`}
+          hint={fill(strings.dashboardPage.runningRunningNow, {
+            running: formatNumber(statuses.RUNNING ?? 0),
+          })}
           icon={<Activity className="h-4 w-4" aria-hidden />}
           onClick={() => navigate('/jobs')}
         />
         <Stat
-          label="Malicious"
+          label={strings.common.malicious}
           value={formatNumber(verdicts.malicious ?? 0)}
           hint={
             total > 0
-              ? `${Math.round(((verdicts.malicious ?? 0) / total) * 100)}% of all jobs`
+              ? fill(strings.dashboardPage.maliciousOfAllJobs, {
+                  malicious: Math.round(((verdicts.malicious ?? 0) / total) * 100),
+                })
               : undefined
           }
           tone="danger"
@@ -164,17 +172,17 @@ export function DashboardPage() {
           onClick={() => navigate('/jobs?verdict=malicious')}
         />
         <Stat
-          label="Suspicious"
+          label={strings.common.suspicious}
           value={formatNumber(verdicts.suspicious ?? 0)}
-          hint="Worth a second look"
+          hint={strings.dashboardPage.worthASecondLook}
           tone="warning"
           icon={<TriangleAlert className="h-4 w-4" aria-hidden />}
           onClick={() => navigate('/jobs?verdict=suspicious')}
         />
         <Stat
-          label="Clean"
+          label={strings.common.clean}
           value={formatNumber(verdicts.clean ?? 0)}
-          hint="No source raised anything"
+          hint={strings.dashboardPage.noSourceRaisedAnything}
           tone="success"
           icon={<CircleCheck className="h-4 w-4" aria-hidden />}
           onClick={() => navigate('/jobs?verdict=clean')}
@@ -183,8 +191,8 @@ export function DashboardPage() {
 
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
         <Card
-          title="Verdict distribution"
-          description="Across every job the team can see."
+          title={strings.dashboardPage.verdictDistribution}
+          description={strings.dashboardPage.acrossEveryJobTheTeamCanSee}
           icon={<Layers className="h-4 w-4" aria-hidden />}
         >
           <VerdictBar counts={verdicts} total={total} />
@@ -194,33 +202,34 @@ export function DashboardPage() {
               className="mt-4 flex items-center gap-2 rounded-lg border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning transition-colors duration-fast ease-out hover:border-warning"
             >
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              {formatNumber(statuses.PARTIAL_FAILURE ?? 0)} job(s) finished with at least one source
-              failing.
+              {fill(strings.dashboardPage.partialfailureJobSFinishedWithAt, {
+                partialfailure: formatNumber(statuses.PARTIAL_FAILURE ?? 0),
+              })}
             </Link>
           ) : null}
         </Card>
 
         <Card
-          title="Quota saved"
-          description="Every cached report is one external API call that was not spent."
+          title={strings.dashboardPage.quotaSaved}
+          description={strings.dashboardPage.everyCachedReportIsOneExternalApi}
           icon={<Database className="h-4 w-4" aria-hidden />}
         >
           <div className="flex items-end justify-between gap-4">
             <div>
               <p className="text-3xl font-semibold tabular text-info">{ratio}%</p>
-              <p className="mt-1 text-xs text-muted">served from the cache</p>
+              <p className="mt-1 text-xs text-muted">{strings.dashboardPage.servedFromTheCache}</p>
             </div>
             <p className="text-right text-xs text-muted">
               <span className="block text-sm font-medium tabular text-content">
                 {formatNumber(cached)} / {formatNumber(reports)}
               </span>
-              reports stored
+              {strings.dashboardPage.reportsStored}
             </p>
           </div>
           <div
             className="mt-3 h-2.5 overflow-hidden rounded-pill bg-surface-sunken"
             role="img"
-            aria-label={`${ratio}% of reports served from the cache`}
+            aria-label={fill(strings.dashboardPage.ratioOfReportsServedFromTheCache, { ratio })}
           >
             <span
               className="block h-full rounded-pill bg-gradient-to-r from-accent-from to-accent-to transition-[width] duration-slow ease-out"
@@ -231,7 +240,7 @@ export function DashboardPage() {
       </div>
 
       <Card
-        title="Latest jobs"
+        title={strings.dashboardPage.latestJobs}
         icon={<Activity className="h-4 w-4" aria-hidden />}
         actions={
           <Button
@@ -240,7 +249,7 @@ export function DashboardPage() {
             onClick={() => navigate('/jobs')}
             trailing={<ArrowRight className="h-3.5 w-3.5" aria-hidden />}
           >
-            View all
+            {strings.dashboardPage.viewAll}
           </Button>
         }
         bodyClassName="p-0"
@@ -254,11 +263,11 @@ export function DashboardPage() {
         ) : (recentQuery.data?.items ?? []).length === 0 ? (
           <EmptyState
             icon={<Activity className="h-5 w-5" aria-hidden />}
-            title="Nothing has run yet"
-            description="The jobs the team submits appear here."
+            title={strings.dashboardPage.nothingHasRunYet}
+            description={strings.dashboardPage.theJobsTheTeamSubmitsAppearHere}
             action={
               <Button variant="primary" onClick={() => navigate('/scan')}>
-                New scan
+                {strings.common.newScan}
               </Button>
             }
           />
@@ -270,11 +279,11 @@ export function DashboardPage() {
               className="grid items-center gap-3 border-b border-border py-2 pl-4 pr-4 text-[11px] font-medium text-faint"
               style={{ gridTemplateColumns: ROW_COLUMNS }}
             >
-              <span>Observable</span>
-              <span className="hidden md:block">Requested by</span>
-              <span>Verdict</span>
-              <span>Status</span>
-              <span className="hidden text-left sm:block">Created</span>
+              <span>{strings.common.observable}</span>
+              <span className="hidden md:block">{strings.dashboardPage.requestedBy}</span>
+              <span>{strings.common.verdict}</span>
+              <span>{strings.dashboardPage.status}</span>
+              <span className="hidden text-left sm:block">{strings.dashboardPage.created}</span>
             </li>
             {(recentQuery.data?.items ?? []).map((job) => (
               <li key={job.id} className="border-b border-border-subtle last:border-0">
@@ -289,7 +298,7 @@ export function DashboardPage() {
                   />
                   <span
                     className="min-w-0 truncate font-mono text-xs group-hover:text-primary"
-                    title={job.file_name ? job.observable_value : undefined}
+                    title={job.observable_value}
                   >
                     {job.file_name ?? job.observable_value}
                   </span>

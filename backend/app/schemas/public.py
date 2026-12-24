@@ -5,10 +5,12 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class PublicSubmissionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     value: str = Field(min_length=1, max_length=2048, description="An IP, domain, URL or hash")
 
 

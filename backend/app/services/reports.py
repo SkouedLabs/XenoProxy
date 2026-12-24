@@ -142,7 +142,7 @@ def _kind(value: Any) -> Any:
 
 
 async def load_report(
-    session: AsyncSession, visible: Select[tuple[Job]], job_id: uuid.UUID, plugin_name: str
+    session: AsyncSession, visible: Select[Job], job_id: uuid.UUID, plugin_name: str
 ) -> PluginReport:
     """One report of a job the caller may see."""
     job = (await session.execute(visible.where(Job.id == job_id))).scalar_one_or_none()
@@ -204,7 +204,7 @@ def _validate_json_path(expression: str) -> str:
 
 async def search(
     session: AsyncSession,
-    visible: Select[tuple[Job]],
+    visible: Select[Job],
     *,
     plugin_name: str | None = None,
     plugin_type: PluginKind | None = None,
@@ -260,7 +260,9 @@ async def search(
             # Unindexed by nature: the payload is serialised to compare it. It
             # is offered anyway because it answers "this string is in there
             # somewhere" without knowing the provider's shape.
-            statement = statement.where(cast(PluginReport.raw_output, Text).ilike(f"%{needle}%"))
+            statement = statement.where(
+                cast(PluginReport.raw_output, Text).icontains(needle, autoescape=True)
+            )
 
     bounded = max(1, min(limit, MAX_ROWS))
     try:
@@ -315,7 +317,7 @@ def _db_reason(exc: DBAPIError) -> str:
 
 
 async def inventory(
-    session: AsyncSession, visible: Select[tuple[Job]], job_id: uuid.UUID
+    session: AsyncSession, visible: Select[Job], job_id: uuid.UUID
 ) -> list[dict[str, Any]]:
     """What a job has to read, and how large each piece is.
 

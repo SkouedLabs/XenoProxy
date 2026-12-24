@@ -94,8 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // `permissions` is optional-chained as well: a payload that lost it must
       // deny access, not crash the whole interface.
       can: (permission) => Boolean(user?.permissions?.includes(permission)),
-      signIn: async (username, password) =>
-        signInMutation.mutateAsync({ username, password }),
+      signIn: async (username, password) => signInMutation.mutateAsync({ username, password }),
       completeMfa: async (challengeToken, code) =>
         mfaMutation.mutateAsync({ challenge_token: challengeToken, code }),
       refresh: async () => {

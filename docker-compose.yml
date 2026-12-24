@@ -2,10 +2,8 @@
 #
 # A clean clone starts with `docker compose up -d` alone: the init service
 # generates every secret into a named volume, so there is no .env to write and no
-# credential in this file. Only the proxy publishes a port to the network — the
-# frontend and the API publish one each on 127.0.0.1, for a host reverse proxy;
-# the database network
-# is internal.
+# credential in this file. The proxy, the frontend and the API publish one port
+# each, on 127.0.0.1; the database network is internal.
 
 name: xenoproxy
 
@@ -23,106 +21,51 @@ x-hardening: &hardening
 
 services:
   secrets-init:
-    image: python:3.13-alpine3.22
+    # One-shot. Generates every secret into the `secrets` volume, which no other
+    # service mounts, then gives each service a volume with only what it reads.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: skouedlabs/xenoproxy-backend:${XENOPROXY_VERSION:-latest}
     container_name: xenoproxy-secrets-init
-    user: "0:0"
-    command:
-      - python
-      - -I
-      - -c
-      - |
-        import base64, os, pathlib, secrets, stat
-        # Each secret stays mode 0600. Where two services need the same value under
-        # different uids, it is written once per owner rather than widened to 0640,
-        # because the containers share no group.
-        BACKEND_UID = 10001
-        POSTGRES_UID = 999
-        REDIS_UID = 999
-        # The screenshot image runs its browser as this account.
-        CAPTURE_UID = 1000
-        target = pathlib.Path('/run/secrets')
-        target.mkdir(parents=True, exist_ok=True)
-        os.chmod(target, 0o755)
-        plan = {
-            'admin_password': (lambda: secrets.token_urlsafe(18), BACKEND_UID),
-            'db_password': (lambda: secrets.token_urlsafe(32), BACKEND_UID),
-            'secret_key': (lambda: secrets.token_urlsafe(48), BACKEND_UID),
-            'master_key': (lambda: base64.b64encode(secrets.token_bytes(32)).decode(), BACKEND_UID),
-            'redis_password': (lambda: secrets.token_urlsafe(32), BACKEND_UID),
-            'capture_token': (lambda: secrets.token_urlsafe(32), BACKEND_UID),
-        }
-        values = {}
-        for name, (generate, owner) in plan.items():
-            path = target / name
-            if not path.exists() or not path.read_text().strip():
-                path.write_text(generate())
-                print(f'generated {name}', flush=True)
-            values[name] = path.read_text().strip()
-            os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
-            os.chown(path, owner, owner)
-        # The database server reads its own copy as its own uid.
-        pg_copy = target / 'db_password.postgres'
-        pg_copy.write_text(values['db_password'])
-        os.chmod(pg_copy, stat.S_IRUSR | stat.S_IWUSR)
-        os.chown(pg_copy, POSTGRES_UID, POSTGRES_UID)
-        # The screenshot service reads the shared token as its own uid.
-        capture_copy = target / 'capture_token.screenshot'
-        capture_copy.write_text(values['capture_token'])
-        os.chmod(capture_copy, stat.S_IRUSR | stat.S_IWUSR)
-        os.chown(capture_copy, CAPTURE_UID, CAPTURE_UID)
-        # The queue reads its password from a config file rather than from a
-        # command line argument, so it never appears in the process table.
-        redis_conf = target / 'redis.conf'
-        redis_conf.write_text(
-            'save ""\n'
-            'appendonly no\n'
-            'maxmemory 256mb\n'
-            'maxmemory-policy allkeys-lru\n'
-            'protected-mode no\n'
-            f'requirepass {values["redis_password"]}\n'
-        )
-        os.chmod(redis_conf, stat.S_IRUSR | stat.S_IWUSR)
-        os.chown(redis_conf, REDIS_UID, REDIS_UID)
-        redis_pw = target / 'redis_password.queue'
-        redis_pw.write_text(values['redis_password'])
-        os.chmod(redis_pw, stat.S_IRUSR | stat.S_IWUSR)
-        os.chown(redis_pw, REDIS_UID, REDIS_UID)
-        # The plugins volume is created root-owned, so the API could not write an
-        # uploaded plugin into it without this.
-        plugins = pathlib.Path('/srv/plugins')
-        plugins.mkdir(parents=True, exist_ok=True)
-        os.chown(plugins, BACKEND_UID, BACKEND_UID)
-        os.chmod(plugins, 0o750)
-        uploads = pathlib.Path('/srv/uploads')
-        uploads.mkdir(parents=True, exist_ok=True)
-        os.chown(uploads, BACKEND_UID, BACKEND_UID)
-        os.chmod(uploads, 0o750)
-        yara_rules = pathlib.Path('/srv/yara_rules')
-        (yara_rules / 'custom').mkdir(parents=True, exist_ok=True)
-        for path in [yara_rules, yara_rules / 'custom']:
-            os.chown(path, BACKEND_UID, BACKEND_UID)
-            os.chmod(path, 0o750)
-        score_lists = pathlib.Path('/srv/score_lists')
-        (score_lists / 'import').mkdir(parents=True, exist_ok=True)
-        for path in [score_lists, score_lists / 'import']:
-            os.chown(path, BACKEND_UID, BACKEND_UID)
-            os.chmod(path, 0o750)
-        print('secrets ready', flush=True)
+    command: ["init-secrets"]
     volumes:
-      - secrets:/run/secrets
+      - secrets:/vault
+      - secrets_backend:/out/backend
+      - secrets_migrate:/out/migrate
+      - secrets_database:/out/database
+      - secrets_queue:/out/queue
+      - secrets_screenshot:/out/screenshot
       - plugins:/srv/plugins
       - uploads:/srv/uploads
       - yara_rules:/srv/yara_rules
       - score_lists:/srv/score_lists
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    network_mode: none
+    healthcheck:
+      disable: true
+    mem_limit: 256m
+    pids_limit: 64
+    <<: *hardening
+    # Root, with the three rights it takes to hand files to the other accounts.
+    user: "0:0"
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
     restart: "no"
 
   database:
-    image: postgres:17.6-alpine
+    build:
+      context: ./deploy/images
+      target: database
+    image: skouedlabs/xenoproxy-database:${XENOPROXY_VERSION:-latest}
     container_name: xenoproxy-database
+    user: "70:70"
     depends_on:
       secrets-init:
         condition: service_completed_successfully
     environment:
+      # This role owns the schema. Only the `migrate` service and the backup
+      # command use it; the application has its own.
       POSTGRES_DB: xenoproxy
       POSTGRES_USER: xenoproxy_app
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password.postgres
@@ -147,13 +90,22 @@ services:
       - max_connections=80
       - -c
       - shared_buffers=256MB
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/run/secrets/db_server.crt
+      - -c
+      - ssl_key_file=/run/secrets/db_server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - hba_file=/run/secrets/pg_hba.conf
     volumes:
       - database:/var/lib/postgresql/data
-      - secrets:/run/secrets:ro
+      - secrets_database:/run/secrets:ro
     tmpfs:
       - /tmp:size=64m,mode=1777
-      - /run:size=16m,mode=0755
-      - /var/run/postgresql:size=16m,mode=0755
+      - /var/run/postgresql:size=16m,mode=1777
     networks: [data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U xenoproxy_app -d xenoproxy"]
@@ -161,18 +113,15 @@ services:
       timeout: 5s
       retries: 12
       start_period: 30s
-    cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
-    security_opt:
-      - no-new-privileges:true
-    ulimits:
-      core: 0
     mem_limit: 1g
     pids_limit: 256
-    restart: unless-stopped
+    <<: *hardening
 
   queue:
-    image: redis:8.2-alpine
+    build:
+      context: ./deploy/images
+      target: queue
+    image: skouedlabs/xenoproxy-queue:${XENOPROXY_VERSION:-latest}
     container_name: xenoproxy-queue
     user: "999:999"
     depends_on:
@@ -181,7 +130,7 @@ services:
     command: ["redis-server", "/run/secrets/redis.conf"]
     networks: [data]
     volumes:
-      - secrets:/run/secrets:ro
+      - secrets_queue:/run/secrets:ro
     tmpfs:
       - /tmp:size=16m
       - /data:size=64m
@@ -195,6 +144,39 @@ services:
     mem_limit: 320m
     pids_limit: 128
     <<: *hardening
+
+  migrate:
+    # One-shot. Applies the migrations as the schema owner, then creates or
+    # realigns the restricted role the API and the worker connect with.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: skouedlabs/xenoproxy-backend:${XENOPROXY_VERSION:-latest}
+    container_name: xenoproxy-migrate
+    command: ["migrate"]
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      BACKEND_ENVIRONMENT: production
+      BACKEND_DB_HOST: database
+      BACKEND_DB_NAME: xenoproxy
+      BACKEND_DB_USER: xenoproxy_app
+      BACKEND_DB_PASSWORD_FILE: /run/secrets/db_password
+      BACKEND_DB_SSL_CA_FILE: /run/secrets/db_ca.crt
+      BACKEND_DB_RUNTIME_USER: xenoproxy_runtime
+      BACKEND_DB_RUNTIME_PASSWORD_FILE: /run/secrets/db_runtime_password
+    volumes:
+      - secrets_migrate:/run/secrets:ro
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    networks: [data]
+    healthcheck:
+      disable: true
+    mem_limit: 512m
+    pids_limit: 64
+    <<: *hardening
+    restart: "no"
 
   api:
     build:
@@ -212,17 +194,20 @@ services:
     depends_on:
       database:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       queue:
         condition: service_healthy
     environment:
       BACKEND_ENVIRONMENT: production
-      BACKEND_LOG_LEVEL: INFO
+      BACKEND_LOG_LEVEL: ${BACKEND_LOG_LEVEL:-INFO}
       BACKEND_PUBLIC_URL: ${BACKEND_PUBLIC_URL:-http://localhost:8099}
       BACKEND_DOCS_ENABLED: "false"
       BACKEND_DB_HOST: database
       BACKEND_DB_NAME: xenoproxy
-      BACKEND_DB_USER: xenoproxy_app
-      BACKEND_DB_PASSWORD_FILE: /run/secrets/db_password
+      BACKEND_DB_USER: xenoproxy_runtime
+      BACKEND_DB_PASSWORD_FILE: /run/secrets/db_runtime_password
+      BACKEND_DB_SSL_CA_FILE: /run/secrets/db_ca.crt
       BACKEND_REDIS_HOST: queue
       BACKEND_REDIS_PASSWORD_FILE: /run/secrets/redis_password
       BACKEND_SECRET_KEY_FILE: /run/secrets/secret_key
@@ -243,7 +228,7 @@ services:
       # `docker inspect`, which the generated one is not.
       BACKEND_BOOTSTRAP_ADMIN_USERNAME: ${XENOPROXY_ADMIN_USERNAME:-admin}
       BACKEND_BOOTSTRAP_ADMIN_PASSWORD: ${XENOPROXY_ADMIN_PASSWORD:-}
-      BACKEND_BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+      BACKEND_BOOTSTRAP_ADMIN_PASSWORD_FILE: ${BACKEND_BOOTSTRAP_ADMIN_PASSWORD_FILE:-/run/secrets/admin_password}
       # Two-factor policy. Left unset, both stay editable in Admin, Settings.
       # Give either one a value here, or in a .env beside this file, to pin it:
       # the interface then shows it read-only. This is the way out of the
@@ -255,19 +240,60 @@ services:
       # leaving it alone is not the same as setting it to an empty value.
       BACKEND_REQUIRE_MFA_FOR_ALL:
       BACKEND_REQUIRE_MFA_FOR_ADMINS:
-      BACKEND_TRUSTED_PROXY_COUNT: "1"
+      # The same form for the other optional settings, described in .env.example.
+      BACKEND_SESSION_IDLE_MINUTES:
+      BACKEND_SESSION_ABSOLUTE_HOURS:
+      BACKEND_PROXY_AUTH_ENABLED:
+      BACKEND_PROXY_AUTH_USER_HEADER:
+      BACKEND_PROXY_AUTH_EMAIL_HEADER:
+      BACKEND_PROXY_AUTH_GROUPS_HEADER:
+      BACKEND_OIDC_ENABLED:
+      BACKEND_OIDC_ISSUER:
+      BACKEND_OIDC_CLIENT_ID:
+      BACKEND_OIDC_CLIENT_SECRET_FILE:
+      BACKEND_OIDC_SCOPES:
+      BACKEND_OIDC_ADMIN_GROUP:
+      BACKEND_OIDC_AUTO_PROVISION:
+      BACKEND_LDAP_ENABLED:
+      BACKEND_LDAP_LABEL:
+      BACKEND_LDAP_SERVER_URL:
+      BACKEND_LDAP_START_TLS:
+      BACKEND_LDAP_TIMEOUT:
+      BACKEND_LDAP_BIND_DN:
+      BACKEND_LDAP_BIND_PASSWORD_FILE:
+      BACKEND_LDAP_USER_BASE_DN:
+      BACKEND_LDAP_USER_FILTER:
+      BACKEND_LDAP_USERNAME_ATTR:
+      BACKEND_LDAP_DISPLAY_NAME_ATTR:
+      BACKEND_LDAP_EMAIL_ATTR:
+      BACKEND_LDAP_GROUP_MODE:
+      BACKEND_LDAP_GROUP_BASE_DN:
+      BACKEND_LDAP_GROUP_FILTER:
+      BACKEND_LDAP_GROUP_NAME_ATTR:
+      BACKEND_LDAP_ADMIN_GROUP:
+      BACKEND_LDAP_AUTO_PROVISION:
+      BACKEND_CORS_ORIGINS:
+      BACKEND_MAX_BODY_BYTES:
+      BACKEND_PLUGINS_UPLOAD_ENABLED:
+      BACKEND_HIBP_PASSWORDS_ENABLED:
+      BACKEND_ANALYZER_DEFAULT_TIMEOUT_SECONDS:
+      BACKEND_YARA_PULL_ENABLED:
+      BACKEND_MAX_UPLOAD_BYTES:
+      BACKEND_OUTBOUND_PROXY_URL:
+      BACKEND_CUSTOM_CA_FILE:
+      BACKEND_TRUSTED_PROXY_COUNT: ${BACKEND_TRUSTED_PROXY_COUNT:-1}
       # Public submission is switched on in Settings, section Security (off by default),
       # not by an environment variable. See docs/help/administrator.md.
-      BACKEND_ALLOW_PRIVATE_TARGETS: "false"
-      BACKEND_ANALYZER_MAX_CONCURRENCY: "8"
-      BACKEND_PLUGINS_ENABLED: "true"
+      BACKEND_ALLOW_PRIVATE_TARGETS: ${BACKEND_ALLOW_PRIVATE_TARGETS:-false}
+      BACKEND_ANALYZER_MAX_CONCURRENCY: ${BACKEND_ANALYZER_MAX_CONCURRENCY:-8}
+      BACKEND_PLUGINS_ENABLED: ${BACKEND_PLUGINS_ENABLED:-true}
       BACKEND_PLUGINS_DIR: /app/plugins
       BACKEND_UPLOADS_DIR: /app/uploads
       BACKEND_YARA_RULES_DIR: /app/yara_rules
       # Screenshots: the API only queues them; the worker calls the screenshot service.
       BACKEND_CAPTURE_ENABLED: ${XENOPROXY_CAPTURES:-false}
     volumes:
-      - secrets:/run/secrets:ro
+      - secrets_backend:/run/secrets:ro
       # Analyzer plugins. Drop a folder in here, or upload a zip from Admin,
       # Plugins. Bind-mount a host folder instead to edit plugins in place.
       - plugins:/app/plugins
@@ -304,30 +330,36 @@ services:
         condition: service_healthy
     environment:
       BACKEND_ENVIRONMENT: production
-      BACKEND_LOG_LEVEL: INFO
+      BACKEND_LOG_LEVEL: ${BACKEND_LOG_LEVEL:-INFO}
       BACKEND_DB_HOST: database
       BACKEND_DB_NAME: xenoproxy
-      BACKEND_DB_USER: xenoproxy_app
-      BACKEND_DB_PASSWORD_FILE: /run/secrets/db_password
+      BACKEND_DB_USER: xenoproxy_runtime
+      BACKEND_DB_PASSWORD_FILE: /run/secrets/db_runtime_password
+      BACKEND_DB_SSL_CA_FILE: /run/secrets/db_ca.crt
       BACKEND_REDIS_HOST: queue
       BACKEND_REDIS_PASSWORD_FILE: /run/secrets/redis_password
       BACKEND_SECRET_KEY_FILE: /run/secrets/secret_key
       BACKEND_MASTER_KEY_FILE: /run/secrets/master_key
-      BACKEND_ALLOW_PRIVATE_TARGETS: "false"
-      BACKEND_ANALYZER_MAX_CONCURRENCY: "8"
-      BACKEND_PLUGINS_ENABLED: "true"
+      BACKEND_ALLOW_PRIVATE_TARGETS: ${BACKEND_ALLOW_PRIVATE_TARGETS:-false}
+      BACKEND_ANALYZER_MAX_CONCURRENCY: ${BACKEND_ANALYZER_MAX_CONCURRENCY:-8}
+      BACKEND_PLUGINS_ENABLED: ${BACKEND_PLUGINS_ENABLED:-true}
       BACKEND_PLUGINS_DIR: /app/plugins
       BACKEND_UPLOADS_DIR: /app/uploads
       BACKEND_YARA_RULES_DIR: /app/yara_rules
       BACKEND_CAPTURE_ENABLED: ${XENOPROXY_CAPTURES:-false}
       BACKEND_CAPTURE_SERVICE_URL: http://screenshot:8080
       BACKEND_CAPTURE_TOKEN_FILE: /run/secrets/capture_token
-      # Set these to reach the internet through a corporate proxy, and mount the
-      # internal certificate authority instead of disabling verification.
-      # BACKEND_OUTBOUND_PROXY_URL: http://proxy.internal:3128
-      # BACKEND_CUSTOM_CA_FILE: /etc/ssl/internal/ca-bundle.crt
+      # Passed through only when set in .env. To reach the internet through a corporate
+      # proxy, set the first and mount the certificate authority the second names,
+      # instead of disabling verification.
+      BACKEND_OUTBOUND_PROXY_URL:
+      BACKEND_CUSTOM_CA_FILE:
+      BACKEND_PUBLIC_URL: ${BACKEND_PUBLIC_URL:-http://localhost:8099}
+      BACKEND_ANALYZER_DEFAULT_TIMEOUT_SECONDS:
+      BACKEND_YARA_PULL_ENABLED:
+      BACKEND_MAX_UPLOAD_BYTES:
     volumes:
-      - secrets:/run/secrets:ro
+      - secrets_backend:/run/secrets:ro
       - plugins:/app/plugins:ro
       - uploads:/app/uploads:ro
       # Written by a ruleset pull, which only the worker can do (it alone has an
@@ -371,7 +403,7 @@ services:
       CAPTURE_CONCURRENCY: "2"
       CAPTURE_ALLOW_PLAIN_HTTP: "false"
     volumes:
-      - secrets:/run/secrets:ro
+      - secrets_screenshot:/run/secrets:ro
     tmpfs:
       - /tmp:size=512m,mode=1777
     # Chromium uses shared memory for its tabs; the default 64 MB is too small.
@@ -398,7 +430,10 @@ services:
     <<: *hardening
 
   proxy:
-    image: nginxinc/nginx-unprivileged:1.31-alpine-slim
+    build:
+      context: ./deploy/images
+      target: proxy
+    image: skouedlabs/xenoproxy-proxy:${XENOPROXY_VERSION:-latest}
     container_name: xenoproxy-proxy
     depends_on:
       api:
@@ -406,7 +441,9 @@ services:
       frontend:
         condition: service_healthy
     ports:
-      - "8099:8080"
+      # Loopback by default, because this port is plain HTTP. Set XENOPROXY_BIND
+      # to a LAN address once nginx.conf serves TLS.
+      - "${XENOPROXY_BIND:-127.0.0.1}:8099:8080"
     volumes:
       - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     networks: [edge]
@@ -444,7 +481,13 @@ networks:
 
 volumes:
   database:
+  # The vault: mounted by secrets-init only. The others are per-service extracts.
   secrets:
+  secrets_backend:
+  secrets_migrate:
+  secrets_database:
+  secrets_queue:
+  secrets_screenshot:
   plugins:
   uploads:
   crypto_intel:

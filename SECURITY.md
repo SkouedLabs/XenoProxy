@@ -68,3 +68,6 @@ that denies process creation — the runtime image carries no shell to execute a
 
 What is covered, what is hardened by design and what is left to the operator is written down in
 [Security](docs/security.md) and [Threat model](docs/threat-model.md).
+
+Every instance serves the contact above at `/.well-known/security.txt`. Its `Expires` date must be
+moved forward at least once a year, in `frontend/public/.well-known/security.txt`.

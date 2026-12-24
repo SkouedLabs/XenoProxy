@@ -24,6 +24,7 @@ from typing import Any, ClassVar
 from urllib.parse import quote
 
 from app.core import http_client
+from app.core.json_values import as_dict
 from app.models.job import ObservableType, Tlp, Verdict
 from app.plugins.analyzer.dns_records import _age_in_days
 from app.plugins.base.analyzer import BaseAnalyzer
@@ -127,8 +128,8 @@ def summarise(body: dict[str, Any]) -> dict[str, Any]:
     rdap_ok, rdap, rdap_error = _block(body, "rdap")
     whois_ok, whois, whois_error = _block(body, "whois")
 
-    summary = rdap.get("summary") if isinstance(rdap.get("summary"), dict) else {}
-    parsed = whois.get("parsed") if isinstance(whois.get("parsed"), dict) else {}
+    summary = as_dict(rdap.get("summary"))
+    parsed = as_dict(whois.get("parsed"))
 
     events: dict[str, str] = {}
     for event in summary.get("events") or []:

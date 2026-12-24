@@ -14,6 +14,7 @@ import { useAuth } from '@/app/auth-context';
 import { Button, ErrorBanner, Field, Input } from '@/components/ui';
 import { LogoLockup, LogoMark } from '@/components/ui/Logo';
 import { ApiError } from '@/lib/api-client';
+import { fill, rich, strings } from '@/lib/i18n';
 
 interface Failure {
   message: string;
@@ -32,18 +33,18 @@ function describe(caught: unknown, fallback: string): Failure {
 const CAPABILITIES = [
   {
     icon: <Radar className="h-4 w-4" aria-hidden />,
-    title: 'Queried in parallel',
-    body: 'One observable, queried across your reputation, exposure and sandbox providers in parallel.',
+    title: strings.loginPage.queriedInParallel,
+    body: strings.loginPage.oneObservableQueriedAcrossYour,
   },
   {
     icon: <Database className="h-4 w-4" aria-hidden />,
-    title: 'Quota kept',
-    body: 'A shared cache means the team never spends the same paid lookup twice.',
+    title: strings.loginPage.quotaKept,
+    body: strings.loginPage.aSharedCacheMeansTheTeamNeverSpends,
   },
   {
     icon: <GitBranch className="h-4 w-4" aria-hidden />,
-    title: 'Pivots and playbooks',
-    body: 'Follow a bad verdict to the hosting address, or run a preset pipeline in one click.',
+    title: strings.loginPage.pivotsAndPlaybooks,
+    body: strings.loginPage.followABadVerdictToTheHostingAddress,
   },
 ];
 
@@ -69,7 +70,7 @@ export function LoginPage() {
         setPassword('');
       }
     } catch (caught) {
-      setError(describe(caught, 'Sign-in failed. Try again.'));
+      setError(describe(caught, strings.loginPage.signInFailedTryAgain));
     } finally {
       setSubmitting(false);
     }
@@ -84,11 +85,11 @@ export function LoginPage() {
       const result = await completeMfa(challenge, code.trim());
       if (!result.user) {
         setCode('');
-        setError({ message: 'The code was accepted but no session was opened.', requestId: '-' });
+        setError({ message: strings.loginPage.theCodeWasAcceptedButNoSessionWas, requestId: '-' });
       }
     } catch (caught) {
       setCode('');
-      setError(describe(caught, 'The code was refused. Try the next one.'));
+      setError(describe(caught, strings.loginPage.theCodeWasRefusedTryTheNextOne));
     } finally {
       setSubmitting(false);
     }
@@ -110,11 +111,12 @@ export function LoginPage() {
         <div className="relative">
           <LogoLockup size={40} />
           <p className="mt-10 max-w-md text-3xl font-semibold leading-tight">
-            The <span className="text-gradient">secure gateway</span> to global threat
-            intelligence.
+            {rich(strings.loginPage.theSpanToGlobalThreatIntelligence, {
+              span: <span className="text-gradient">{strings.loginPage.secureGateway}</span>,
+            })}
           </p>
           <p className="mt-3 max-w-md text-sm text-muted">
-            XenoProxy holds the API keys, runs the sources, and keeps the team's history in one place.
+            {strings.loginPage.xenoproxyHoldsTheApiKeysRunsThe}
           </p>
         </div>
 
@@ -134,14 +136,16 @@ export function LoginPage() {
           ))}
         </ul>
 
-        <p className="relative text-xs text-faint">XenoProxy v0.1.0 — self-hosted, no telemetry.</p>
+        <p className="relative text-xs text-faint">
+          {strings.loginPage.xenoproxyV010SelfHostedNoTelemetry}
+        </p>
       </aside>
 
       <main className="flex items-center justify-center p-5">
         <div className="w-full max-w-sm">
           <div className="mb-7 flex flex-col items-center gap-2 text-center lg:hidden">
             <LogoLockup size={40} />
-            <p className="text-xs text-muted">OSINT and threat-intelligence orchestration</p>
+            <p className="text-xs text-muted">{strings.loginPage.osintAndThreatIntelligence}</p>
           </div>
 
           {challenge ? (
@@ -151,18 +155,20 @@ export function LoginPage() {
                   <ShieldCheck className="h-5 w-5" aria-hidden />
                 </span>
                 <div>
-                  <h1 className="text-lg font-semibold">Two-factor check</h1>
+                  <h1 className="text-lg font-semibold">{strings.loginPage.twoFactorCheck}</h1>
                   <p className="text-xs text-muted">
-                    The code from your authenticator for <strong>{username}</strong>.
+                    {rich(strings.loginPage.theCodeFromYourAuthenticatorFor, {
+                      username: <strong>{username}</strong>,
+                    })}
                   </p>
                 </div>
               </div>
 
               <Field
-                label="Authentication code"
+                label={strings.loginPage.authenticationCode}
                 htmlFor="mfa-code"
                 required
-                hint="A recovery code works here too, if you no longer have the authenticator."
+                hint={strings.loginPage.aRecoveryCodeWorksHereTooIfYouNo}
               >
                 <Input
                   id="mfa-code"
@@ -194,7 +200,7 @@ export function LoginPage() {
                 loading={submitting}
                 disabled={code.trim().length < 6}
               >
-                Verify
+                {strings.loginPage.verify}
               </Button>
               <Button
                 type="button"
@@ -206,7 +212,7 @@ export function LoginPage() {
                   setError(null);
                 }}
               >
-                Start over
+                {strings.loginPage.startOver}
               </Button>
             </form>
           ) : (
@@ -214,12 +220,14 @@ export function LoginPage() {
               <div className="mb-5 flex items-center gap-3 lg:mb-6">
                 <LogoMark size={32} className="lg:hidden" />
                 <div>
-                  <h1 className="text-lg font-semibold">Sign in</h1>
-                  <p className="text-xs text-muted">Use your XenoProxy or directory account.</p>
+                  <h1 className="text-lg font-semibold">{strings.loginPage.signIn}</h1>
+                  <p className="text-xs text-muted">
+                    {strings.loginPage.useYourXenoproxyOrDirectoryAccount}
+                  </p>
                 </div>
               </div>
 
-              <Field label="Username" htmlFor="username" required>
+              <Field label={strings.loginPage.username} htmlFor="username" required>
                 <Input
                   id="username"
                   name="username"
@@ -231,7 +239,7 @@ export function LoginPage() {
                   onChange={(event) => setUsername(event.target.value)}
                 />
               </Field>
-              <Field label="Password" htmlFor="password" required>
+              <Field label={strings.common.password} htmlFor="password" required>
                 <Input
                   id="password"
                   name="password"
@@ -257,14 +265,14 @@ export function LoginPage() {
                 className="w-full"
                 loading={submitting}
               >
-                Sign in
+                {strings.loginPage.signIn}
               </Button>
 
               {methods?.oidc_enabled ? (
                 <>
                   <div className="my-4 flex items-center gap-3">
                     <span className="h-px flex-1 bg-border" aria-hidden />
-                    <span className="text-xs text-faint">or</span>
+                    <span className="text-xs text-faint">{strings.loginPage.or}</span>
                     <span className="h-px flex-1 bg-border" aria-hidden />
                   </div>
                   <a
@@ -272,13 +280,15 @@ export function LoginPage() {
                     className="flex h-11 items-center justify-center gap-2 rounded-lg border border-border bg-surface-raised text-sm font-medium shadow-sm transition-colors duration-fast ease-out hover:border-border-strong hover:bg-surface-overlay"
                   >
                     <ShieldCheck className="h-4 w-4 text-primary" aria-hidden />
-                    Sign in with {methods.oidc_label || 'single sign-on'}
+                    {fill(strings.loginPage.signInWithOidclabel, {
+                      oidclabel: methods.oidc_label || strings.loginPage.singleSignOn,
+                    })}
                   </a>
                 </>
               ) : null}
               {methods?.proxy_enabled ? (
                 <p className="mt-3 text-xs text-muted">
-                  This instance also accepts identities delegated by the reverse proxy.
+                  {strings.loginPage.thisInstanceAlsoAcceptsIdentities}
                 </p>
               ) : null}
             </form>
@@ -290,8 +300,10 @@ export function LoginPage() {
               className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-primary-border bg-primary-soft px-3.5 py-2.5 text-sm transition-colors duration-fast ease-out hover:border-primary"
             >
               <span>
-                <span className="font-medium text-primary">No account?</span>{' '}
-                <span className="text-muted">Check an IP, domain, URL or hash publicly.</span>
+                <span className="font-medium text-primary">{strings.loginPage.noAccount}</span>{' '}
+                <span className="text-muted">
+                  {strings.loginPage.checkAnIpDomainUrlOrHashPublicly}
+                </span>
               </span>
               <span className="text-primary" aria-hidden>
                 →
@@ -301,18 +313,21 @@ export function LoginPage() {
 
           <details className="mt-5 text-center">
             <summary className="cursor-pointer text-xs text-faint transition-colors duration-fast ease-out hover:text-muted">
-              First sign-in on a new instance?
+              {strings.loginPage.firstSignInOnANewInstance}
             </summary>
             <p className="mt-2 text-left text-xs leading-relaxed text-muted">
-              Read the first administrator's password with{' '}
-              <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono">
-                docker compose run --rm api admin-password
-              </code>
-              . If it is refused, reapply it with{' '}
-              <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono">
-                docker compose run --rm api reset-admin
-              </code>
-              .
+              {rich(strings.loginPage.readTheFirstAdministratorsPassword, {
+                code: (
+                  <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono">
+                    docker compose run --rm api admin-password
+                  </code>
+                ),
+                code2: (
+                  <code className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono">
+                    docker compose run --rm api reset-admin
+                  </code>
+                ),
+              })}
             </p>
           </details>
         </div>

@@ -23,6 +23,7 @@ import { LegalBanner } from '@/components/ui/LegalBanner';
 import { ObservableTypeBadge, VerdictBadge } from '@/components/ui/verdict';
 import { useLegalBanners } from '@/features/legal/useLegalBanners';
 import { ApiError, api } from '@/lib/api-client';
+import { fill, rich, strings } from '@/lib/i18n';
 import type { Verdict } from '@/lib/types';
 
 import { PublicApiDoc } from './PublicApiDoc';
@@ -70,7 +71,7 @@ const SOURCE_LABEL: Record<string, string> = {
   RUNNING: 'checking',
   SUCCESS: 'answered',
   FAILED: 'unavailable',
-  SKIPPED: 'not checked',
+  SKIPPED: strings.publicPage.notChecked,
   KILLED: 'stopped',
 };
 
@@ -133,12 +134,12 @@ function formatReset(seconds: number): string {
 
 function describe(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 404) return 'Public submission is not available on this instance.';
-    if (error.status === 403) return 'Public submission is not open to your address.';
-    if (error.status === 429) return 'You have used your allowance for this hour.';
+    if (error.status === 404) return strings.publicPage.publicSubmissionIsNotAvailableOnThis;
+    if (error.status === 403) return strings.publicPage.publicSubmissionIsNotOpenToYour;
+    if (error.status === 429) return strings.publicPage.youHaveUsedYourAllowanceForThisHour;
     return error.message;
   }
-  return 'Something went wrong. Try again.';
+  return strings.publicPage.somethingWentWrongTryAgain;
 }
 
 const KNOWN_VERDICTS = new Set<string>(['clean', 'suspicious', 'malicious']);
@@ -156,28 +157,29 @@ function StatusLine({ submission }: { submission: PublicSubmission }) {
       <p className="flex items-center gap-2 text-sm text-muted" role="status">
         <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden />
         {total === 0
-          ? 'Starting the analysis…'
-          : `Checking the sources: ${done} of ${total} answered`}
+          ? strings.publicPage.startingTheAnalysis
+          : fill(strings.publicPage.checkingTheSourcesDoneOfTotal, { done, total })}
       </p>
     );
   }
   if (submission.status === 'SUCCESS') {
     return (
       <p className="flex items-center gap-2 text-sm text-success" role="status">
-        <CheckCircle2 className="h-4 w-4" aria-hidden /> Analysis complete.
+        <CheckCircle2 className="h-4 w-4" aria-hidden /> {strings.publicPage.analysisComplete}
       </p>
     );
   }
   if (submission.status === 'KILLED' || submission.status === 'FAILED') {
     return (
       <p className="flex items-center gap-2 text-sm text-danger" role="status">
-        <XCircle className="h-4 w-4" aria-hidden /> The analysis could not finish.
+        <XCircle className="h-4 w-4" aria-hidden /> {strings.publicPage.theAnalysisCouldNotFinish}
       </p>
     );
   }
   return (
     <p className="flex items-center gap-2 text-sm text-warning" role="status">
-      <CircleAlert className="h-4 w-4" aria-hidden /> Some sources could not be reached.
+      <CircleAlert className="h-4 w-4" aria-hidden />{' '}
+      {strings.publicPage.someSourcesCouldNotBeReached}
     </p>
   );
 }
@@ -284,18 +286,20 @@ export function PublicPage() {
       <header className="glass sticky top-0 z-30 flex items-center justify-between border-b border-border px-4 py-3">
         <Link to="/public" className="flex items-center gap-2.5">
           <LogoMark size={28} />
-          <span className="text-sm font-semibold">XenoProxy</span>
+          <span className="text-sm font-semibold">{strings.common.xenoproxy}</span>
         </Link>
         {user ? (
           <Link to="/scan" className="text-sm text-muted hover:text-text">
-            {user.display_name ?? user.username} · workspace
+            {fill(strings.publicPage.displaynameWorkspace, {
+              displayname: user.display_name ?? user.username,
+            })}
           </Link>
         ) : (
           <Link
             to="/"
             className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-surface-raised"
           >
-            <LogIn size={14} aria-hidden="true" /> Sign in
+            <LogIn size={14} aria-hidden="true" /> {strings.publicPage.signIn}
           </Link>
         )}
       </header>
@@ -307,11 +311,12 @@ export function PublicPage() {
         <section className="mb-7 text-center">
           <LogoMark size={44} className="mx-auto" />
           <h1 className="mt-3.5 text-3xl font-semibold">
-            Is it <span className="text-gradient">safe</span>?
+            {rich(strings.publicPage.isItSpan, {
+              span: <span className="text-gradient">{strings.publicPage.safe}</span>,
+            })}
           </h1>
           <p className="mx-auto mt-2 max-w-xl text-sm text-muted">
-            Paste an address, a domain, a URL or a file hash. XenoProxy checks it against the
-            sources this instance makes available to the public.
+            {strings.publicPage.pasteAnAddressADomainAUrlOrAFileHash}
           </p>
 
           {blocked ? (
@@ -323,8 +328,8 @@ export function PublicPage() {
               <Input
                 value={value}
                 onChange={(event) => setValue(event.target.value)}
-                placeholder="8.8.8.8 · example.com · https://example.com/path · a file hash"
-                aria-label="Observable to check"
+                placeholder={strings.publicPage.n8888ExampleComHttpsExampleComPathA}
+                aria-label={strings.publicPage.observableToCheck}
                 maxLength={2048}
                 spellCheck={false}
                 disabled={exhausted || busy}
@@ -336,7 +341,7 @@ export function PublicPage() {
                 disabled={!value.trim() || exhausted || busy}
               >
                 <Send className="h-4 w-4" aria-hidden />
-                {submit.isPending ? 'Sending…' : 'Check'}
+                {submit.isPending ? strings.publicPage.sending : strings.publicPage.check}
               </Button>
             </form>
           )}
@@ -360,11 +365,18 @@ export function PublicPage() {
                       ))}
                     </span>
                     <span>
-                      {quota.data.remaining} of {quota.data.limit} checks left this hour
+                      {fill(strings.publicPage.remainingOfLimitChecksLeftThisHour, {
+                        remaining: quota.data.remaining,
+                        limit: quota.data.limit,
+                      })}
                     </span>
                   </div>
                   {quota.data.remaining < quota.data.limit && quota.data.reset_seconds > 0 ? (
-                    <span>renews in {formatReset(quota.data.reset_seconds)}</span>
+                    <span>
+                      {fill(strings.publicPage.renewsInResetseconds, {
+                        resetseconds: formatReset(quota.data.reset_seconds),
+                      })}
+                    </span>
                   ) : null}
                 </>
               ) : null}
@@ -374,8 +386,8 @@ export function PublicPage() {
 
         {exhausted && !blocked ? (
           <div className="mx-auto mb-6 flex max-w-2xl items-center gap-2 text-sm text-warning">
-            <Clock className="h-4 w-4" aria-hidden /> You have used this hour's checks. Come back
-            shortly.
+            <Clock className="h-4 w-4" aria-hidden />{' '}
+            {strings.publicPage.youHaveUsedThisHoursChecksComeBack}
           </div>
         ) : null}
 
@@ -388,7 +400,7 @@ export function PublicPage() {
         {result.error && !(result.error instanceof ApiError && result.error.status === 404) ? (
           <div className="mx-auto mb-6 max-w-2xl">
             <ErrorBanner
-              message="The result could not be refreshed."
+              message={strings.publicPage.theResultCouldNotBeRefreshed}
               onRetry={() => void result.refetch()}
             />
           </div>
@@ -401,7 +413,7 @@ export function PublicPage() {
             description={<ObservableTypeBadge type={data.type} />}
             actions={
               WAITING.has(data.status) ? (
-                <Badge tone="info">analysing</Badge>
+                <Badge tone="info">{strings.publicPage.analysing}</Badge>
               ) : (
                 <VerdictBadge verdict={asVerdict(data.verdict)} />
               )
@@ -411,7 +423,7 @@ export function PublicPage() {
               <StatusLine submission={data} />
               {!WAITING.has(data.status) ? (
                 <Button variant="secondary" size="sm" onClick={startOver}>
-                  Check another
+                  {strings.publicPage.checkAnother}
                 </Button>
               ) : null}
             </div>
@@ -449,10 +461,10 @@ export function PublicPage() {
           <section className="mx-auto mt-10 max-w-2xl" aria-labelledby="public-history">
             <div className="mb-2 flex items-center justify-between gap-3">
               <h2 id="public-history" className="text-sm font-medium text-muted">
-                Your recent checks
+                {strings.publicPage.yourRecentChecks}
               </h2>
               <Button variant="ghost" size="sm" onClick={clearHistory}>
-                Clear history
+                {strings.publicPage.clearHistory}
               </Button>
             </div>
             <ul className="divide-y divide-border rounded-lg border border-border bg-surface-raised">
@@ -464,7 +476,9 @@ export function PublicPage() {
                     aria-current={entry.id === submissionId ? 'true' : undefined}
                     className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm hover:bg-surface-hover focus-visible:shadow-focus focus-visible:outline-none"
                   >
-                    <span className="min-w-0 truncate font-mono">{entry.value}</span>
+                    <span className="min-w-0 truncate font-mono" title={entry.value}>
+                      {entry.value}
+                    </span>
                     <span className="shrink-0 text-xs text-muted">{formatWhen(entry.at)}</span>
                   </button>
                 </li>

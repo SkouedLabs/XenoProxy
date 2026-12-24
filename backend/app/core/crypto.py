@@ -27,6 +27,7 @@ KEY_VERSION = 1
 # rows. Do not simply rename them.
 _WRAP_INFO = b"argus/dek/v1"
 _INDEX_INFO = b"argus/blind-index/v1"
+_AUDIT_INFO = b"xenoproxy/audit-chain/v1"
 
 _hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
@@ -59,6 +60,11 @@ def _master_key() -> bytes:
 
 def _derive(info: bytes) -> bytes:
     return hmac.new(_master_key(), info, hashlib.sha256).digest()
+
+
+def audit_digest(message: str) -> str:
+    """Keyed digest of one link of the audit chain."""
+    return hmac.new(_derive(_AUDIT_INFO), message.encode(), hashlib.sha256).hexdigest()
 
 
 def seal(plaintext: str) -> SealedSecret:

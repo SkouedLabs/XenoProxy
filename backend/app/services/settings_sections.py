@@ -23,7 +23,7 @@ EMAIL_RE = re.compile(r"^[^@\s<>,;]{1,64}@[^@\s<>,;.]{1,63}(\.[^@\s<>,;.]{1,63})
 _PROXY_URL = re.compile(r"^(https?|socks5h?)://[^\s]+$")
 MAX_PROXY_PROFILES = 32
 _SERVER_URL = re.compile(r"^https?://[^\s/]+(/[^\s]*)?$")
-LDAP_URL_PATTERN = r"^ldaps?://[^\s/]+(:\d{1,5})?/?$"
+LDAP_URL_PATTERN = r"^(?i:ldaps?)://[^\s/]+(:\d{1,5})?/?$"
 
 
 class ProxyProfile(BaseModel):
@@ -270,6 +270,8 @@ class LdapSettings(BaseModel):
     group_filter: str = Field("(&(objectClass=groupOfNames)(member={user_dn}))", max_length=1024)
     group_name_attr: str = Field("cn", max_length=64)
     admin_group: str = Field("", max_length=256)
+    # Create an account on the first successful sign-in.
+    auto_provision: bool = True
 
     @field_validator("server_url")
     @classmethod
@@ -286,6 +288,12 @@ class LdapSettings(BaseModel):
         if value and value.count("(") != value.count(")"):
             raise ValueError("unbalanced parentheses in the filter")
         return value
+
+    @model_validator(mode="after")
+    def _encrypted(self) -> LdapSettings:
+        if self.server_url.lower().startswith("ldap://") and not self.start_tls:
+            raise ValueError("an ldap:// address needs StartTLS: the bind sends a password")
+        return self
 
     @property
     def configured(self) -> bool:
@@ -590,8 +598,58 @@ class LegalSettings(BaseModel):
         return self
 
 
+class InvestigationSettings(BaseModel):
+    """Investigations (experimental): relational graphs grown scan by scan.
+
+    An analyst places assets on a canvas, right-clicks one and picks a scanner; what
+    the scanner finds is added as new nodes linked to it. The menu stays hidden and
+    the routes answer 404 while this is off.
+
+    Passive scanners only read what a provider already knows (DNS, RDAP, certificate
+    logs, reputation feeds). Active scanners reach the target itself, for instance a
+    headless browser loading the page, so the target can see the instance's address.
+    Local scanners never leave the server.
+
+    The keys below open the providers that ask for an account. A graph scanner whose key
+    is empty stays listed in the menu, greyed out, with the reason.
+    """
+
+    enabled: bool = False
+    passive_scans: bool = True
+    active_scans: bool = False
+    max_nodes: int = Field(1500, ge=50, le=10000)
+    whoxy_key: str = Field("", max_length=256, title="Whoxy API key")
+    whoisxml_key: str = Field("", max_length=256, title="WhoisXML API key")
+    dehashed_key: str = Field("", max_length=256, title="DeHashed API key")
+    scamalytics_user: str = Field("", max_length=128, title="Scamalytics user name")
+    scamalytics_key: str = Field("", max_length=256, title="Scamalytics API key")
+    scamalytics_host: str = Field(
+        "api11", max_length=64, pattern=r"^[a-z0-9-]+$", title="Scamalytics API host"
+    )
+    webhook_url: str = Field(
+        "",
+        max_length=1024,
+        title="Workflow webhook URL",
+        description="An n8n (or any HTTP) workflow offered on every node. It receives the "
+        "node and answers the entities to add.",
+    )
+    webhook_token: str = Field("", max_length=512, title="Workflow webhook bearer token")
+    webhook_allow_private: bool = Field(
+        False,
+        title="Workflow webhook on a private address",
+        description="Allow the workflow URL to be on the internal network.",
+    )
+
+    @model_validator(mode="after")
+    def _webhook(self) -> InvestigationSettings:
+        if self.webhook_url and not self.webhook_url.startswith(("https://", "http://")):
+            raise ValueError("the workflow webhook must be an http or https URL")
+        return self
+
+
 SECTIONS: dict[str, type[BaseModel]] = {
     "legal": LegalSettings,
+    "investigations": InvestigationSettings,
     "network": NetworkSettings,
     "assistant": AssistantSettings,
     "oidc": OidcSettings,
@@ -606,6 +664,14 @@ SECTIONS: dict[str, type[BaseModel]] = {
 # mapping is safe to log.
 SECRET_FIELDS: dict[str, tuple[str, ...]] = {
     "legal": (),
+    "investigations": (
+        "whoxy_key",
+        "whoisxml_key",
+        "dehashed_key",
+        "scamalytics_key",
+        "webhook_url",
+        "webhook_token",
+    ),
     "network": ("proxy_password", "proxy_passwords"),
     "assistant": ("api_key", "headers"),
     "oidc": ("client_secret",),

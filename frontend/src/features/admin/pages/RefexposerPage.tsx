@@ -14,22 +14,18 @@ import { PageHeader } from '@/app/AppShell';
 import { Badge, Button, ErrorBanner, Input, Skeleton } from '@/components/ui';
 import { VERDICT_FILL, VERDICT_RAIL } from '@/components/ui/verdict';
 import { useToast } from '@/components/ui/Toast';
+import { fill, rich, strings } from '@/lib/i18n';
 import { ApiError, api } from '@/lib/api-client';
 import type { RefexposerColumn, RefexposerOverview, RefexposerVerdict } from '@/lib/types';
 
 const KEY = ['admin', 'refexposer'];
 const VERDICTS: RefexposerVerdict[] = ['unknown', 'clean', 'suspicious', 'malicious'];
-const VERDICT_LABEL: Record<RefexposerVerdict, string> = {
-  unknown: 'Unknown',
-  clean: 'Clean',
-  suspicious: 'Suspicious',
-  malicious: 'Malicious',
-};
+const VERDICT_LABEL: Record<RefexposerVerdict, string> = strings.verdict;
 const VERDICT_HINT: Record<RefexposerVerdict, string> = {
-  unknown: 'A match is context only',
-  clean: 'A match means clean (allow-list)',
-  suspicious: 'A match means suspicious',
-  malicious: 'A match means malicious (blocklist)',
+  unknown: strings.refexposerPage.aMatchIsContextOnly,
+  clean: strings.refexposerPage.aMatchMeansCleanAllowList,
+  suspicious: strings.refexposerPage.aMatchMeansSuspicious,
+  malicious: strings.refexposerPage.aMatchMeansMaliciousBlocklist,
 };
 
 interface Entry {
@@ -60,15 +56,19 @@ function FixedTagInput({
   };
   return (
     <label className="mt-3 block text-xs font-medium text-muted">
-      Tag on match{' '}
-      <span className="font-normal text-faint">
-        (added to the job and to the RefExposer node of the detection graph)
-      </span>
+      {rich(strings.refexposerPage.tagOnMatchSpan, {
+        span: (
+          <span className="font-normal text-faint">
+            {strings.refexposerPage.addedToTheJobAndToTheRefexposerNode}
+          </span>
+        ),
+      })}
+
       <Input
         value={draft}
         maxLength={80}
         disabled={disabled}
-        placeholder="e.g. customer-asset"
+        placeholder={strings.refexposerPage.eGCustomerAsset}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {
@@ -107,22 +107,31 @@ function TagColumnPicker({
   return (
     <div className="mt-3">
       <p className="mb-1.5 text-xs font-medium text-muted">
-        Tag columns{' '}
-        <span className="font-normal text-faint">
-          (a value becomes the tag column:value, a yes/no column becomes a flag)
-        </span>
+        {rich(strings.refexposerPage.tagColumnsSpan, {
+          span: (
+            <span className="font-normal text-faint">
+              {strings.refexposerPage.aValueBecomesTheTagColumnValueAYesNo}
+            </span>
+          ),
+        })}
       </p>
       {columns.isLoading ? (
         <Skeleton className="h-6" />
       ) : columns.error || !columns.data ? (
         <p className="text-xs text-muted">
-          {chosen.size > 0 ? `Tagging with: ${entry.tag_columns.join(', ')}. ` : ''}
-          The columns could not be listed.
+          {fill(strings.refexposerPage.tagcolumnsTheColumnsCouldNotBeListed, {
+            tagcolumns:
+              chosen.size > 0
+                ? fill(strings.refexposerPage.taggingWithTagcolumns, {
+                    tagcolumns: entry.tag_columns.join(', '),
+                  })
+                : '',
+          })}
         </p>
       ) : (
         <div
           role="group"
-          aria-label={`Tag columns of ${entry.name}`}
+          aria-label={fill(strings.refexposerPage.tagColumnsOfName, { name: entry.name })}
           className="flex flex-wrap gap-1.5"
         >
           {columns.data.columns.map((column) => {
@@ -156,7 +165,11 @@ function StatTile({ label, value, hint }: { label: string; value: string; hint?:
     <div className="rounded-lg border border-border bg-surface-raised px-4 py-3">
       <p className="text-xs font-medium uppercase tracking-wide text-faint">{label}</p>
       <p className="mt-1 text-lg font-semibold">{value}</p>
-      {hint ? <p className="mt-0.5 truncate text-xs text-muted">{hint}</p> : null}
+      {hint ? (
+        <p className="mt-0.5 truncate text-xs text-muted" title={hint}>
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -175,7 +188,7 @@ function VerdictPicker({
   return (
     <div
       role="group"
-      aria-label={`Verdict for a match in ${name}`}
+      aria-label={fill(strings.refexposerPage.verdictForAMatchInName, { name })}
       className="flex flex-wrap gap-1.5"
     >
       {VERDICTS.map((verdict) => {
@@ -219,8 +232,8 @@ export function RefexposerPage() {
     onSuccess: (data) => queryClient.setQueryData(KEY, data),
     onError: (error) =>
       toast.error(
-        'The watch list could not be saved',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.refexposerPage.theWatchListCouldNotBeSaved,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       ),
   });
 
@@ -265,7 +278,7 @@ export function RefexposerPage() {
     save.mutate(watched.map((entry) => (entry.id === id ? { ...entry, whitelist } : entry)));
   const setTag = (id: string, tag: string) =>
     save.mutate(watched.map((entry) => (entry.id === id ? { ...entry, tag } : entry)));
-  const setTagColumns =(id: string, tag_columns: string[]) =>
+  const setTagColumns = (id: string, tag_columns: string[]) =>
     save.mutate(watched.map((entry) => (entry.id === id ? { ...entry, tag_columns } : entry)));
   const unwatch = (id: string) => save.mutate(watched.filter((entry) => entry.id !== id));
   const watch = (entry: Entry) => save.mutate([...watched, entry]);
@@ -273,7 +286,14 @@ export function RefexposerPage() {
   if (query.isLoading) {
     return (
       <div className="mx-auto max-w-5xl">
-        <PageHeader breadcrumb={['Home', 'Admin', 'RefExposer']} title="RefExposer" />
+        <PageHeader
+          breadcrumb={[
+            strings.common.home,
+            strings.common.admin,
+            strings.refexposerPage.refexposer,
+          ]}
+          title={strings.refexposerPage.refexposer}
+        />
         <Skeleton className="h-40" />
       </div>
     );
@@ -282,12 +302,19 @@ export function RefexposerPage() {
   if (query.error || !data) {
     return (
       <div className="mx-auto max-w-5xl">
-        <PageHeader breadcrumb={['Home', 'Admin', 'RefExposer']} title="RefExposer" />
+        <PageHeader
+          breadcrumb={[
+            strings.common.home,
+            strings.common.admin,
+            strings.refexposerPage.refexposer,
+          ]}
+          title={strings.refexposerPage.refexposer}
+        />
         <ErrorBanner
           message={
             query.error instanceof ApiError
               ? query.error.message
-              : 'RefExposer could not be loaded.'
+              : strings.refexposerPage.refexposerCouldNotBeLoaded
           }
           onRetry={() => void query.refetch()}
         />
@@ -300,21 +327,22 @@ export function RefexposerPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader
-        breadcrumb={['Home', 'Admin', 'RefExposer']}
-        title="RefExposer"
-        description="Choose the referentials Xeno looks at and the verdict a match in each one gives. When several match, the most severe verdict wins."
+        breadcrumb={[strings.common.home, strings.common.admin, strings.refexposerPage.refexposer]}
+        title={strings.refexposerPage.refexposer}
+        description={strings.refexposerPage.chooseTheReferentialsXenoLooksAtAnd}
       />
 
       {!data.enabled ? (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <p>
-            The analyzer is disabled, so the watch list is not applied yet. Set its address and
-            token, then enable it in{' '}
-            <Link to="/admin/plugins" className="underline">
-              Plugins &amp; keys
-            </Link>
-            .
+            {rich(strings.refexposerPage.theAnalyzerIsDisabledSoTheWatchList, {
+              link: (
+                <Link to="/admin/plugins" className="underline">
+                  {strings.common.pluginsKeys}
+                </Link>
+              ),
+            })}
           </p>
         </div>
       ) : null}
@@ -322,7 +350,9 @@ export function RefexposerPage() {
       {data.error ? (
         <div className="mb-4">
           <ErrorBanner
-            message={`The referentials could not be listed: ${data.error}`}
+            message={fill(strings.refexposerPage.theReferentialsCouldNotBeListedError, {
+              error: data.error,
+            })}
             onRetry={() => void query.refetch()}
           />
         </div>
@@ -330,25 +360,25 @@ export function RefexposerPage() {
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         <StatTile
-          label="Analyzer"
+          label={strings.common.analyzer}
           value={data.enabled ? 'Enabled' : 'Disabled'}
-          hint={data.base_url || 'No address set'}
+          hint={data.base_url || strings.refexposerPage.noAddressSet}
         />
         <StatTile
-          label="Watched"
+          label={strings.refexposerPage.watched}
           value={`${watched.length} referential${watched.length === 1 ? '' : 's'}`}
           hint={
             unreadable > 0
-              ? `${unreadable} not readable with this token`
+              ? fill(strings.refexposerPage.unreadableNotReadableWithThisToken, { unreadable })
               : watched.length === 0
-                ? 'Every readable referential is searched'
-                : 'Only these are searched'
+                ? strings.refexposerPage.everyReadableReferentialIsSearched
+                : strings.refexposerPage.onlyTheseAreSearched
           }
         />
         <StatTile
-          label="Available"
+          label={strings.refexposerPage.available}
           value={`${data.available.length} readable`}
-          hint={data.base_url ? 'With the configured token' : undefined}
+          hint={data.base_url ? strings.refexposerPage.withTheConfiguredToken : undefined}
         />
       </div>
 
@@ -356,7 +386,7 @@ export function RefexposerPage() {
         <section aria-labelledby="refexposer-watched">
           <div className="mb-3 flex items-center justify-between">
             <h2 id="refexposer-watched" className="text-sm font-semibold">
-              Watched referentials
+              {strings.refexposerPage.watchedReferentials}
             </h2>
             <Badge>{watched.length}</Badge>
           </div>
@@ -364,11 +394,9 @@ export function RefexposerPage() {
           {watched.length === 0 ? (
             <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border-strong px-6 py-10 text-center">
               <Eye className="h-6 w-6 text-faint" aria-hidden />
-              <p className="text-sm font-medium">Nothing watched yet</p>
+              <p className="text-sm font-medium">{strings.refexposerPage.nothingWatchedYet}</p>
               <p className="max-w-sm text-xs text-muted">
-                Without a watch list the analyzer searches every referential the token can read, and
-                a match stays Unknown unless its default verdict is changed in the plugin settings.
-                Add a referential from the list on the right to narrow the search.
+                {strings.refexposerPage.withoutAWatchListTheAnalyzerSearches}
               </p>
             </div>
           ) : (
@@ -386,7 +414,9 @@ export function RefexposerPage() {
                         <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                           <span className="break-words">{entry.name || entry.id}</span>
                           {readable === false ? (
-                            <Badge tone="warning">Not readable with this token</Badge>
+                            <Badge tone="warning">
+                              {strings.refexposerPage.notReadableWithThisToken}
+                            </Badge>
                           ) : null}
                         </p>
                         <p className="mt-0.5 break-all font-mono text-xs text-muted">{entry.id}</p>
@@ -394,8 +424,10 @@ export function RefexposerPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        aria-label={`Stop watching ${entry.name}`}
-                        title="Stop watching"
+                        aria-label={fill(strings.refexposerPage.stopWatchingName, {
+                          name: entry.name,
+                        })}
+                        title={strings.refexposerPage.stopWatching}
                         icon={<Trash2 className="h-4 w-4" aria-hidden />}
                         disabled={save.isPending}
                         onClick={() => unwatch(entry.id)}
@@ -418,11 +450,7 @@ export function RefexposerPage() {
                           disabled={save.isPending}
                           onChange={(event) => setWhitelist(entry.id, event.target.checked)}
                         />
-                        <span>
-                          Override: a match lifts a Malicious verdict from the other sources to
-                          Clean. The malicious reports stay visible on the job; Suspicious and the
-                          Xeno-Score are unchanged.
-                        </span>
+                        <span>{strings.refexposerPage.overrideAMatchLiftsAMaliciousVerdict}</span>
                       </label>
                     ) : null}
                     <FixedTagInput
@@ -448,18 +476,18 @@ export function RefexposerPage() {
         <section aria-labelledby="refexposer-available">
           <div className="mb-3 flex items-center justify-between">
             <h2 id="refexposer-available" className="text-sm font-semibold">
-              Available referentials
+              {strings.refexposerPage.availableReferentials}
             </h2>
             <Badge>{candidates.length}</Badge>
           </div>
 
           {data.error ? (
             <p className="rounded-lg border border-border px-4 py-6 text-center text-sm text-muted">
-              The list is unavailable until RefExposer can be reached.
+              {strings.refexposerPage.theListIsUnavailableUntilRefexposer}
             </p>
           ) : data.available.length === 0 ? (
             <p className="rounded-lg border border-border px-4 py-6 text-center text-sm text-muted">
-              The token can read no referential yet.
+              {strings.refexposerPage.theTokenCanReadNoReferentialYet}
             </p>
           ) : (
             <>
@@ -471,8 +499,8 @@ export function RefexposerPage() {
                 <Input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Filter by name, id or category"
-                  aria-label="Filter available referentials"
+                  placeholder={strings.refexposerPage.filterByNameIdOrCategory}
+                  aria-label={strings.refexposerPage.filterAvailableReferentials}
                   className="pl-9"
                 />
               </div>
@@ -480,8 +508,8 @@ export function RefexposerPage() {
               {candidates.length === 0 ? (
                 <p className="rounded-lg border border-border px-4 py-6 text-center text-sm text-muted">
                   {search
-                    ? 'No referential matches this filter.'
-                    : 'Every available referential is watched.'}
+                    ? strings.refexposerPage.noReferentialMatchesThisFilter
+                    : strings.refexposerPage.everyAvailableReferentialIsWatched}
                 </p>
               ) : (
                 <ul className="space-y-2">
@@ -498,8 +526,10 @@ export function RefexposerPage() {
                         <p className="mt-0.5 break-all text-xs text-muted">
                           {entry.category ? `${entry.category} · ` : ''}
                           {entry.rows !== null
-                            ? `${entry.rows.toLocaleString('en-US')} rows`
-                            : 'rows unknown'}
+                            ? fill(strings.refexposerPage.rowsRows, {
+                                rows: entry.rows.toLocaleString('en-US'),
+                              })
+                            : strings.refexposerPage.rowsUnknown}
                         </p>
                       </div>
                       <Button
@@ -518,7 +548,7 @@ export function RefexposerPage() {
                           })
                         }
                       >
-                        Watch
+                        {strings.refexposerPage.watch}
                       </Button>
                     </li>
                   ))}
@@ -530,7 +560,7 @@ export function RefexposerPage() {
           {watched.length > 0 ? (
             <p className="mt-4 flex items-center gap-1.5 text-xs text-muted">
               <EyeOff className="h-3 w-3" aria-hidden />
-              Changes are saved as soon as you make them.
+              {strings.refexposerPage.changesAreSavedAsSoonAsYouMakeThem}
             </p>
           ) : null}
         </section>

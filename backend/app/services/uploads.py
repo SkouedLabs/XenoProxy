@@ -88,6 +88,9 @@ def store(payload: bytes, *, filename: str | None) -> StoredSample:
         temporary.write_bytes(payload)
         temporary.replace(target)
         logger.info("sample_stored", sha256=digest, size=len(payload))
+    else:
+        # The daily sweep spares recent files, and this one is about to be used.
+        target.touch()
 
     return StoredSample(
         sha256=digest,

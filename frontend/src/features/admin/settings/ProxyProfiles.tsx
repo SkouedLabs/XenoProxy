@@ -12,6 +12,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Badge, Button, Field, Input, Select, Toggle } from '@/components/ui';
+import { fill, strings } from '@/lib/i18n';
 import type { SectionValues } from '@/lib/types';
 import { adminApi } from '../api';
 
@@ -24,10 +25,10 @@ export const PROXY_OWNED = [
 ] as const;
 
 const SCHEMES = [
-  { value: 'socks5h', label: 'SOCKS5 (the proxy resolves names, recommended)' },
-  { value: 'socks5', label: 'SOCKS5 (names resolved here)' },
-  { value: 'http', label: 'HTTP' },
-  { value: 'https', label: 'HTTPS' },
+  { value: 'socks5h', label: strings.proxyProfiles.socks5TheProxyResolvesNames },
+  { value: 'socks5', label: strings.proxyProfiles.socks5NamesResolvedHere },
+  { value: 'http', label: strings.proxyProfiles.http },
+  { value: 'https', label: strings.proxyProfiles.https },
 ] as const;
 
 /** Captures are an analyzer of their own as far as routing goes. */
@@ -102,7 +103,8 @@ export function ProxyProfiles({
   // form starts from every stored name with an empty value (empty means keep).
   useEffect(() => {
     const seeded: Record<string, string> = {};
-    for (const name of (stored.proxy_passwords_set as string[] | undefined) ?? []) seeded[name] = '';
+    for (const name of (stored.proxy_passwords_set as string[] | undefined) ?? [])
+      seeded[name] = '';
     set('proxy_passwords', { ...seeded, ...passwords });
     // Seeded once, when the section opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -149,17 +151,15 @@ export function ProxyProfiles({
   return (
     <div className="space-y-5">
       <div>
-        <h3 className="text-sm font-medium">Proxy profiles</h3>
+        <h3 className="text-sm font-medium">{strings.proxyProfiles.proxyProfiles}</h3>
         <p className="mt-1 text-xs text-muted">
-          Each profile is a tunnel an analysis can leave through: SOCKS5 (with or without a user
-          name and password), HTTP or HTTPS. Choose below which profile is used by default and
-          which analyzers use another. SOCKS4 is not supported.
+          {strings.proxyProfiles.eachProfileIsATunnelAnAnalysisCan}
         </p>
       </div>
 
       {rows.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border-subtle p-4 text-sm text-muted">
-          No profile yet. Analyses leave directly, or through the single proxy set above.
+          {strings.proxyProfiles.noProfileYetAnalysesLeaveDirectlyOr}
         </p>
       ) : null}
 
@@ -172,20 +172,30 @@ export function ProxyProfiles({
             className="space-y-3 rounded-lg border border-border-subtle bg-surface-sunken p-4"
           >
             <legend className="flex items-center gap-2 px-1 text-xs font-medium uppercase tracking-wide text-faint">
-              {key || 'New profile'}
-              {row.red_approved ? <Badge tone="warning">RED approved</Badge> : null}
+              {key || strings.proxyProfiles.newProfile}
+              {row.red_approved ? (
+                <Badge tone="warning">{strings.proxyProfiles.redApproved}</Badge>
+              ) : null}
             </legend>
             <div className="grid gap-x-4 gap-y-1 sm:grid-cols-6">
-              <Field label="Name" htmlFor={`proxy-name-${index}`} className="sm:col-span-2">
+              <Field
+                label={strings.common.name}
+                htmlFor={`proxy-name-${index}`}
+                className="sm:col-span-2"
+              >
                 <Input
                   id={`proxy-name-${index}`}
                   value={row.name}
                   disabled={!row.isNew}
-                  placeholder="tor-exit"
+                  placeholder={strings.proxyProfiles.torExit}
                   onChange={(event) => update(index, { name: event.target.value })}
                 />
               </Field>
-              <Field label="Type" htmlFor={`proxy-scheme-${index}`} className="sm:col-span-4">
+              <Field
+                label={strings.common.type}
+                htmlFor={`proxy-scheme-${index}`}
+                className="sm:col-span-4"
+              >
                 <Select
                   id={`proxy-scheme-${index}`}
                   value={row.scheme}
@@ -198,16 +208,24 @@ export function ProxyProfiles({
                   ))}
                 </Select>
               </Field>
-              <Field label="Host" htmlFor={`proxy-host-${index}`} className="sm:col-span-4">
+              <Field
+                label={strings.proxyProfiles.host}
+                htmlFor={`proxy-host-${index}`}
+                className="sm:col-span-4"
+              >
                 <Input
                   id={`proxy-host-${index}`}
                   value={row.host}
-                  placeholder="socks.example.org"
+                  placeholder={strings.proxyProfiles.socksExampleOrg}
                   spellCheck={false}
                   onChange={(event) => update(index, { host: event.target.value })}
                 />
               </Field>
-              <Field label="Port" htmlFor={`proxy-port-${index}`} className="sm:col-span-2">
+              <Field
+                label={strings.proxyProfiles.port}
+                htmlFor={`proxy-port-${index}`}
+                className="sm:col-span-2"
+              >
                 <Input
                   id={`proxy-port-${index}`}
                   type="number"
@@ -218,22 +236,34 @@ export function ProxyProfiles({
                   onChange={(event) => update(index, { port: event.target.value })}
                 />
               </Field>
-              <Field label="User name" htmlFor={`proxy-user-${index}`} className="sm:col-span-3">
+              <Field
+                label={strings.proxyProfiles.userName}
+                htmlFor={`proxy-user-${index}`}
+                className="sm:col-span-3"
+              >
                 <Input
                   id={`proxy-user-${index}`}
                   value={row.username}
                   autoComplete="off"
-                  placeholder="Optional"
+                  placeholder={strings.proxyProfiles.optional}
                   onChange={(event) => update(index, { username: event.target.value })}
                 />
               </Field>
-              <Field label="Password" htmlFor={`proxy-pass-${index}`} className="sm:col-span-3">
+              <Field
+                label={strings.common.password}
+                htmlFor={`proxy-pass-${index}`}
+                className="sm:col-span-3"
+              >
                 <Input
                   id={`proxy-pass-${index}`}
                   type="password"
                   autoComplete="new-password"
                   value={passwords[key] ?? ''}
-                  placeholder={hasPassword ? 'Stored, enter a new value to replace it' : 'Optional'}
+                  placeholder={
+                    hasPassword
+                      ? strings.proxyProfiles.storedEnterANewValueToReplaceIt
+                      : strings.proxyProfiles.optional
+                  }
                   onChange={(event) =>
                     set('proxy_passwords', { ...passwords, [key]: event.target.value })
                   }
@@ -244,12 +274,12 @@ export function ProxyProfiles({
               id={`proxy-red-${index}`}
               checked={row.red_approved}
               onChange={(next) => update(index, { red_approved: next })}
-              label="Approved for TLP:RED"
-              description="Only a profile marked like this may carry TLP:RED material. Tick it only for a tunnel you control end to end."
+              label={strings.proxyProfiles.approvedForTlpRed}
+              description={strings.proxyProfiles.onlyAProfileMarkedLikeThisMayCarry}
             />
             <div className="flex justify-end">
               <Button type="button" variant="ghost" size="sm" onClick={() => remove(index)}>
-                <Trash2 className="h-4 w-4" aria-hidden /> Remove
+                <Trash2 className="h-4 w-4" aria-hidden /> {strings.proxyProfiles.remove}
               </Button>
             </div>
           </fieldset>
@@ -274,22 +304,22 @@ export function ProxyProfiles({
           ])
         }
       >
-        <Plus className="h-4 w-4" aria-hidden /> Add a proxy profile
+        <Plus className="h-4 w-4" aria-hidden /> {strings.proxyProfiles.addAProxyProfile}
       </Button>
 
       {names.length > 0 ? (
         <div className="space-y-4">
           <Field
-            label="Default profile"
+            label={strings.proxyProfiles.defaultProfile}
             htmlFor="proxy-default"
-            hint="Used by every analyzer that has no profile of its own."
+            hint={strings.proxyProfiles.usedByEveryAnalyzerThatHasNoProfile}
           >
             <Select
               id="proxy-default"
               value={fallback}
               onChange={(event) => set('proxy_default', event.target.value)}
             >
-              <option value="">None: the proxy set above, or a direct connection</option>
+              <option value="">{strings.proxyProfiles.noneTheProxySetAboveOrADirect}</option>
               {names.map((name) => (
                 <option key={name} value={name}>
                   {name}
@@ -299,17 +329,16 @@ export function ProxyProfiles({
           </Field>
 
           <div>
-            <h4 className="text-sm font-medium">Per analyzer</h4>
+            <h4 className="text-sm font-medium">{strings.proxyProfiles.perAnalyzer}</h4>
             <p className="mt-1 text-xs text-muted">
-              An analyzer listed here always uses its own profile instead of the default.
-              &ldquo;screenshot&rdquo; covers page captures.
+              {strings.proxyProfiles.anAnalyzerListedHereAlwaysUsesItsOwn}
             </p>
             <ul className="mt-2 space-y-2">
               {Object.entries(assignments).map(([analyzer, profile]) => (
                 <li key={analyzer} className="flex flex-wrap items-center gap-2">
                   <code className="min-w-40 text-sm">{analyzer}</code>
                   <Select
-                    aria-label={`Profile for ${analyzer}`}
+                    aria-label={fill(strings.proxyProfiles.profileForAnalyzer, { analyzer })}
                     value={profile}
                     onChange={(event) => assign(analyzer, event.target.value)}
                   >
@@ -323,7 +352,7 @@ export function ProxyProfiles({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label={`Stop routing ${analyzer}`}
+                    aria-label={fill(strings.proxyProfiles.stopRoutingAnalyzer, { analyzer })}
                     onClick={() => assign(analyzer, '')}
                   >
                     <Trash2 className="h-4 w-4" aria-hidden />
@@ -333,11 +362,11 @@ export function ProxyProfiles({
             </ul>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Select
-                aria-label="Analyzer to route"
+                aria-label={strings.proxyProfiles.analyzerToRoute}
                 value={pickedAnalyzer}
                 onChange={(event) => setPickedAnalyzer(event.target.value)}
               >
-                <option value="">Choose an analyzer</option>
+                <option value="">{strings.proxyProfiles.chooseAnAnalyzer}</option>
                 {analyzerNames.map((name) => (
                   <option key={name} value={name}>
                     {name}
@@ -345,11 +374,11 @@ export function ProxyProfiles({
                 ))}
               </Select>
               <Select
-                aria-label="Profile to use"
+                aria-label={strings.proxyProfiles.profileToUse}
                 value={pickedProfile}
                 onChange={(event) => setPickedProfile(event.target.value)}
               >
-                <option value="">Choose a profile</option>
+                <option value="">{strings.proxyProfiles.chooseAProfile}</option>
                 {names.map((name) => (
                   <option key={name} value={name}>
                     {name}
@@ -366,7 +395,7 @@ export function ProxyProfiles({
                   setPickedProfile('');
                 }}
               >
-                Route it
+                {strings.proxyProfiles.routeIt}
               </Button>
             </div>
           </div>

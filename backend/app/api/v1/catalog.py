@@ -22,7 +22,7 @@ from app.plugins.base.registry import describe, get_plugin, iter_plugins
 from app.repositories import plugin_configs
 from app.schemas.admin import PlaybookOut, PluginOut, SecretUpdate
 from app.schemas.common import MessageResponse
-from app.services import plugin_runtime, secrets_vault
+from app.services import investigation_scanners, plugin_runtime, secrets_vault
 from app.services import tlp as tlp_policy
 from app.services.secrets_vault import SecretTooShortError
 
@@ -60,6 +60,9 @@ async def build_plugin_views(
                     dict(config.options or {}) if config else {},
                     config.tlp_override if config else None,
                 ).value,
+                investigation=investigation_scanners.tag(
+                    cls, dict(config.options or {}) if config else {}
+                ).as_dict(),
                 enabled=bool(config and config.enabled),
                 configured=not missing,
                 missing_secrets=missing,

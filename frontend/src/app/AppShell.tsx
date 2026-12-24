@@ -12,6 +12,7 @@ import {
   Database,
   Fingerprint,
   Gauge,
+  Network,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -37,8 +38,12 @@ import { Badge, Button, Menu, MenuItem } from '@/components/ui';
 import { LegalBanner } from '@/components/ui/LegalBanner';
 import { LogoMark } from '@/components/ui/Logo';
 import { usePluginAlerts } from '@/features/admin/usePluginAlerts';
+import { useInvestigationAvailability } from '@/features/investigations/api';
+import { NewSignInNotice } from '@/features/auth/components/NewSignInNotice';
 import { useLegalBanners } from '@/features/legal/useLegalBanners';
 import { initialsOf } from '@/lib/format';
+import { fill, strings } from '@/lib/i18n';
+import { confirmLeave } from '@/lib/useUnsavedChanges';
 import { useAuth } from './auth-context';
 import { useTheme } from './theme';
 
@@ -54,99 +59,124 @@ interface NavItem {
 }
 
 const MAIN_NAV: NavItem[] = [
-  { to: '/scan', label: 'New scan', icon: <Radar className="h-[18px] w-[18px]" aria-hidden /> },
-  { to: '/jobs', label: 'Jobs', icon: <Clipboard className="h-[18px] w-[18px]" aria-hidden /> },
+  {
+    to: '/scan',
+    label: strings.nav.newScan,
+    icon: <Radar className="h-[18px] w-[18px]" aria-hidden />,
+  },
+  {
+    to: '/jobs',
+    label: strings.nav.jobs,
+    icon: <Clipboard className="h-[18px] w-[18px]" aria-hidden />,
+  },
   {
     to: '/iocs',
-    label: 'IOCs',
+    label: strings.nav.iocs,
     icon: <Fingerprint className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'jobs:export',
   },
   {
     to: '/dashboard',
-    label: 'Dashboard',
+    label: strings.nav.dashboard,
     icon: <LayoutDashboard className="h-[18px] w-[18px]" aria-hidden />,
   },
-  { to: '/assistant', label: 'Assistant', icon: <Bot className="h-[18px] w-[18px]" aria-hidden /> },
+  {
+    to: '/assistant',
+    label: strings.nav.assistant,
+    icon: <Bot className="h-[18px] w-[18px]" aria-hidden />,
+  },
   {
     to: '/settings',
-    label: 'My access',
+    label: strings.nav.myAccess,
     icon: <KeyRound className="h-[18px] w-[18px]" aria-hidden />,
   },
 ];
 
+/** Shown only while the experimental feature is on in the instance settings. */
+const INVESTIGATIONS_NAV: NavItem = {
+  to: '/investigations',
+  label: strings.nav.investigations,
+  icon: <Network className="h-[18px] w-[18px]" aria-hidden />,
+  permission: 'jobs:read',
+};
+
 const PLUGIN_ALERTS_PATH = '/admin/plugin-alerts';
 
-const ADMIN_NAV: NavItem[] = [
+/** What the analyses run on. */
+const ANALYSIS_NAV: NavItem[] = [
   {
     to: '/admin/plugins',
-    label: 'Plugins & keys',
+    label: strings.nav.plugins,
     icon: <Settings className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'analyzers:manage',
   },
   {
     to: PLUGIN_ALERTS_PATH,
-    label: 'Plugin alerts',
+    label: strings.nav.pluginAlerts,
     icon: <BellRing className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'analyzers:manage',
   },
   {
     to: '/admin/playbooks',
-    label: 'Playbooks',
+    label: strings.nav.playbooks,
     icon: <Clipboard className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'playbooks:manage',
   },
   {
     to: '/admin/plugin-packages',
-    label: 'Plugin packages',
+    label: strings.nav.pluginPackages,
     icon: <Puzzle className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'plugins:manage',
   },
   {
     to: '/admin/refexposer',
-    label: 'RefExposer',
+    label: strings.nav.refexposer,
     icon: <Database className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'analyzers:manage',
   },
   {
     to: '/admin/xeno-score',
-    label: 'Xeno-Score',
+    label: strings.nav.xenoScore,
     icon: <Gauge className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'settings:manage',
   },
   {
     to: '/admin/yara',
-    label: 'YARA rules',
+    label: strings.nav.yaraRules,
     icon: <FileCode2 className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'plugins:manage',
   },
+];
+
+/** The instance and the people on it. */
+const ADMIN_NAV: NavItem[] = [
   {
     to: '/admin/settings',
-    label: 'Settings',
+    label: strings.nav.settings,
     icon: <SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'settings:manage',
   },
   {
     to: '/admin/groups',
-    label: 'Groups',
+    label: strings.nav.groups,
     icon: <UsersRound className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'groups:manage',
   },
   {
     to: '/admin/users',
-    label: 'Users',
+    label: strings.nav.users,
     icon: <Users className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'users:manage',
   },
   {
     to: '/admin/usage',
-    label: 'Usage',
+    label: strings.nav.usage,
     icon: <BarChart3 className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'stats:read',
   },
   {
     to: '/admin/audit',
-    label: 'Audit',
+    label: strings.nav.audit,
     icon: <ScrollText className="h-[18px] w-[18px]" aria-hidden />,
     permission: 'audit:read',
   },
@@ -201,12 +231,21 @@ function SidebarLink({ item, collapsed }: { item: NavItem; collapsed: boolean })
               />
             ) : null}
           </span>
-          {collapsed ? null : <span className="truncate">{item.label}</span>}
+          {collapsed ? null : (
+            <span className="truncate" title={item.label}>
+              {item.label}
+            </span>
+          )}
           {!collapsed && item.badge ? (
             <Badge
               tone={item.badge.tone}
               className="ml-auto"
-              title={`${item.badge.count} plugin alert${item.badge.count === 1 ? '' : 's'}`}
+              title={fill(
+                item.badge.count === 1
+                  ? strings.appShell.countPluginAlert
+                  : strings.appShell.countPluginAlerts,
+                { count: item.badge.count },
+              )}
             >
               {item.badge.count}
             </Badge>
@@ -282,22 +321,35 @@ export function AppShell({ children }: { children: ReactNode }) {
   function submitSearch(event: React.FormEvent) {
     event.preventDefault();
     const term = search.trim();
-    if (term) navigate(`/jobs?search=${encodeURIComponent(term)}`);
+    if (term && confirmLeave()) navigate(`/jobs?search=${encodeURIComponent(term)}`);
   }
 
+  const investigationsOn = useInvestigationAvailability().data?.enabled === true;
+  const mainItems = investigationsOn
+    ? [...MAIN_NAV.slice(0, 2), INVESTIGATIONS_NAV, ...MAIN_NAV.slice(2)]
+    : MAIN_NAV;
   const pluginAlerts = usePluginAlerts(can('analyzers:manage')).data;
-  const adminItems = ADMIN_NAV.filter((item) => !item.permission || can(item.permission)).map(
-    (item) =>
-      item.to === PLUGIN_ALERTS_PATH && pluginAlerts && pluginAlerts.total > 0
-        ? {
-            ...item,
-            badge: {
-              count: pluginAlerts.total,
-              tone: pluginAlerts.critical > 0 ? ('danger' as const) : ('warning' as const),
-            },
-          }
-        : item,
-  );
+  const adminGroups = [
+    { label: strings.nav.analysisGroup, items: ANALYSIS_NAV },
+    { label: strings.nav.adminGroup, items: ADMIN_NAV },
+  ]
+    .map((group) => ({
+      label: group.label,
+      items: group.items
+        .filter((item) => !item.permission || can(item.permission))
+        .map((item) =>
+          item.to === PLUGIN_ALERTS_PATH && pluginAlerts && pluginAlerts.total > 0
+            ? {
+                ...item,
+                badge: {
+                  count: pluginAlerts.total,
+                  tone: pluginAlerts.critical > 0 ? ('danger' as const) : ('warning' as const),
+                },
+              }
+            : item,
+        ),
+    }))
+    .filter((group) => group.items.length > 0);
   const displayName = user?.display_name ?? user?.username ?? '';
   const railCollapsed = collapsed && !drawerOpen;
 
@@ -308,7 +360,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         // their content, and the logo and buttons spill under the search field when the
         // window narrows. The search column only exists from md up; below it the bar has
         // two cells, the brand and the actions.
-        className="glass sticky top-0 z-30 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 sm:px-4 md:grid-cols-[minmax(0,1fr)_minmax(12rem,28rem)_minmax(0,1fr)]"
+        className="glass sticky top-0 z-30 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-3 sm:px-4 md:grid-cols-[minmax(0,1fr)_minmax(12rem,16rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(12rem,28rem)_minmax(0,1fr)]"
         style={{ height: 'var(--topbar-height)' }}
       >
         <div className="flex min-w-0 items-center gap-3">
@@ -316,7 +368,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ref={drawerRef}
             variant="ghost"
             className="lg:hidden"
-            aria-label="Open the navigation"
+            aria-label={strings.appShell.openTheNavigation}
             aria-expanded={drawerOpen}
             aria-controls="main-navigation"
             onClick={() => setDrawerOpen(true)}
@@ -326,18 +378,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link
             to="/scan"
             className="flex min-w-0 items-center gap-2.5 rounded-md px-1 py-1"
-            aria-label="XenoProxy home"
+            aria-label={strings.app.home}
           >
             <LogoMark size={26} className="shrink-0" />
-            <span className="truncate text-gradient text-base font-bold tracking-[0.16em]">
-              XenoProxy
+            <span className="hidden truncate text-gradient text-base font-bold tracking-[0.16em] sm:block">
+              {strings.app.name}
             </span>
           </Link>
         </div>
 
         <form onSubmit={submitSearch} className="hidden min-w-0 w-full max-w-[28rem] md:block">
           <label className="sr-only" htmlFor="global-search">
-            Search jobs by observable
+            {strings.appShell.searchJobsByObservable}
           </label>
           <div className="group relative">
             <Search
@@ -349,7 +401,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               ref={searchRef}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search an observable…"
+              placeholder={strings.appShell.searchAnObservable}
               className={clsx(
                 'h-9 w-full rounded-pill border border-border bg-surface-sunken pl-9 pr-16 text-sm',
                 'transition-[border-color,box-shadow] duration-fast ease-out placeholder:text-faint',
@@ -365,7 +417,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex items-center justify-end gap-1">
           <Button
             variant="ghost"
-            aria-label={theme === 'dark' ? 'Use the light theme' : 'Use the dark theme'}
+            aria-label={
+              theme === 'dark'
+                ? strings.appShell.useTheLightTheme
+                : strings.appShell.useTheDarkTheme
+            }
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
             icon={
               theme === 'dark' ? (
@@ -377,8 +433,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           />
           <Button
             variant="ghost"
-            aria-label="Open the help for this page"
-            onClick={() => navigate('/help')}
+            aria-label={strings.appShell.openTheHelpForThisPage}
+            onClick={() => confirmLeave() && navigate('/help')}
             icon={<CircleHelp className="h-[18px] w-[18px]" aria-hidden />}
           />
           {/* A plain link: the API reference is served by the backend, not the app. */}
@@ -386,8 +442,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             href="/api/docs"
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="Open the API reference (Swagger)"
-            title="API reference (Swagger)"
+            aria-label={strings.appShell.openTheApiReferenceSwagger}
+            title={strings.appShell.apiReferenceSwagger}
             className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-content focus-visible:shadow-focus focus-visible:outline-none"
           >
             <Braces className="h-[18px] w-[18px]" aria-hidden />
@@ -407,6 +463,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                   open && 'border-border bg-surface-hover',
                 )}
               >
+                <span className="sr-only">
+                  {fill(strings.appShell.accountMenuForDisplayname, { displayName })}
+                </span>
                 <span
                   className={clsx(
                     'grid h-7 w-7 shrink-0 place-items-center rounded-pill text-[11px] font-semibold',
@@ -416,7 +475,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   {initialsOf(displayName)}
                 </span>
-                <span className="hidden max-w-36 truncate text-sm font-medium sm:block">
+                <span
+                  className="hidden max-w-36 truncate text-sm font-medium sm:block"
+                  title={displayName}
+                  aria-hidden
+                >
                   {displayName}
                 </span>
               </button>
@@ -425,8 +488,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             {({ close }) => (
               <>
                 <div className="border-b border-border-subtle px-2.5 pb-2 pt-1.5">
-                  <p className="truncate text-sm font-medium">{displayName}</p>
-                  <p className="truncate text-xs text-muted">{user?.email ?? user?.username}</p>
+                  <p className="truncate text-sm font-medium" title={displayName}>
+                    {displayName}
+                  </p>
+                  <p className="truncate text-xs text-muted" title={user?.email ?? user?.username}>
+                    {user?.email ?? user?.username}
+                  </p>
                   {user?.role ? (
                     <Badge tone="primary" className="mt-1.5">
                       {user.role}
@@ -438,29 +505,29 @@ export function AppShell({ children }: { children: ReactNode }) {
                     icon={<KeyRound className="h-4 w-4" aria-hidden />}
                     onClick={() => {
                       close();
-                      navigate('/settings');
+                      if (confirmLeave()) navigate('/settings');
                     }}
                   >
-                    My access
+                    {strings.nav.myAccess}
                   </MenuItem>
                   <MenuItem
                     icon={<CircleHelp className="h-4 w-4" aria-hidden />}
                     onClick={() => {
                       close();
-                      navigate('/help');
+                      if (confirmLeave()) navigate('/help');
                     }}
                   >
-                    Help
+                    {strings.nav.help}
                   </MenuItem>
                   <MenuItem
                     tone="danger"
                     icon={<LogOut className="h-4 w-4" aria-hidden />}
                     onClick={() => {
                       close();
-                      void signOut();
+                      if (confirmLeave()) void signOut();
                     }}
                   >
-                    Sign out
+                    {strings.nav.signOut}
                   </MenuItem>
                 </div>
               </>
@@ -482,7 +549,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <nav
           id="main-navigation"
-          aria-label="Main navigation"
+          aria-label={strings.appShell.mainNavigation}
           className={clsx(
             'shrink-0 border-r border-border bg-surface/60 p-2.5',
             // Above the breakpoint it is part of the layout. Below it, it is an
@@ -495,18 +562,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             'lg:sticky lg:top-[var(--topbar-height)]',
             'lg:h-[calc(100vh-var(--topbar-height))] lg:overflow-y-auto',
             'max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-40 max-lg:w-64 max-lg:bg-surface',
-            'max-lg:transition-transform',
-            drawerOpen ? 'max-lg:translate-x-0' : 'max-lg:-translate-x-full',
+            // Hidden as well as moved away: off screen alone would leave its
+            // links in the Tab order.
+            'max-lg:transition-[transform,visibility]',
+            drawerOpen ? 'max-lg:translate-x-0' : 'max-lg:invisible max-lg:-translate-x-full',
           )}
           style={{
             width: collapsed ? 'var(--sidebar-width-collapsed)' : 'var(--sidebar-width)',
           }}
         >
           <div className="mb-2 flex items-center justify-between lg:hidden">
-            <span className="px-2 text-sm font-semibold">Menu</span>
+            <span className="px-2 text-sm font-semibold">{strings.appShell.menu}</span>
             <Button
               variant="ghost"
-              aria-label="Close the navigation"
+              aria-label={strings.appShell.closeTheNavigation}
               onClick={() => {
                 setDrawerOpen(false);
                 drawerRef.current?.focus();
@@ -516,24 +585,29 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex flex-1 flex-col gap-0.5">
-            {MAIN_NAV.map((item) => (
+            {mainItems.map((item) => (
               <SidebarLink key={item.to} item={item} collapsed={railCollapsed} />
             ))}
 
-            {adminItems.length > 0 ? (
-              <>
+            {adminGroups.map((group) => (
+              <div
+                key={group.label}
+                role="group"
+                aria-label={group.label}
+                className="flex flex-col gap-0.5"
+              >
                 {railCollapsed ? (
                   <hr className="my-3 border-border-subtle" />
                 ) : (
                   <p className="mb-1 mt-5 px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-faint">
-                    Administration
+                    {group.label}
                   </p>
                 )}
-                {adminItems.map((item) => (
+                {group.items.map((item) => (
                   <SidebarLink key={item.to} item={item} collapsed={railCollapsed} />
                 ))}
-              </>
-            ) : null}
+              </div>
+            ))}
           </div>
 
           <div className="mt-3 border-t border-border-subtle pt-2">
@@ -542,7 +616,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               size="sm"
               className="hidden w-full justify-start lg:inline-flex"
               onClick={() => setCollapsed((previous) => !previous)}
-              aria-label={collapsed ? 'Expand the navigation' : 'Collapse the navigation'}
+              aria-label={
+                collapsed
+                  ? strings.appShell.expandTheNavigation
+                  : strings.appShell.collapseTheNavigation
+              }
               icon={
                 <ChevronLeft
                   className={clsx(
@@ -553,10 +631,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 />
               }
             >
-              {railCollapsed ? null : <span className="text-xs">Collapse</span>}
+              {railCollapsed ? null : <span className="text-xs">{strings.appShell.collapse}</span>}
             </Button>
             {railCollapsed ? null : (
-              <p className="px-3 pt-1 text-[11px] text-faint">XenoProxy v0.1.0</p>
+              <p className="px-3 pt-1 text-[11px] text-faint">{strings.app.name} v0.1.0</p>
             )}
           </div>
         </nav>
@@ -571,6 +649,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               />
             </div>
           ) : null}
+          <NewSignInNotice />
           {children}
         </main>
       </div>
@@ -591,11 +670,19 @@ export function PageHeader({
 }) {
   return (
     <div className="mb-6">
-      <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1 text-xs text-faint">
+      <nav
+        aria-label={strings.appShell.breadcrumb}
+        className="mb-2 flex flex-wrap items-center gap-1 text-xs text-faint"
+      >
         {breadcrumb.map((crumb, index) => (
-          <span key={`${crumb}-${index}`} className="flex items-center gap-1">
+          <span key={`${crumb}-${index}`} className="flex min-w-0 items-center gap-1">
             {index > 0 ? <ChevronRight className="h-3 w-3" aria-hidden /> : null}
-            <span className={index === breadcrumb.length - 1 ? 'text-muted' : undefined}>
+            <span
+              className={clsx(
+                'min-w-0 [overflow-wrap:anywhere]',
+                index === breadcrumb.length - 1 && 'text-muted',
+              )}
+            >
               {crumb}
             </span>
           </span>
@@ -603,7 +690,7 @@ export function PageHeader({
       </nav>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold">{title}</h1>
+          <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{title}</h1>
           {description ? (
             <p className="mt-1.5 max-w-2xl text-sm text-muted">{description}</p>
           ) : null}

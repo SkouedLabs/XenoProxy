@@ -18,6 +18,8 @@ import re
 from collections.abc import Iterator
 from typing import Any
 
+from app.core.json_values import as_dict
+
 _IPV4 = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}$")
 _SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
 
@@ -131,13 +133,15 @@ def _items(node: Any, key: str) -> list[dict[str, Any]]:
 
 def _structured(document: Any) -> dict[str, Any] | None:
     """The reading of a report laid out as Joe Sandbox writes it, or None when it is not."""
-    analysis = document.get("analysis") if isinstance(document, dict) else None
-    detection = analysis.get("detection") if isinstance(analysis, dict) else None
+    analysis = as_dict(as_dict(document).get("analysis"))
+    detection = analysis.get("detection")
     if not isinstance(detection, dict):
         return None
     confidence = analysis.get("confidence")
-    contacted = analysis.get("contacted") if isinstance(analysis.get("contacted"), dict) else {}
-    ips, domains, urls = [], [], []
+    contacted = as_dict(analysis.get("contacted"))
+    ips: list[str] = []
+    domains: list[str] = []
+    urls: list[str] = []
     bad: dict[str, list[str]] = {"ips": [], "domains": [], "urls": [], "hashes": []}
     for entry in _items(contacted.get("ips"), "ip"):
         value = str(entry.get("$") or "").strip()

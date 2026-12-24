@@ -9,11 +9,11 @@ from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import DbSession, client_ip, require
+from app.api.deps import Confirmed, DbSession, client_ip, require, require_confirmation
 from app.core.crypto import hash_password, new_token
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationFailedError
 from app.models.group import Group
-from app.models.user import AuthSource, Role, Session, User
+from app.models.user import AuthSource, Role, User
 from app.schemas.common import MessageResponse
 from app.schemas.identity import (
     GroupMappingProbe,
@@ -25,7 +25,7 @@ from app.schemas.identity import (
     UserGroupsUpdate,
     UserUpdate,
 )
-from app.services import audit, group_mapping, mfa, settings_store
+from app.services import audit, auth, group_mapping, mfa, settings_store
 from app.services.password_policy import assert_acceptable
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -190,6 +190,8 @@ async def create_user(
     payload: UserCreate, request: Request, session: DbSession, user: UserAdmin
 ) -> UserCreated:
     """Create a local account. The password is shown once and must be changed."""
+    if payload.role is Role.ADMIN:
+        await require_confirmation(request, session, user)
     username = payload.username.strip().lower()
     existing = (
         await session.execute(select(User).where(User.username == username))
@@ -241,12 +243,16 @@ async def update_user(
     user: UserAdmin,
 ) -> UserDetailOut:
     target = await _load_user(session, user_id)
+    if payload.role is not None and payload.role is not target.role:
+        await require_confirmation(request, session, user)
     changes: dict[str, object] = {}
 
     if payload.role is not None:
         if target.id == user.id and payload.role is not Role.ADMIN:
             raise ForbiddenError("You cannot remove your own administrator role.")
         changes["role"] = {"before": target.role.value, "after": payload.role.value}
+        if target.role is not payload.role:
+            changes["sessions_revoked"] = await auth.revoke_sessions(session, target)
         target.role = payload.role
     if payload.is_active is not None:
         if target.id == user.id and not payload.is_active:
@@ -254,7 +260,7 @@ async def update_user(
         changes["is_active"] = payload.is_active
         target.is_active = payload.is_active
         if not payload.is_active:
-            await _revoke_sessions(session, target)
+            await auth.revoke_sessions(session, target)
     if payload.display_name is not None:
         target.display_name = payload.display_name
     if payload.email is not None:
@@ -311,17 +317,16 @@ async def set_user_groups(
 async def reset_user_password(
     user_id: uuid.UUID, request: Request, session: DbSession, user: UserAdmin
 ) -> UserCreated:
-    """Issue a new password, revoke the user's sessions and force a change."""
+    """Issue a new password, revoke the user's sessions and keys, force a change."""
     target = await _load_user(session, user_id)
     if target.auth_source is not AuthSource.LOCAL:
         raise ValidationFailedError("This account is managed by the identity provider.")
 
     password = new_token(12)
     target.password_hash = hash_password(password)
-    target.must_change_password = await settings_store.get(
-        session, "force_password_change_at_first_login"
-    )
-    revoked = await _revoke_sessions(session, target)
+    target.must_change_password = True
+    revoked = await auth.revoke_sessions(session, target)
+    keys_revoked = await auth.revoke_api_keys(session, target)
 
     await audit.record(
         session,
@@ -330,7 +335,7 @@ async def reset_user_password(
         actor_id=user.id,
         target=target.username,
         ip_address=client_ip(request),
-        details={"sessions_revoked": revoked},
+        details={"sessions_revoked": revoked, "api_keys_revoked": keys_revoked},
     )
     return UserCreated(**_user_out(target).model_dump(), initial_password=password)
 
@@ -346,7 +351,7 @@ async def reset_user_mfa(
     """Use when an authenticator is lost and the recovery codes are gone too."""
     target = await _load_user(session, user_id)
     await mfa.disable(session, target)
-    await _revoke_sessions(session, target)
+    await auth.revoke_sessions(session, target)
     await audit.record(
         session,
         action="user.mfa_reset",
@@ -361,7 +366,12 @@ async def reset_user_mfa(
     )
 
 
-@router.delete("/users/{user_id}", response_model=MessageResponse, summary="Delete a user")
+@router.delete(
+    "/users/{user_id}",
+    response_model=MessageResponse,
+    summary="Delete a user",
+    dependencies=[Confirmed],
+)
 async def delete_user(
     user_id: uuid.UUID, request: Request, session: DbSession, user: UserAdmin
 ) -> MessageResponse:
@@ -462,22 +472,11 @@ async def _resolve_groups(
     if not group_ids:
         if not fall_back_to_default:
             return []
-        rows = (await session.execute(select(Group).where(Group.is_default.is_(True)))).scalars()
-        return list(rows)
+        defaults = await session.execute(select(Group).where(Group.is_default.is_(True)))
+        return list(defaults.scalars())
 
     rows = list((await session.execute(select(Group).where(Group.id.in_(group_ids)))).scalars())
     missing = set(group_ids) - {group.id for group in rows}
     if missing:
         raise ValidationFailedError(f"Unknown group(s): {', '.join(str(item) for item in missing)}")
     return rows
-
-
-async def _revoke_sessions(session: DbSession, target: User) -> int:
-    rows = (await session.execute(select(Session).where(Session.user_id == target.id))).scalars()
-    revoked = 0
-    for record in rows:
-        if not record.revoked:
-            record.revoked = True
-            revoked += 1
-    await session.flush()
-    return revoked

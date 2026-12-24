@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { Badge, Button } from '@/components/ui';
 import { apiDownload } from '@/lib/api-client';
 import { jobsApi } from '@/features/jobs/api';
+import { fill, strings } from '@/lib/i18n';
 
 interface Signature {
   name?: string;
@@ -39,10 +40,10 @@ export interface SandboxNative {
 }
 
 const KIND_LABEL: Record<string, string> = {
-  html_report: 'HTML report',
-  json_report: 'JSON report',
-  ioc_list: 'IOC list',
-  screenshots: 'Screenshots',
+  html_report: strings.sandboxReportPanel.htmlReport,
+  json_report: strings.sandboxReportPanel.jsonReport,
+  ioc_list: strings.sandboxReportPanel.iocList,
+  screenshots: strings.sandboxReportPanel.screenshots,
 };
 
 function formatSize(bytes: number): string {
@@ -71,7 +72,9 @@ function ValueList({ title, values }: { title: string; values: string[] | undefi
           className="text-xs text-accent hover:underline"
           onClick={() => setOpen((v) => !v)}
         >
-          {open ? 'Show less' : `Show all ${values.length}`}
+          {open
+            ? strings.sandboxReportPanel.showLess
+            : fill(strings.sandboxReportPanel.showAllCount, { count: values.length })}
         </button>
       ) : null}
     </div>
@@ -92,16 +95,30 @@ export function SandboxReportPanel({ jobId, native }: { jobId: string; native: S
   return (
     <div className="space-y-3 rounded-lg border border-border bg-surface-sunken p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold">Joe Sandbox</span>
-        {typeof native.score === 'number' ? <Badge>
-            Score {native.score}/{native.max_score ?? 100}
-          </Badge> : null}
-        {typeof native.confidence === 'number' ? (
+        <span className="text-sm font-semibold">{strings.sandboxReportPanel.joeSandbox}</span>
+        {typeof native.score === 'number' ? (
           <Badge>
-            Confidence {native.confidence}/{native.max_confidence ?? 5}
+            {fill(strings.sandboxReportPanel.scoreScoreMaxscore, {
+              score: native.score,
+              maxscore: native.max_score ?? 100,
+            })}
           </Badge>
         ) : null}
-        {native.screenshot_count ? <Badge>{native.screenshot_count} screenshots</Badge> : null}
+        {typeof native.confidence === 'number' ? (
+          <Badge>
+            {fill(strings.sandboxReportPanel.confidenceConfidenceMaxconfidence, {
+              confidence: native.confidence,
+              maxconfidence: native.max_confidence ?? 5,
+            })}
+          </Badge>
+        ) : null}
+        {native.screenshot_count ? (
+          <Badge>
+            {fill(strings.sandboxReportPanel.screenshotcountScreenshots, {
+              screenshotcount: native.screenshot_count,
+            })}
+          </Badge>
+        ) : null}
       </div>
 
       {native.system || native.started ? (
@@ -113,14 +130,20 @@ export function SandboxReportPanel({ jobId, native }: { jobId: string; native: S
       {signatures.length > 0 ? (
         <div className="space-y-1">
           <p className="text-xs font-medium uppercase tracking-wide text-muted">
-            Signatures ({signatures.length})
+            {fill(strings.sandboxReportPanel.signaturesCount, { count: signatures.length })}
           </p>
           <ul className="space-y-1 text-sm">
             {signatures.map((signature, index) => (
               <li key={`${signature.name ?? ''}-${index}`}>
-                <span className="font-medium">{signature.name ?? 'Unnamed'}</span>
+                <span className="font-medium">
+                  {signature.name ?? strings.sandboxReportPanel.unnamed}
+                </span>
                 {signature.severity ? (
-                  <span className="ml-2 text-xs text-muted">severity {signature.severity}</span>
+                  <span className="ml-2 text-xs text-muted">
+                    {fill(strings.sandboxReportPanel.severitySeverity, {
+                      severity: signature.severity,
+                    })}
+                  </span>
                 ) : null}
                 {signature.description ? (
                   <span className="block text-xs text-muted">{signature.description}</span>
@@ -132,18 +155,26 @@ export function SandboxReportPanel({ jobId, native }: { jobId: string; native: S
       ) : null}
 
       <div className="grid gap-3 md:grid-cols-2">
-        <ValueList title="Malicious IPs (IOC)" values={native.iocs?.ips} />
-        <ValueList title="Malicious domains (IOC)" values={native.iocs?.domains} />
-        <ValueList title="Malicious URLs (IOC)" values={native.iocs?.urls} />
-        <ValueList title="Malicious hashes (IOC)" values={native.iocs?.hashes} />
-        <ValueList title="IPs seen" values={native.ips} />
-        <ValueList title="Domains seen" values={native.domains} />
-        <ValueList title="URLs seen" values={native.urls} />
+        <ValueList title={strings.sandboxReportPanel.maliciousIpsIoc} values={native.iocs?.ips} />
+        <ValueList
+          title={strings.sandboxReportPanel.maliciousDomainsIoc}
+          values={native.iocs?.domains}
+        />
+        <ValueList title={strings.sandboxReportPanel.maliciousUrlsIoc} values={native.iocs?.urls} />
+        <ValueList
+          title={strings.sandboxReportPanel.maliciousHashesIoc}
+          values={native.iocs?.hashes}
+        />
+        <ValueList title={strings.sandboxReportPanel.ipsSeen} values={native.ips} />
+        <ValueList title={strings.sandboxReportPanel.domainsSeen} values={native.domains} />
+        <ValueList title={strings.sandboxReportPanel.urlsSeen} values={native.urls} />
       </div>
 
       {files.length > 0 ? (
         <div className="space-y-1">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Stored files</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted">
+            {strings.sandboxReportPanel.storedFiles}
+          </p>
           <ul className="space-y-1">
             {files.map((file) => (
               <li key={file.id} className="flex flex-wrap items-center gap-2 text-sm">
@@ -156,7 +187,8 @@ export function SandboxReportPanel({ jobId, native }: { jobId: string; native: S
                   variant="ghost"
                   onClick={() => void apiDownload(`/jobs/${jobId}/artifacts/${file.id}`, file.name)}
                 >
-                  <Download className="h-3.5 w-3.5" aria-hidden /> Download
+                  <Download className="h-3.5 w-3.5" aria-hidden />{' '}
+                  {strings.sandboxReportPanel.download}
                 </Button>
               </li>
             ))}
@@ -166,8 +198,9 @@ export function SandboxReportPanel({ jobId, native }: { jobId: string; native: S
 
       {unavailable.length > 0 ? (
         <p className="text-xs text-muted">
-          Not provided by this Joe Sandbox plan or API:{' '}
-          {unavailable.map(([kind]) => KIND_LABEL[kind] ?? kind).join(', ')}.
+          {fill(strings.sandboxReportPanel.notProvidedByThisJoeSandboxPlanOrApi, {
+            unavailable: unavailable.map(([kind]) => KIND_LABEL[kind] ?? kind).join(', '),
+          })}
         </p>
       ) : null}
     </div>

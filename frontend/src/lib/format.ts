@@ -1,5 +1,7 @@
 /** Formatting helpers. The UI is in English, so the output is pinned to en-US whatever the browser language: dates arrive in UTC and are shown locally. */
 
+import { strings } from '@/lib/i18n';
+
 const dateTime = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -43,7 +45,7 @@ export function formatDuration(milliseconds: number | null | undefined): string 
 }
 
 export function formatTtl(seconds: number): string {
-  if (seconds <= 0) return 'no cache';
+  if (seconds <= 0) return strings.format.noCache;
   if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
   if (seconds < 86_400) return `${Math.round(seconds / 3600)} h`;
   return `${Math.round(seconds / 86_400)} d`;
@@ -61,7 +63,10 @@ export function formatNumber(value: number): string {
  * on separators rather than on spaces alone is what makes all three give `AD`.
  */
 export function initialsOf(name: string): string {
-  const parts = name.trim().split(/[\s._@-]+/).filter(Boolean);
+  const parts = name
+    .trim()
+    .split(/[\s._@-]+/)
+    .filter(Boolean);
   if (parts.length === 0) return '?';
   if (parts.length === 1) return (parts[0] ?? '').slice(0, 2).toUpperCase();
   return `${(parts[0] ?? '')[0] ?? ''}${(parts[1] ?? '')[0] ?? ''}`.toUpperCase();

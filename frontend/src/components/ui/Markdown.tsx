@@ -62,7 +62,10 @@ export function Inline({ text }: { text: string }) {
         }
         if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
           return (
-            <code key={key} className="rounded bg-surface-raised px-1 py-0.5 font-mono text-[0.85em]">
+            <code
+              key={key}
+              className="rounded bg-surface-raised px-1 py-0.5 font-mono text-[0.85em]"
+            >
               {part.slice(1, -1)}
             </code>
           );
@@ -123,7 +126,11 @@ export function parseMarkdown(source: string): Block[] {
     const heading = HEADING.exec(line);
     if (heading) {
       flush();
-      blocks.push({ kind: 'heading', level: (heading[1] ?? '#').length, text: (heading[2] ?? '').trim() });
+      blocks.push({
+        kind: 'heading',
+        level: (heading[1] ?? '#').length,
+        text: (heading[2] ?? '').trim(),
+      });
       continue;
     }
     if (line.trimStart().startsWith('>')) {

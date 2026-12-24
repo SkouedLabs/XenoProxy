@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from app.core.errors import ValidationFailedError
-from app.core.http_client import is_private_address
+from app.core.http_client import is_private_address, url_host
 from app.models.job import ObservableType
 
 MAX_OBSERVABLE_LENGTH = 2048
@@ -120,10 +120,9 @@ def _classify_hash(value: str) -> Observable | None:
 def _classify_url(value: str) -> Observable | None:
     if "://" not in value:
         return None
-    parts = urlsplit(value)
-    if parts.scheme not in {"http", "https", "ftp"} or not parts.hostname:
+    host = url_host(value)
+    if not host or urlsplit(value).scheme not in {"http", "https", "ftp"}:
         return None
-    host = parts.hostname
     private = is_private_address(host)
     if not private and not _DOMAIN_RE.match(host) and _classify_ip(host) is None:
         return None
@@ -203,5 +202,5 @@ def ensure_scannable(observable: Observable, *, allow_private: bool) -> None:
 def hostname_of(observable: Observable) -> str:
     """Return the hostname an analyzer should query for this observable."""
     if observable.type is ObservableType.URL:
-        return urlsplit(observable.value).hostname or observable.value
+        return url_host(observable.value) or observable.value
     return observable.value

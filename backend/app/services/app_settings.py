@@ -179,7 +179,12 @@ def merge_secrets(name: str, incoming: dict[str, Any], current: BaseModel) -> di
     with an empty value keeps what is stored, a key left out is removed, and a
     field that is not sent at all is left as it is.
     """
-    data = {key: value for key, value in incoming.items() if not key.endswith("_set")}
+    secrets = SECRET_FIELDS.get(name, ())
+    flags = {f"{field}_set" for field in secrets}
+    known = {*model_for(name).model_fields, *flags, *(f"{field}_clear" for field in secrets)}
+    if unknown := sorted(set(incoming) - known):
+        raise ValidationFailedError(f"Unknown field: {', '.join(unknown)[:200]}")
+    data = {key: value for key, value in incoming.items() if key not in flags}
     for field in SECRET_FIELDS.get(name, ()):
         stored_value = getattr(current, field, "")
         if data.pop(f"{field}_clear", False):

@@ -17,6 +17,7 @@ from typing import Any, ClassVar
 from urllib.parse import quote
 
 from app.core import http_client
+from app.core.json_values import as_dict
 from app.models.job import ObservableType, Tlp, Verdict
 from app.plugins.base.analyzer import BaseAnalyzer
 from app.plugins.base.plugin import (
@@ -95,7 +96,7 @@ class EmailRepAnalyzer(BaseAnalyzer):
 
     def _from_body(self, body: dict[str, Any]) -> PluginResult:
         reputation = str(body.get("reputation") or "none").lower()
-        details = body.get("details") if isinstance(body.get("details"), dict) else {}
+        details = as_dict(body.get("details"))
         blacklisted = bool(details.get("blacklisted"))
         recent = bool(details.get("malicious_activity_recent"))
         flagged = (

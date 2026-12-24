@@ -195,6 +195,16 @@ class PluginReport(Base):
     """
 
     __tablename__ = "plugin_reports"
+    # Only the rows that have a payload: a connector report has none to search.
+    __table_args__ = (
+        Index(
+            "ix_reports_raw_output_path",
+            "raw_output",
+            postgresql_using="gin",
+            postgresql_ops={"raw_output": "jsonb_path_ops"},
+            postgresql_where=text("raw_output IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     job_id: Mapped[uuid.UUID] = mapped_column(

@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from arq import create_pool
 from arq.connections import RedisSettings
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.middleware import (
     BodyLimitMiddleware,
@@ -17,6 +21,7 @@ from app.api.middleware import (
     RateLimitMiddleware,
     RequestContextMiddleware,
 )
+from app.api.openapi import describe_errors
 from app.api.v1 import (
     admin,
     assistant,
@@ -26,6 +31,9 @@ from app.api.v1 import (
     catalog,
     identity,
     intel,
+    investigation_library,
+    investigation_workspace,
+    investigations,
     ioc,
     jobs,
     mcp,
@@ -47,15 +55,19 @@ from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.sandbox import install_exec_guard
 from app.plugins import load_all
-from app.services import app_settings
+from app.services import app_settings, housekeeping
 from app.services.bootstrap import provision
 
 logger = get_logger(__name__)
+
+# Shorter than the container health check's own limit, which would hide the answer.
+HEALTH_TIMEOUT_SECONDS = 2
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
+    settings.require_server_secrets()
     configure_logging(settings.log_level)
     install_exec_guard()
 
@@ -77,9 +89,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         http_client.set_network(await app_settings.load(session, "network"))
 
     logger.info("api_started", plugins=len(plugins), environment=settings.environment)
+    sweep = asyncio.create_task(housekeeping.sweep_uploads_daily(app.state.session_factory))
     try:
         yield
     finally:
+        sweep.cancel()
+        with suppress(asyncio.CancelledError):
+            await sweep
         await app.state.queue.aclose()
         await dispose_engine()
 
@@ -133,6 +149,10 @@ def create_app() -> FastAPI:
     v1.include_router(ioc.router)
     v1.include_router(passwords.router)
     v1.include_router(takedown.router)
+    v1.include_router(investigations.router)
+    v1.include_router(investigation_workspace.router)
+    v1.include_router(investigation_workspace.flows_router)
+    v1.include_router(investigation_library.router)
     v1.include_router(identity.router)
     v1.include_router(settings_routes.router)
     v1.include_router(public.router)
@@ -140,9 +160,17 @@ def create_app() -> FastAPI:
     app.include_router(v1)
 
     @app.get("/api/health", tags=["system"], summary="Liveness and readiness probe")
-    async def health() -> dict[str, str]:
-        return {"status": "ok", "version": app.version}
+    async def health(request: Request) -> JSONResponse:
+        """Not ready without the database. The queue is left out: reading works without it."""
+        try:
+            async with asyncio.timeout(HEALTH_TIMEOUT_SECONDS):
+                async with request.app.state.session_factory() as session:
+                    await session.execute(text("SELECT 1"))
+        except (SQLAlchemyError, OSError):
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        return JSONResponse({"status": "ok", "version": app.version})
 
+    describe_errors(app, "/api/v1/")
     return app
 
 

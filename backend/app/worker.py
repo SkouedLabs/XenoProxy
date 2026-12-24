@@ -13,9 +13,10 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from arq.connections import RedisSettings
+from arq.cron import CronJob, cron
 
 from app.core import http_client
 from app.core.config import get_settings
@@ -23,7 +24,18 @@ from app.core.db import dispose_engine, get_session_factory
 from app.core.logging import configure_logging, get_logger
 from app.core.sandbox import install_exec_guard
 from app.plugins import load_all
-from app.services import app_settings, captures, orchestrator, yara_rules
+from app.services import (
+    app_settings,
+    captures,
+    housekeeping,
+    investigation_flows,
+    investigations,
+    orchestrator,
+    yara_rules,
+)
+
+if TYPE_CHECKING:
+    from arq.typing import WorkerCoroutine
 
 logger = get_logger(__name__)
 
@@ -54,6 +66,22 @@ async def capture_url(_context: dict[str, Any], capture_id: str) -> None:
     await captures.run(get_session_factory(), uuid.UUID(capture_id))
 
 
+async def run_enricher(_context: dict[str, Any], scan_id: str) -> None:
+    """Run one graph enricher of an investigation."""
+    await _refresh_outbound_route()
+    await investigations.run_enricher(get_session_factory(), uuid.UUID(scan_id))
+
+
+async def advance_flow(context: dict[str, Any], run_id: str) -> None:
+    """One pass over a flow run; schedules the next one while scans are under way."""
+    again, tasks = await investigation_flows.advance(get_session_factory(), uuid.UUID(run_id))
+    queue = context["redis"]
+    for name, argument in tasks:
+        await queue.enqueue_job(name, argument)
+    if again:
+        await queue.enqueue_job("advance_flow", run_id, _defer_by=investigation_flows.POLL_SECONDS)
+
+
 async def pull_yara_ruleset(_context: dict[str, Any], source_id: str) -> None:
     """Download a public YARA ruleset. Only the worker has an outbound route."""
     await _refresh_outbound_route()
@@ -75,6 +103,11 @@ async def pull_yara_ruleset(_context: dict[str, Any], source_id: str) -> None:
     )
 
 
+async def keep_house(_context: dict[str, Any]) -> None:
+    """Apply the retention and account-hygiene settings, once a day."""
+    await housekeeping.run(get_session_factory())
+
+
 async def _refresh_outbound_route() -> None:
     """Pick up the outbound route an administrator may have changed.
 
@@ -89,6 +122,7 @@ async def _refresh_outbound_route() -> None:
 
 async def startup(_context: dict[str, Any]) -> None:
     settings = get_settings()
+    settings.require_server_secrets()
     configure_logging(settings.log_level)
     install_exec_guard()
     plugins = load_all()
@@ -113,7 +147,17 @@ def _redis_settings() -> RedisSettings:
 class WorkerSettings:
     """arq worker definition, referenced as `app.worker.WorkerSettings`."""
 
-    functions: ClassVar[list[Callable[..., Any]]] = [run_job, pull_yara_ruleset, capture_url]
+    functions: ClassVar[list[Callable[..., Any]]] = [
+        run_job,
+        pull_yara_ruleset,
+        capture_url,
+        run_enricher,
+        advance_flow,
+    ]
+    # At night, UTC, and off the hour, away from the backups people schedule.
+    cron_jobs: ClassVar[list[CronJob]] = [
+        cron(cast("WorkerCoroutine", keep_house), hour=3, minute=17)
+    ]
     on_startup = startup
     on_shutdown = shutdown
     max_jobs = 20

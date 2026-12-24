@@ -14,8 +14,9 @@ shadowing a shared enterprise key for everyone else's jobs.
 from __future__ import annotations
 
 import uuid
+from typing import Any, cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import CursorResult, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import CryptoError, SealedSecret, seal, unseal
@@ -98,7 +99,7 @@ async def delete_secret(session: AsyncSession, *, plugin_name: str, secret_name:
             PluginSecret.secret_name == secret_name,
         )
     )
-    return bool(result.rowcount)
+    return bool(cast(CursorResult[Any], result).rowcount)
 
 
 async def list_hints(session: AsyncSession, plugin_name: str) -> dict[str, str]:
@@ -183,7 +184,7 @@ async def delete_user_secret(
             UserPluginSecret.secret_name == secret_name,
         )
     )
-    return bool(result.rowcount)
+    return bool(cast(CursorResult[Any], result).rowcount)
 
 
 async def list_user_hints(session: AsyncSession, user_id: uuid.UUID) -> dict[str, dict[str, str]]:
@@ -228,9 +229,9 @@ async def resolve_secrets(
                 )
             )
         ).scalars()
-        for row in user_rows:
-            plaintext = _unseal_row(row, scope="user")
+        for user_row in user_rows:
+            plaintext = _unseal_row(user_row, scope="user")
             if plaintext is not None:
-                resolved[row.secret_name] = plaintext
+                resolved[user_row.secret_name] = plaintext
 
     return resolved

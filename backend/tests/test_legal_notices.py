@@ -176,10 +176,10 @@ def gate(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_pending_notice_blocks_setup_safe_reads(gate: None) -> None:
+async def test_a_pending_notice_blocks_reads(gate: None) -> None:
     dependency = deps.require("jobs:read")
     with pytest.raises(ForbiddenError) as raised:
-        await dependency(_user(), object())  # type: ignore[arg-type]
+        await dependency(_user(), object(), None)  # type: ignore[arg-type]
     assert raised.value.code == "LEGAL_NOTICE_REQUIRED"
 
 
@@ -187,7 +187,7 @@ async def test_a_pending_notice_blocks_setup_safe_reads(gate: None) -> None:
 async def test_a_pending_notice_blocks_writes(gate: None) -> None:
     dependency = deps.require("jobs:write")
     with pytest.raises(ForbiddenError) as raised:
-        await dependency(_user(), object())  # type: ignore[arg-type]
+        await dependency(_user(), object(), None)  # type: ignore[arg-type]
     assert raised.value.code == "LEGAL_NOTICE_REQUIRED"
 
 
@@ -204,4 +204,4 @@ async def test_an_accepted_notice_lets_the_request_through(monkeypatch: pytest.M
 
     user = _user()
     dependency = deps.require("jobs:read")
-    assert await dependency(user, object()) is user  # type: ignore[arg-type]
+    assert await dependency(user, object(), None) is user  # type: ignore[arg-type]

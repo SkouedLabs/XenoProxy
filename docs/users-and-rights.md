@@ -28,9 +28,13 @@ Created under **Users**, with a password shown once. Passwords are hashed with A
 and checked against a bundled list of common and breached passwords; the policy follows
 NIST SP 800-63B — at least 12 characters, no composition rules.
 
-An administrator can force a local user to change their password at first sign-in, reset
-it, clear a lost two-factor enrolment, or deactivate the account. The interface refuses to
+The first administrator must change the generated password at first sign-in. An administrator
+can require the same of the accounts they create, reset a password (which always requires a
+change, ends the sessions and revokes the API tokens of the account), clear a lost two-factor enrolment, or deactivate the account. The interface refuses to
 remove the last administrator.
+
+Changing a role, creating an administrator and deleting an account ask the administrator for
+their password again, once per five minutes. An API key cannot do any of them.
 
 ## OpenID Connect
 
@@ -48,7 +52,12 @@ fetches the JWKS before you save.
 
 LDAPS or StartTLS with certificate verification, and filter values escaped against LDAP
 injection. Configure it under **Settings › LDAP**; the connection test binds and runs a
-sample group search, which is the quickest way to find a wrong base DN.
+sample group search, which is the quickest way to find a wrong base DN. An `ldap://` address
+is refused without StartTLS.
+
+A successful sign-in creates the account. Switch **Auto provision** off to admit only accounts
+that already exist. Every field can also be set with a `BACKEND_LDAP_*` variable, which wins
+and makes it read-only here: see [configuration.md](configuration.md).
 
 ## Reverse-proxy delegation
 
@@ -66,6 +75,14 @@ admin" without a round trip through the provider.
 
 Accounts without a group join the default group, so a new arrival shares the team's
 history immediately.
+
+## Who a provider account is
+
+An account that comes from a provider is recognised by its issuer and subject, not by its
+name. When a provider sends a name that already belongs to another account, the sign-in is
+refused and the existing account is left untouched. To move somebody from a local account to
+single sign-on, delete the local account first. An account of the same provider created
+before this rule is bound to its subject at its next sign-in.
 
 ## Two-factor authentication
 

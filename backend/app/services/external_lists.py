@@ -266,8 +266,8 @@ def _lines(source: Path) -> tuple[str, Any]:
             raise ValueError("the archive holds no .csv or .txt file")
         handle = io.TextIOWrapper(archive.open(member), encoding="utf-8", errors="replace")
         return source.name + "!" + member.filename, _Closing(handle, archive)
-    handle = source.open("r", encoding="utf-8", errors="replace", newline="")
-    return source.name, handle
+    text = source.open("r", encoding="utf-8", errors="replace", newline="")
+    return source.name, text
 
 
 class _Closing:
@@ -327,7 +327,7 @@ def import_file(list_id: str, source: Path, top_n: int | None = None) -> dict[st
         connection = sqlite3.connect(db_path(), timeout=60, isolation_level=None)
         try:
             connection.executescript(_SCHEMA)
-            values = _tranco_values(lines, limit) if list_id == "tranco" else _nsrl_values(lines)
+            values = _tranco_values(lines, limit) if limit is not None else _nsrl_values(lines)
             connection.execute("BEGIN IMMEDIATE")
             try:
                 connection.execute("DELETE FROM entries WHERE list = ?", (list_id,))

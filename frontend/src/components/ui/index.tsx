@@ -15,6 +15,7 @@ import {
 } from 'react';
 
 import { cn } from '@/lib/cn';
+import { fill, strings } from '@/lib/i18n';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'subtle';
 type ButtonSize = 'sm' | 'md' | 'lg';
@@ -135,11 +136,14 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   },
 );
 
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
-  function Textarea({ className, ...rest }, ref) {
-    return <textarea ref={ref} className={cn(CONTROL, 'p-3 font-mono text-sm', className)} {...rest} />;
-  },
-);
+export const Textarea = forwardRef<
+  HTMLTextAreaElement,
+  TextareaHTMLAttributes<HTMLTextAreaElement>
+>(function Textarea({ className, ...rest }, ref) {
+  return (
+    <textarea ref={ref} className={cn(CONTROL, 'p-3 font-mono text-sm', className)} {...rest} />
+  );
+});
 
 export function Field({
   label,
@@ -219,7 +223,9 @@ export function Toggle({
       </button>
       <label htmlFor={controlId} className="cursor-pointer select-none">
         <span className="block text-sm font-medium leading-5">{label}</span>
-        {description ? <span className="mt-0.5 block text-xs text-muted">{description}</span> : null}
+        {description ? (
+          <span className="mt-0.5 block text-xs text-muted">{description}</span>
+        ) : null}
       </label>
     </div>
   );
@@ -277,7 +283,9 @@ export function StatusDot({ tone = 'neutral', pulse }: { tone?: Tone; pulse?: bo
   return (
     <span className="relative inline-flex h-2 w-2 shrink-0" aria-hidden>
       {pulse ? (
-        <span className={cn('absolute inset-0 animate-ping rounded-pill opacity-70', colour[tone])} />
+        <span
+          className={cn('absolute inset-0 animate-ping rounded-pill opacity-70', colour[tone])}
+        />
       ) : null}
       <span className={cn('relative h-2 w-2 rounded-pill', colour[tone])} />
     </span>
@@ -314,7 +322,17 @@ export function Card({
               </span>
             ) : null}
             <div className="min-w-0">
-              {title ? <h2 className="truncate text-sm font-semibold">{title}</h2> : null}
+              {title ? (
+                <h2
+                  className={cn(
+                    'text-sm font-semibold',
+                    typeof title === 'string' ? 'truncate' : '[overflow-wrap:anywhere]',
+                  )}
+                  title={typeof title === 'string' ? title : undefined}
+                >
+                  {title}
+                </h2>
+              ) : null}
               {description ? <p className="mt-0.5 text-xs text-muted">{description}</p> : null}
             </div>
           </div>
@@ -388,7 +406,7 @@ export function Segmented<T extends string>({
       role="tablist"
       aria-label={label}
       className={cn(
-        'inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface-sunken p-0.5',
+        'inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border bg-surface-sunken p-0.5',
         className,
       )}
     >
@@ -404,9 +422,7 @@ export function Segmented<T extends string>({
             className={cn(
               'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium',
               'transition-colors duration-fast ease-out focus-visible:shadow-focus focus-visible:outline-none',
-              active
-                ? 'bg-surface-raised text-content shadow-sm'
-                : 'text-muted hover:text-content',
+              active ? 'bg-surface-raised text-content shadow-sm' : 'text-muted hover:text-content',
             )}
           >
             {option.icon}
@@ -642,12 +658,14 @@ export function ErrorBanner({
       <div>
         <p className="text-sm font-medium text-danger">{message}</p>
         {requestId && requestId !== '-' ? (
-          <p className="mt-1 font-mono text-xs text-muted">Reference for support: {requestId}</p>
+          <p className="mt-1 font-mono text-xs text-muted">
+            {fill(strings.ui.referenceForSupportRequestid, { requestId })}
+          </p>
         ) : null}
       </div>
       {onRetry ? (
         <Button variant="secondary" size="sm" onClick={onRetry}>
-          Retry
+          {strings.ui.retry}
         </Button>
       ) : null}
     </div>

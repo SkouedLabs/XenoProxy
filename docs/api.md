@@ -3,14 +3,13 @@
 [Documentation](README.md) · [Users, rights and authentication](users-and-rights.md)
 
 Step-by-step recipes (submit, wait, read, bulk pull, files, public mode) are in the
-[analyst help](help/analyst.md#using-the-api-from-a-script). Step-by-step recipes (submit, wait, read, bulk pull, files, public mode) are in the
 [analyst help](help/analyst.md#using-the-api-from-a-script). Everything the interface does is a REST endpoint. The interface has no privileged path of
 its own, so anything an analyst can do by hand, a script can do with their token.
 
 ## Authenticating a script
 
-Create a personal token under **My access**. It acts as you, with exactly your
-permissions, and it is shown once.
+Create a personal token under **My access**. It acts as you, limited to the
+scopes you tick, it expires within a year, and it is shown once.
 
 ```bash
 curl -s https://xenoproxy.example.org/api/v1/jobs \
@@ -18,13 +17,20 @@ curl -s https://xenoproxy.example.org/api/v1/jobs \
 ```
 
 A token needs no other header. Writing calls also take an `Idempotency-Key` header: the same key with the same body
-returns the stored response instead of submitting twice, which is what makes a retry safe.
+returns the stored response instead of submitting twice, which is what makes a retry safe. A stored response belongs to
+one credential, method and path. Answers under `/auth/` and answers that carry an initial password are never stored.
+
+When the database or the queue is down, a call answers `503` with a `Retry-After` header. `/api/health` answers `503`
+as well while the database cannot be reached.
 
 ## Endpoints
 
 | Method | Path | Permission | Description |
 |---|---|---|---|
 | POST | `/api/v1/auth/login` | public | Sign in with a local account |
+| GET | `/api/v1/auth/sessions` | signed in | Own open sessions |
+| DELETE | `/api/v1/auth/sessions/{id}` | signed in | End one of them |
+| POST | `/api/v1/auth/confirm` | session | Password or code again, before a sensitive action (`403 CONFIRMATION_REQUIRED`) |
 | GET | `/api/v1/auth/oidc/start` | public | Begin single sign-on |
 | POST | `/api/v1/jobs/preview` | `jobs:read` | Classify an observable and list what can run on it |
 | POST | `/api/v1/jobs` | `jobs:write` | Submit a scan |
@@ -51,6 +57,7 @@ returns the stored response instead of submitting twice, which is what makes a r
 | PUT | `/api/v1/admin/settings/sections/{name}` | `settings:manage` | Save one section |
 | POST | `/api/v1/admin/settings/sections/{name}/test` | `settings:manage` | Probe a section, saved or not |
 | GET | `/api/v1/admin/settings/export` | `settings:manage` | Export the configuration, without secrets |
+| GET | `/api/v1/auth/me/export` | signed in | Download the data held about you; asks for a recent sign-in |
 | POST | `/api/v1/assistant/conversations/{id}/ask` | `jobs:read` | One assistant turn, tools included |
 | GET | `/api/v1/admin/audit/verify` | `audit:read` | Verify the audit hash chain |
 

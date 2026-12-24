@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from app.api.deps import DbSession, client_ip, require
 from app.core.errors import NotFoundError, ValidationFailedError
@@ -24,6 +24,7 @@ from app.plugins.connector.refexposer_export import (
     RefExposerExportConnector,
 )
 from app.repositories import plugin_configs
+from app.schemas.common import StrictModel
 from app.services import audit, plugin_runtime
 
 router = APIRouter(prefix="/admin/refexposer", tags=["admin"])
@@ -33,7 +34,7 @@ RefExposerAdmin = Annotated[User, Depends(require("analyzers:manage"))]
 VerdictName = Literal["unknown", "clean", "suspicious", "malicious"]
 
 
-class WatchedReferential(BaseModel):
+class WatchedReferential(StrictModel):
     id: str = Field(min_length=1, max_length=128)
     name: str = Field(default="", max_length=200)
     verdict: VerdictName = "unknown"
@@ -46,7 +47,7 @@ class WatchedReferential(BaseModel):
     )
 
 
-class WatchlistWrite(BaseModel):
+class WatchlistWrite(StrictModel):
     items: list[WatchedReferential] = Field(default_factory=list, max_length=200)
 
 

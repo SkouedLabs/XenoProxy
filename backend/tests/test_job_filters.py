@@ -75,3 +75,11 @@ def test_the_plugin_name_and_status_must_match_the_same_report() -> None:
     assert "jobs.created_at >=" in sql
     assert "jobs.created_at <=" in sql
     assert sql.rstrip().endswith("ORDER BY jobs.created_at ASC, jobs.id ASC")
+
+
+@pytest.mark.parametrize("typed", ["%", "_", "50%_off", "a\\b"])
+def test_the_search_box_takes_wildcards_literally(typed: str) -> None:
+    compiled = _filtered_jobs(ADMIN, _filters(search=typed)).compile(dialect=postgresql.dialect())
+    assert "ESCAPE" in str(compiled)
+    escaped = typed.replace("/", "//").replace("%", "/%").replace("_", "/_")
+    assert escaped in compiled.params.values()

@@ -13,9 +13,9 @@ from fastapi import APIRouter, Depends, Request, status
 
 from app.api.deps import DbSession, client_ip, require
 from app.core.config import get_settings
-from app.core.errors import ForbiddenError, NotFoundError
+from app.core.errors import ForbiddenError, NotFoundError, ServiceUnavailableError
 from app.models.user import User
-from app.services import audit, yara_rules
+from app.services import audit, dispatch, yara_rules
 
 router = APIRouter(prefix="/admin/yara", tags=["admin"])
 
@@ -47,7 +47,11 @@ async def pull_source(
     if not get_settings().yara_pull_enabled:
         raise ForbiddenError("Pulling rulesets is disabled on this instance.")
     yara_rules.write_status(source=source.id, state="queued")
-    await request.app.state.queue.enqueue_job("pull_yara_ruleset", source.id)
+    try:
+        await dispatch.enqueue(request.app.state.queue, "pull_yara_ruleset", source.id)
+    except ServiceUnavailableError as exc:
+        yara_rules.write_status(source=source.id, state="failed", error=str(exc))
+        raise
     await audit.record(
         session,
         action="yara.pull",

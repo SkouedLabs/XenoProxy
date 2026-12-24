@@ -12,14 +12,15 @@ import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/app/AppShell';
 import { Badge, Card, ErrorBanner, Input, Select, Skeleton } from '@/components/ui';
 import { ApiError } from '@/lib/api-client';
+import { fill, strings } from '@/lib/i18n';
 import type { PluginType } from '@/lib/types';
 import { PluginCard } from '../components/PluginCard';
 import { adminApi } from '../api';
 
 const TYPE_LABELS: Record<PluginType, string> = {
-  analyzer: 'Analyzers',
-  connector: 'Connectors and exporters',
-  pivot: 'Pivots',
+  analyzer: strings.common.analyzers,
+  connector: strings.pluginCatalogPage.connectorsAndExporters,
+  pivot: strings.common.pivots,
 };
 
 export function PluginCatalogPage() {
@@ -71,14 +72,18 @@ export function PluginCatalogPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader
-        breadcrumb={['Home', 'Admin', 'Plugins & keys']}
-        title="Plugins and API keys"
-        description="Analyzers enrich an observable, connectors publish a finished job, pivots derive the next observable. Credentials are sealed in the backend vault: they are never returned to the browser, logged or included in API errors."
+        breadcrumb={[strings.common.home, strings.common.admin, strings.common.pluginsKeys]}
+        title={strings.pluginCatalogPage.pluginsAndApiKeys}
+        description={strings.pluginCatalogPage.analyzersEnrichAnObservable}
         actions={
           <>
-            <Badge tone="success">{counts.enabled} enabled</Badge>
-            <Badge tone="warning">{counts.needsKey} need a key</Badge>
-            <Badge>{counts.total} total</Badge>
+            <Badge tone="success">
+              {fill(strings.pluginCatalogPage.enabledEnabled, { enabled: counts.enabled })}
+            </Badge>
+            <Badge tone="warning">
+              {fill(strings.pluginCatalogPage.needskeyNeedAKey, { needsKey: counts.needsKey })}
+            </Badge>
+            <Badge>{fill(strings.pluginCatalogPage.totalTotal, { total: counts.total })}</Badge>
           </>
         }
       />
@@ -87,46 +92,50 @@ export function PluginCatalogPage() {
         <div className="grid gap-3 p-4 sm:grid-cols-3">
           <div>
             <label className="field-label" htmlFor="plugin-search">
-              Search
+              {strings.pluginCatalogPage.search}
             </label>
             <Input
               id="plugin-search"
               defaultValue={search}
-              placeholder="shodan, hash, opencti…"
+              placeholder={strings.pluginCatalogPage.shodanHashOpencti}
               onChange={(event) => setParam('search', event.target.value.trim())}
             />
           </div>
           <div>
             <label className="field-label" htmlFor="plugin-state">
-              State
+              {strings.common.state}
             </label>
             <Select
               id="plugin-state"
               value={state}
               onChange={(event) => setParam('state', event.target.value)}
             >
-              <option value="">All states</option>
-              <option value="enabled">Enabled</option>
-              <option value="disabled">Disabled</option>
-              <option value="needs_key">Missing a credential</option>
-              <option value="unhealthy">Last health probe failed</option>
+              <option value="">{strings.pluginCatalogPage.allStates}</option>
+              <option value="enabled">{strings.common.enabled}</option>
+              <option value="disabled">{strings.common.disabled}</option>
+              <option value="needs_key">{strings.pluginCatalogPage.missingACredential}</option>
+              <option value="unhealthy">{strings.pluginCatalogPage.lastHealthProbeFailed}</option>
             </Select>
           </div>
           <div>
             <label className="field-label" htmlFor="plugin-type">
-              Type
+              {strings.common.type}
             </label>
             <Select
               id="plugin-type"
               value={pluginType}
               onChange={(event) => setParam('type', event.target.value)}
             >
-              <option value="">All types</option>
-              <option value="analyzer">{TYPE_LABELS.analyzer} ({counts.byType.analyzer})</option>
+              <option value="">{strings.pluginCatalogPage.allTypes}</option>
+              <option value="analyzer">
+                {TYPE_LABELS.analyzer} ({counts.byType.analyzer})
+              </option>
               <option value="connector">
                 {TYPE_LABELS.connector} ({counts.byType.connector})
               </option>
-              <option value="pivot">{TYPE_LABELS.pivot} ({counts.byType.pivot})</option>
+              <option value="pivot">
+                {TYPE_LABELS.pivot} ({counts.byType.pivot})
+              </option>
             </Select>
           </div>
         </div>
@@ -143,7 +152,7 @@ export function PluginCatalogPage() {
           message={
             query.error instanceof ApiError
               ? query.error.message
-              : 'The plugins could not be loaded.'
+              : strings.pluginCatalogPage.thePluginsCouldNotBeLoaded
           }
           requestId={query.error instanceof ApiError ? query.error.requestId : undefined}
           onRetry={() => void query.refetch()}
@@ -155,7 +164,9 @@ export function PluginCatalogPage() {
           ))}
           {filtered.length === 0 ? (
             <Card>
-              <p className="text-sm text-muted">No plugin matches these filters.</p>
+              <p className="text-sm text-muted">
+                {strings.pluginCatalogPage.noPluginMatchesTheseFilters}
+              </p>
             </Card>
           ) : null}
         </div>

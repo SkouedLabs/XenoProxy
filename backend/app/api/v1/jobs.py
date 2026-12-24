@@ -13,10 +13,10 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, any_, func, literal, or_, select
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import DbSession, client_ip, require
+from app.api.deps import DbSession, api_key_scopes, client_ip, optional_user, require
 from app.core import http_client, provenance
 from app.core.config import get_settings
 from app.core.errors import ForbiddenError, NotFoundError, ValidationFailedError
@@ -52,14 +52,15 @@ from app.schemas.jobs import (
     RecapOut,
     SampleOut,
     XenoScoreBrief,
-    XenoScoreOut,
 )
+from app.schemas.scoring import ScoringResult as XenoScoreOut
 from app.services import (
     app_settings,
     archives,
     audit,
     captures,
     detection_graph,
+    dispatch,
     graph_export,
     group_mapping,
     job_control,
@@ -217,7 +218,7 @@ async def create_job(
     )
     await session.commit()
 
-    await request.app.state.queue.enqueue_job("run_job", str(job.id))
+    await dispatch.run_job(session, request.app.state.queue, job.id)
     await session.refresh(job, ["reports"])
     return _job_detail(job)
 
@@ -386,7 +387,7 @@ async def create_file_job(
     )
     await session.commit()
 
-    await request.app.state.queue.enqueue_job("run_job", str(job.id))
+    await dispatch.run_job(session, request.app.state.queue, job.id)
     await session.refresh(job, ["reports", "sample"])
     return _job_detail(job)
 
@@ -473,10 +474,12 @@ def job_filters(
 JobFilterParams = Annotated[JobFilters, Depends(job_filters)]
 
 
-def _filtered_jobs(user: User, filters: JobFilters) -> Select[tuple[Job]]:
+def _filtered_jobs(user: User, filters: JobFilters) -> Select[Job]:
     statement = _visible_jobs(user)
     if filters.search:
-        statement = statement.where(Job.observable_value.ilike(f"%{filters.search.strip()}%"))
+        statement = statement.where(
+            Job.observable_value.icontains(filters.search.strip(), autoescape=True)
+        )
     if filters.status:
         statement = statement.where(Job.status == filters.status)
     if filters.verdict:
@@ -488,7 +491,7 @@ def _filtered_jobs(user: User, filters: JobFilters) -> Select[tuple[Job]]:
     if filters.observable_type:
         statement = statement.where(Job.observable_type == filters.observable_type)
     if filters.tag:
-        statement = statement.where(Job.tags.any(filters.tag.strip().lower()))
+        statement = statement.where(literal(filters.tag.strip().lower()) == any_(Job.tags))
     if filters.requested_by:
         statement = statement.where(Job.requested_by_name == filters.requested_by.strip().lower())
     if filters.derived is not None:
@@ -509,7 +512,7 @@ def _filtered_jobs(user: User, filters: JobFilters) -> Select[tuple[Job]]:
     return statement
 
 
-def _ordered(statement: Select[tuple[Job]], order: Literal["asc", "desc"]) -> Select[tuple[Job]]:
+def _ordered(statement: Select[Job], order: Literal["asc", "desc"]) -> Select[Job]:
     # The id breaks ties so pages never overlap when many jobs share a timestamp.
     if order == "asc":
         return statement.order_by(Job.created_at.asc(), Job.id.asc())
@@ -814,17 +817,30 @@ async def retry_report(
         ip_address=client_ip(request),
         details={"plugin": report.plugin_name, "plugin_type": report.plugin_type.value},
     )
+    await job_control.clear_kill(request.app.state.queue, job.id)
     await session.commit()
 
-    await job_control.clear_kill(request.app.state.queue, job.id)
-    await request.app.state.queue.enqueue_job("run_job", str(job.id))
+    await dispatch.run_job(session, request.app.state.queue, job.id)
     await session.refresh(job, ["reports"])
     return _job_detail(job)
 
 
-@router.get("/{job_id}/events", summary="Stream job progress as server-sent events")
-async def job_events(job_id: uuid.UUID, request: Request, _user: AnalystUser) -> StreamingResponse:
-    """Push the job state until it reaches a terminal status."""
+@router.get(
+    "/{job_id}/events",
+    summary="Stream job progress as server-sent events",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def job_events(
+    job_id: uuid.UUID, request: Request, session: DbSession, user: AnalystUser
+) -> StreamingResponse:
+    """Push the job state until it reaches a terminal status.
+
+    Access is checked before the stream opens and again at each step, so a revoked
+    session or a job that became private stops receiving updates.
+    """
+    await _load_job(session, job_id, user)
+    await session.commit()
     factory = request.app.state.session_factory
 
     async def stream() -> Any:
@@ -833,11 +849,14 @@ async def job_events(job_id: uuid.UUID, request: Request, _user: AnalystUser) ->
             if await request.is_disconnected():
                 return
             async with factory() as session:
-                job = (
-                    await session.execute(
-                        select(Job).where(Job.id == job_id).options(selectinload(Job.reports))
-                    )
-                ).scalar_one_or_none()
+                caller = await optional_user(request, session)
+                scopes = api_key_scopes(request, caller)
+                if scopes is not None and "jobs:read" not in scopes:
+                    caller = None
+                try:
+                    job = await _load_job(session, job_id, caller) if caller else None
+                except NotFoundError:
+                    job = None
                 if job is None:
                     yield "event: error\ndata: {}\n\n"
                     return
@@ -906,7 +925,14 @@ async def _stored_captures(session: DbSession, job: Any) -> dict[str, str]:
     return images
 
 
-@router.get("/{job_id}/export", summary="Export a job as JSON, Markdown or HTML")
+@router.get(
+    "/{job_id}/export",
+    summary="Export a job as JSON, Markdown or HTML",
+    response_class=Response,
+    responses={
+        200: {"content": {"application/json": {}, "text/markdown": {}, "text/html": {}}},
+    },
+)
 async def export_job(
     job_id: uuid.UUID,
     session: DbSession,
@@ -996,7 +1022,7 @@ async def rerun_job(
         details={"source_job": str(source.id)},
     )
     await session.commit()
-    await request.app.state.queue.enqueue_job("run_job", str(job.id))
+    await dispatch.run_job(session, request.app.state.queue, job.id)
     await session.refresh(job, ["reports"])
     return _job_detail(job)
 
@@ -1043,7 +1069,7 @@ async def stats(session: DbSession, _user: AnalystUser) -> dict[str, Any]:
     }
 
 
-def _visible_jobs(user: User) -> Select[tuple[Job]]:
+def _visible_jobs(user: User) -> Select[Job]:
     """Restrict a query to the jobs this user may see.
 
     A job at CLEAR or GREEN is visible to the whole organisation. From AMBER up
@@ -1053,7 +1079,7 @@ def _visible_jobs(user: User) -> Select[tuple[Job]]:
     if user.is_admin:
         return select(Job)
     open_levels = [Tlp.CLEAR, Tlp.GREEN]
-    condition = Job.tlp.in_(open_levels)
+    condition: ColumnElement[bool] = Job.tlp.in_(open_levels)
     if user.group_ids:
         condition = or_(condition, Job.visible_to_group_ids.overlap(user.group_ids))
     if user.id is not None:
@@ -1150,6 +1176,8 @@ _MAX_SCREENSHOT_BYTES = 8 * 1024 * 1024
 @router.get(
     "/{job_id}/reports/{report_id}/screenshot",
     summary="The page capture a source took, fetched through the backend",
+    response_class=Response,
+    responses={200: {"content": {"image/*": {}}}},
 )
 async def report_screenshot(
     job_id: uuid.UUID,
@@ -1214,7 +1242,9 @@ async def report_screenshot(
     "/{job_id}/artifacts",
     summary="Files a sandbox produced for this job (reports, IOC lists, screenshots)",
 )
-async def list_artifacts(job_id: uuid.UUID, session: DbSession, user: AnalystUser) -> list[dict]:
+async def list_artifacts(
+    job_id: uuid.UUID, session: DbSession, user: AnalystUser
+) -> list[dict[str, Any]]:
     job = await _load_job(session, job_id, user)
     rows = (
         await session.execute(
@@ -1229,6 +1259,8 @@ async def list_artifacts(job_id: uuid.UUID, session: DbSession, user: AnalystUse
 @router.get(
     "/{job_id}/artifacts/{artifact_id}",
     summary="Download one file a sandbox produced for this job",
+    response_class=Response,
+    responses={200: {"content": {"application/octet-stream": {}}}},
 )
 async def download_artifact(
     job_id: uuid.UUID,

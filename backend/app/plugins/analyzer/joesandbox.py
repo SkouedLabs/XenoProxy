@@ -287,7 +287,9 @@ class BaseJoeSandbox(BaseAnalyzer):
             allow_private=True,
         )
 
-    async def _collect(self, api_key: str, web_id: str) -> tuple[list[dict[str, Any]], dict]:
+    async def _collect(
+        self, api_key: str, web_id: str
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         """Every file of the analysis, and what the native view reads from them.
 
         A download that fails is listed under `unavailable` and the rest still count:

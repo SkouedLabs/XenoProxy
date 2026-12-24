@@ -178,8 +178,7 @@ export const adminApi = {
   /** What a sign-in reporting these provider groups would resolve to. */
 
   pluginAlerts: (days: number) => api.get<PluginAlerts>('/admin/plugin-alerts', { days }),
-  usage: (since: string, until: string) =>
-    api.get<UsageStats>('/admin/usage', { since, until }),
+  usage: (since: string, until: string) => api.get<UsageStats>('/admin/usage', { since, until }),
   audit: (page: number, pageSize: number, action?: string) =>
     api.get<Page<AuditEvent>>('/admin/audit', {
       page,

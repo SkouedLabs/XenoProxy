@@ -1,0 +1,33 @@
+dn: dc=qa,dc=example,dc=com
+objectClass: dcObject
+objectClass: organization
+o: QA
+dc: qa
+
+dn: ou=people,dc=qa,dc=example,dc=com
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=qa,dc=example,dc=com
+objectClass: organizationalUnit
+ou: groups
+
+dn: ou=services,dc=qa,dc=example,dc=com
+objectClass: organizationalUnit
+ou: services
+
+dn: cn=reader,ou=services,dc=qa,dc=example,dc=com
+objectClass: organizationalRole
+objectClass: simpleSecurityObject
+cn: reader
+userPassword: @READER@
+
+# A locked account is refused only where a policy with a lockout applies.
+dn: cn=default,ou=services,dc=qa,dc=example,dc=com
+objectClass: device
+objectClass: pwdPolicy
+cn: default
+pwdAttribute: userPassword
+pwdLockout: TRUE
+pwdMaxFailure: 0
+

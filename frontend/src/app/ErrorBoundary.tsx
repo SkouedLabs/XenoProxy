@@ -3,6 +3,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui';
+import { strings } from '@/lib/i18n';
 
 interface State {
   error: Error | null;
@@ -26,16 +27,17 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     return (
       <div className="flex min-h-screen items-center justify-center p-6">
         <div className="card max-w-lg p-6">
-          <h1 className="text-lg font-semibold">This page could not be displayed</h1>
+          <h1 className="text-lg font-semibold">
+            {strings.errorBoundary.thisPageCouldNotBeDisplayed}
+          </h1>
           <p className="mt-2 text-sm text-muted">
-            The interface hit an unexpected error. Reloading usually resolves it; if it persists,
-            report the message below to your administrator.
+            {strings.errorBoundary.theInterfaceHitAnUnexpectedError}
           </p>
           <pre className="mt-3 overflow-auto rounded bg-surface-sunken p-3 text-xs">
             {error.message}
           </pre>
           <Button variant="primary" className="mt-4" onClick={() => window.location.reload()}>
-            Reload the page
+            {strings.errorBoundary.reloadThePage}
           </Button>
         </div>
       </div>

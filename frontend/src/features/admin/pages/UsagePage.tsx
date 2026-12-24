@@ -16,6 +16,7 @@ import {
   Skeleton,
   Stat,
 } from '@/components/ui';
+import { fill, rich, strings } from '@/lib/i18n';
 import { formatDateTime } from '@/lib/format';
 import { adminApi, type UsageShare, type UsageStats } from '../api';
 
@@ -60,7 +61,9 @@ function Bars({
       {rows.map((row) => (
         <li key={row.key}>
           <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="truncate font-medium">{row.key}</span>
+            <span className="truncate font-medium" title={row.key}>
+              {row.key}
+            </span>
             <span className="shrink-0 tabular-nums text-muted">
               {row.count} · {percent(row.share)}
             </span>
@@ -82,18 +85,19 @@ type UsageProvider = UsageStats['providers'][number];
 
 function SourcesBars({ rows }: { rows: UsageProvider[] }) {
   const ordered = [...rows].filter((row) => row.runs > 0).sort((a, b) => b.runs - a.runs);
-  if (ordered.length === 0) return <p className="text-sm text-muted">No source ran in this period.</p>;
+  if (ordered.length === 0)
+    return <p className="text-sm text-muted">{strings.usagePage.noSourceRanInThisPeriod}</p>;
   const peak = Math.max(...ordered.map((row) => row.runs));
   return (
     <div>
       <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         <li className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm bg-primary" aria-hidden />
-          From cache
+          {strings.usagePage.fromCache}
         </li>
         <li className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm bg-info" aria-hidden />
-          Live
+          {strings.usagePage.live}
         </li>
       </ul>
       <ul className="space-y-2.5">
@@ -104,23 +108,35 @@ function SourcesBars({ rows }: { rows: UsageProvider[] }) {
           return (
             <li key={`${row.plugin_type}:${row.plugin}`}>
               <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="truncate">
+                <span className="truncate" title={`${row.plugin} ${row.plugin_type}`}>
                   <span className="font-medium">{row.plugin}</span>
                   <span className="ml-2 text-xs text-muted">{row.plugin_type}</span>
                 </span>
                 <span className="shrink-0 tabular-nums text-muted">
-                  {row.runs} runs · {percent(row.cache_ratio)} cached
+                  {fill(strings.usagePage.runsRunsCacheratioCached, {
+                    runs: row.runs,
+                    cacheratio: percent(row.cache_ratio),
+                  })}
                   {row.failures > 0 ? (
-                    <span className="ml-2 text-danger">{row.failures} failed</span>
+                    <span className="ml-2 text-danger">
+                      {fill(strings.usagePage.failuresFailed, { failures: row.failures })}
+                    </span>
                   ) : null}
                 </span>
               </div>
               <div
                 className="mt-1 flex h-1.5 overflow-hidden rounded-sm bg-surface-sunken"
                 style={{ width: `${Math.max(width, 1)}%` }}
-                title={`${row.plugin}: ${cached} from cache, ${live} live`}
+                title={fill(strings.usagePage.pluginCachedFromCacheLiveLive, {
+                  plugin: row.plugin,
+                  cached,
+                  live,
+                })}
               >
-                <div className="h-full bg-primary" style={{ width: `${(cached / row.runs) * 100}%` }} />
+                <div
+                  className="h-full bg-primary"
+                  style={{ width: `${(cached / row.runs) * 100}%` }}
+                />
                 <div className="h-full bg-info" style={{ width: `${(live / row.runs) * 100}%` }} />
               </div>
             </li>
@@ -132,12 +148,7 @@ function SourcesBars({ rows }: { rows: UsageProvider[] }) {
 }
 
 const VERDICT_ORDER = ['malicious', 'suspicious', 'clean', 'unknown'] as const;
-const VERDICT_LABEL: Record<string, string> = {
-  malicious: 'Malicious',
-  suspicious: 'Suspicious',
-  clean: 'Clean',
-  unknown: 'Unknown',
-};
+const VERDICT_LABEL: Record<string, string> = strings.verdict;
 
 /** Jobs per period, stacked by verdict; the colours match the verdict badges. */
 function Timeline({ data }: { data: UsageStats }) {
@@ -162,13 +173,16 @@ function Timeline({ data }: { data: UsageStats }) {
       <div
         className="flex h-40 items-end gap-0.5 border-b border-border"
         role="img"
-        aria-label="Jobs over the period, stacked by verdict"
+        aria-label={strings.usagePage.jobsOverThePeriodStackedByVerdict}
       >
         {data.timeline.map((point) => (
           <div
             key={point.bucket}
             className="flex h-full min-w-[2px] flex-1 flex-col items-center justify-end"
-            title={`${formatBucket(point.bucket)}: ${point.jobs} job(s)`}
+            title={fill(strings.usagePage.bucketJobsJobS, {
+              bucket: formatBucket(point.bucket),
+              jobs: point.jobs,
+            })}
           >
             <div
               className="flex w-full max-w-[10px] flex-col-reverse overflow-hidden"
@@ -198,7 +212,7 @@ function Timeline({ data }: { data: UsageStats }) {
         </span>
       </div>
       <p className="mt-2 text-xs text-muted">
-        One column per {granularity}; peak {peak} job(s).
+        {fill(strings.usagePage.oneColumnPerGranularityPeakPeakJobS, { granularity, peak })}
       </p>
     </div>
   );
@@ -236,9 +250,9 @@ export function UsagePage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        breadcrumb={['Administration', 'Usage']}
-        title="Usage"
-        description="What the instance did over a period: jobs, submitters, sources and cache."
+        breadcrumb={[strings.common.administration, strings.usagePage.usage]}
+        title={strings.usagePage.usage}
+        description={strings.usagePage.whatTheInstanceDidOverAPeriodJobs}
         actions={
           <Button
             variant="secondary"
@@ -247,7 +261,7 @@ export function UsagePage() {
             loading={query.isFetching}
             icon={<RefreshCw className="h-3.5 w-3.5" aria-hidden />}
           >
-            Refresh
+            {strings.common.refresh}
           </Button>
         }
       />
@@ -255,20 +269,20 @@ export function UsagePage() {
       <Card>
         <div className="flex flex-wrap items-end gap-4">
           <Segmented<Preset>
-            label="Period"
+            label={strings.usagePage.period}
             value={preset}
             onChange={setPreset}
             options={[
-              { value: '1h', label: 'Last hour' },
-              { value: '24h', label: '24 hours' },
-              { value: '7d', label: '7 days' },
-              { value: '30d', label: '30 days' },
-              { value: 'custom', label: 'Custom' },
+              { value: '1h', label: strings.usagePage.lastHour },
+              { value: '24h', label: strings.usagePage.n24Hours },
+              { value: '7d', label: strings.common.n7Days },
+              { value: '30d', label: strings.common.n30Days },
+              { value: 'custom', label: strings.usagePage.custom },
             ]}
           />
           {preset === 'custom' ? (
             <>
-              <Field label="From" htmlFor="usage-from">
+              <Field label={strings.common.from} htmlFor="usage-from">
                 <Input
                   id="usage-from"
                   type="datetime-local"
@@ -276,7 +290,7 @@ export function UsagePage() {
                   onChange={(event) => setFrom(event.target.value)}
                 />
               </Field>
-              <Field label="To" htmlFor="usage-to">
+              <Field label={strings.common.to} htmlFor="usage-to">
                 <Input
                   id="usage-to"
                   type="datetime-local"
@@ -289,13 +303,16 @@ export function UsagePage() {
         </div>
         {invalidCustom ? (
           <p className="mt-2 text-xs text-danger" role="alert">
-            The end of the period must be after its start.
+            {strings.usagePage.theEndOfThePeriodMustBeAfterItsStart}
           </p>
         ) : null}
         {data ? (
           <p className="mt-3 text-xs text-muted">
-            {formatDateTime(data.period.since)} → {formatDateTime(data.period.until)} · API:{' '}
-            <code className="font-mono">GET /api/v1/admin/usage?since=…&amp;until=…</code>
+            {rich(strings.usagePage.sinceUntilApiCode, {
+              since: formatDateTime(data.period.since),
+              until: formatDateTime(data.period.until),
+              code: <code className="font-mono">GET /api/v1/admin/usage?since=…&amp;until=…</code>,
+            })}
           </p>
         ) : null}
       </Card>
@@ -303,66 +320,74 @@ export function UsagePage() {
       {query.isError ? (
         <ErrorBanner
           message={
-            query.error instanceof Error ? query.error.message : 'The statistics could not be loaded.'
+            query.error instanceof Error
+              ? query.error.message
+              : strings.usagePage.theStatisticsCouldNotBeLoaded
           }
           onRetry={() => void query.refetch()}
         />
       ) : null}
 
       {preset === 'custom' && range === null ? (
-        <EmptyState title="Pick a period" description="Choose a start and an end date." />
+        <EmptyState
+          title={strings.usagePage.pickAPeriod}
+          description={strings.usagePage.chooseAStartAndAnEndDate}
+        />
       ) : query.isLoading ? (
         <Skeleton className="h-48 w-full" />
       ) : data ? (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Stat label="Jobs" value={data.totals.jobs} />
-            <Stat label="Files" value={data.totals.files} />
-            <Stat label="Observables" value={data.totals.observables} />
-            <Stat label="Analyzer runs" value={data.totals.analyzer_runs} />
+            <Stat label={strings.common.jobs} value={data.totals.jobs} />
+            <Stat label={strings.usagePage.files} value={data.totals.files} />
+            <Stat label={strings.usagePage.observables} value={data.totals.observables} />
+            <Stat label={strings.usagePage.analyzerRuns} value={data.totals.analyzer_runs} />
             <Stat
-              label="Cache used"
+              label={strings.usagePage.cacheUsed}
               value={percent(data.totals.cache_ratio)}
-              hint={`${data.totals.cache_hits} of ${data.totals.analyzer_runs} runs`}
+              hint={fill(strings.usagePage.cachehitsOfAnalyzerrunsRuns, {
+                cachehits: data.totals.cache_hits,
+                analyzerruns: data.totals.analyzer_runs,
+              })}
             />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <Card title="Jobs over time" className="lg:col-span-2">
+            <Card title={strings.usagePage.jobsOverTime} className="lg:col-span-2">
               <Timeline data={data} />
             </Card>
-            <Card title="By verdict">
+            <Card title={strings.usagePage.byVerdict}>
               <Bars
                 rows={data.by_verdict
                   .filter((row) => row.count > 0)
                   .sort((a, b) => b.count - a.count)}
-                empty="No job in this period."
+                empty={strings.usagePage.noJobInThisPeriod}
                 colorOf={(key) => VERDICT_BAR[key] ?? 'bg-verdict-unknown'}
               />
             </Card>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card title="By type">
-              <Bars rows={data.by_type} empty="No job in this period." />
+            <Card title={strings.usagePage.byType}>
+              <Bars rows={data.by_type} empty={strings.usagePage.noJobInThisPeriod} />
             </Card>
-            <Card title="By origin">
-              <Bars rows={data.by_origin} empty="No job in this period." />
+            <Card title={strings.usagePage.byOrigin}>
+              <Bars rows={data.by_origin} empty={strings.usagePage.noJobInThisPeriod} />
             </Card>
           </div>
 
-          <Card title="Submissions per user">
+          <Card title={strings.usagePage.submissionsPerUser}>
             {data.by_user.length === 0 ? (
-              <p className="text-sm text-muted">No job in this period.</p>
+              <p className="text-sm text-muted">{strings.usagePage.noJobInThisPeriod}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs text-muted">
                     <tr>
-                      <th className="py-1.5 pr-4 font-medium">User</th>
-                      <th className="py-1.5 pr-4 font-medium">Jobs</th>
-                      <th className="py-1.5 pr-4 font-medium">Files</th>
-                      <th className="py-1.5 font-medium">Share</th>
+                      <th className="py-1.5 pr-4 font-medium">{strings.usagePage.user}</th>
+                      <th className="py-1.5 pr-4 font-medium">{strings.common.jobs}</th>
+                      <th className="py-1.5 pr-4 font-medium">{strings.usagePage.files}</th>
+                      <th className="py-1.5 font-medium">{strings.common.share}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -380,7 +405,7 @@ export function UsagePage() {
             )}
           </Card>
 
-          <Card title="By analyzer">
+          <Card title={strings.usagePage.byAnalyzer}>
             <SourcesBars rows={data.providers} />
           </Card>
         </>

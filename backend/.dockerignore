@@ -1,0 +1,35 @@
+# Never let a secret, local data or an AI context file reach a build layer
+.env
+.env.*
+**/*.pem
+**/*.key
+**/*.crt
+**/*.p12
+**/*.pfx
+**/*.log
+**/*.sqlite
+**/*.db
+**/*.dump
+**/CLAUDE.md
+**/CLAUDE.local.md
+**/AGENTS.md
+**/.claude
+**/.cursor
+**/.clauderules
+**/.clinerules
+**/.roomodes
+**/.aider*
+
+# Tests are mounted at run time; caches belong to the host
+tests
+backups
+**/__pycache__
+**/*.py[cod]
+**/.venv
+**/venv
+**/*.egg-info
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/.coverage
+**/htmlcov

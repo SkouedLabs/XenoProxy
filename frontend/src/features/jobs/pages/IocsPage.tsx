@@ -6,19 +6,12 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { PageHeader } from '@/app/AppShell';
-import {
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  ErrorBanner,
-  Segmented,
-  Skeleton,
-} from '@/components/ui';
+import { Badge, Button, Card, EmptyState, ErrorBanner, Segmented, Skeleton } from '@/components/ui';
 import { useToast } from '@/components/ui/Toast';
 import { VerdictBadge } from '@/components/ui/verdict';
 import { ApiError, api } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
+import { fill, rich, strings } from '@/lib/i18n';
 import type { IocList } from '@/lib/types';
 
 const PAGE_SIZE = 50;
@@ -28,9 +21,9 @@ type Kind = 'all' | 'ip' | 'domain' | 'url' | 'hash';
 type MinVerdict = 'suspicious' | 'malicious';
 
 const ORIGIN_LABEL: Record<string, string> = {
-  observable: 'Observable',
-  related: 'Related',
-  score: 'Xeno-Score',
+  observable: strings.common.observable,
+  related: strings.iocsPage.related,
+  score: strings.common.xenoScore,
 };
 
 function CopyLine({ label, path }: { label: string; path: string }) {
@@ -39,8 +32,8 @@ function CopyLine({ label, path }: { label: string; path: string }) {
   const copy = () => {
     void navigator.clipboard
       .writeText(url)
-      .then(() => toast.success('Address copied'))
-      .catch(() => toast.error('The address could not be copied'));
+      .then(() => toast.success(strings.iocsPage.addressCopied))
+      .catch(() => toast.error(strings.iocsPage.theAddressCouldNotBeCopied));
   };
   return (
     <div className="flex items-center justify-between gap-3 py-1.5">
@@ -51,7 +44,7 @@ function CopyLine({ label, path }: { label: string; path: string }) {
       <Button
         variant="ghost"
         size="sm"
-        aria-label={`Copy the ${label} address`}
+        aria-label={fill(strings.iocsPage.copyTheLabelAddress, { label })}
         icon={<Copy className="h-4 w-4" aria-hidden />}
         onClick={copy}
       />
@@ -77,55 +70,60 @@ export function IocsPage() {
       }),
   });
 
-  const reset = <T,>(set: (value: T) => void) => (value: T) => {
-    setOffset(0);
-    set(value);
-  };
+  const reset =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      setOffset(0);
+      set(value);
+    };
   const data = query.data;
 
   return (
     <div className="w-full min-w-0">
       <PageHeader
-        breadcrumb={['Home', 'IOCs']}
-        title="Indicators of compromise"
-        description="IPs, domains, URLs and hashes compiled from your analyses at TLP CLEAR, GREEN or AMBER. They are computed when read, so they always match the jobs."
+        breadcrumb={[strings.common.home, 'IOCs']}
+        title={strings.iocsPage.indicatorsOfCompromise}
+        description={strings.iocsPage.ipsDomainsUrlsAndHashesCompiledFrom}
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Segmented<Days>
-          label="Period"
+          label={strings.iocsPage.period}
           value={days}
           onChange={reset(setDays)}
           options={[
-            { value: '7', label: '7 days' },
-            { value: '30', label: '30 days' },
-            { value: '90', label: '90 days' },
+            { value: '7', label: strings.common.n7Days },
+            { value: '30', label: strings.common.n30Days },
+            { value: '90', label: strings.iocsPage.n90Days },
           ]}
         />
         <Segmented<Kind>
-          label="Type"
+          label={strings.common.type}
           value={kind}
           onChange={reset(setKind)}
           options={[
-            { value: 'all', label: 'All' },
-            { value: 'ip', label: 'IP' },
-            { value: 'domain', label: 'Domain' },
-            { value: 'url', label: 'URL' },
-            { value: 'hash', label: 'Hash' },
+            { value: 'all', label: strings.iocsPage.all },
+            { value: 'ip', label: strings.iocsPage.ip },
+            { value: 'domain', label: strings.iocsPage.domain },
+            { value: 'url', label: strings.iocsPage.url },
+            { value: 'hash', label: strings.iocsPage.hash },
           ]}
         />
         <Segmented<MinVerdict>
-          label="Minimum verdict"
+          label={strings.iocsPage.minimumVerdict}
           value={minVerdict}
           onChange={reset(setMinVerdict)}
           options={[
-            { value: 'suspicious', label: 'Suspicious +' },
-            { value: 'malicious', label: 'Malicious' },
+            { value: 'suspicious', label: strings.iocsPage.suspicious },
+            { value: 'malicious', label: strings.common.malicious },
           ]}
         />
         {data ? (
           <Badge>
-            {data.total} indicator{data.total === 1 ? '' : 's'}
+            {fill(
+              data.total === 1 ? strings.iocsPage.totalIndicator : strings.iocsPage.totalIndicators,
+              { total: data.total },
+            )}
           </Badge>
         ) : null}
       </div>
@@ -142,7 +140,7 @@ export function IocsPage() {
                 message={
                   query.error instanceof ApiError
                     ? query.error.message
-                    : 'The indicators could not be loaded.'
+                    : strings.iocsPage.theIndicatorsCouldNotBeLoaded
                 }
                 onRetry={() => void query.refetch()}
               />
@@ -150,8 +148,8 @@ export function IocsPage() {
           ) : data.items.length === 0 ? (
             <EmptyState
               icon={<Fingerprint className="h-5 w-5" aria-hidden />}
-              title="No indicator for these filters"
-              description="Only observables with a suspicious or malicious verdict, and what their analyzers reported, are listed."
+              title={strings.iocsPage.noIndicatorForTheseFilters}
+              description={strings.iocsPage.onlyObservablesWithASuspiciousOr}
             />
           ) : (
             <>
@@ -159,10 +157,10 @@ export function IocsPage() {
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-border-subtle text-xs uppercase tracking-wide text-faint">
                     <tr>
-                      <th className="px-4 py-2 font-medium">Indicator</th>
-                      <th className="px-3 py-2 font-medium">Verdict</th>
-                      <th className="px-3 py-2 font-medium">Source</th>
-                      <th className="px-3 py-2 font-medium">Last seen</th>
+                      <th className="px-4 py-2 font-medium">{strings.iocsPage.indicator}</th>
+                      <th className="px-3 py-2 font-medium">{strings.common.verdict}</th>
+                      <th className="px-3 py-2 font-medium">{strings.common.source}</th>
+                      <th className="px-3 py-2 font-medium">{strings.iocsPage.lastSeen}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -175,12 +173,19 @@ export function IocsPage() {
                           <p className="[overflow-wrap:anywhere] font-mono text-xs">{item.value}</p>
                           <p className="mt-0.5 text-xs text-faint">
                             {item.type}
-                            {item.score !== null ? ` · score ${item.score}` : ''}
+                            {item.score !== null
+                              ? fill(strings.iocsPage.scoreScore, { score: item.score })
+                              : ''}
                             {item.job_ids.length > 0 ? (
                               <>
                                 {' · '}
                                 <Link className="underline" to={`/jobs/${item.job_ids[0]}`}>
-                                  {item.job_ids.length} job{item.job_ids.length === 1 ? '' : 's'}
+                                  {fill(
+                                    item.job_ids.length === 1
+                                      ? strings.iocsPage.countJob
+                                      : strings.iocsPage.countJobs,
+                                    { count: item.job_ids.length },
+                                  )}
                                 </Link>
                               </>
                             ) : null}
@@ -210,10 +215,14 @@ export function IocsPage() {
                   disabled={offset === 0}
                   onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
                 >
-                  Previous
+                  {strings.iocsPage.previous}
                 </Button>
                 <span className="text-xs text-muted">
-                  {offset + 1}–{offset + data.items.length} of {data.total}
+                  {fill(strings.iocsPage.offsetOffset2OfTotal, {
+                    offset: offset + 1,
+                    offset2: offset + data.items.length,
+                    total: data.total,
+                  })}
                 </span>
                 <Button
                   variant="secondary"
@@ -221,7 +230,7 @@ export function IocsPage() {
                   disabled={data.next_offset === null}
                   onClick={() => setOffset(data.next_offset ?? offset)}
                 >
-                  Next
+                  {strings.iocsPage.next}
                 </Button>
               </div>
             </>
@@ -230,16 +239,17 @@ export function IocsPage() {
 
         <Card
           className="min-w-0"
-          title="Sync elsewhere"
-          description="Authenticated with a token that may export jobs. The filters of this page apply as query parameters."
+          title={strings.iocsPage.syncElsewhere}
+          description={strings.iocsPage.authenticatedWithATokenThatMayExport}
         >
-          <CopyLine label="JSON (RefExposer, scripts)" path="/api/v1/iocs" />
-          <CopyLine label="STIX 2.1 bundle" path="/api/v1/iocs/stix" />
-          <CopyLine label="TAXII 2.1 discovery (OpenCTI)" path="/api/v1/taxii2/" />
+          <CopyLine label={strings.iocsPage.jsonRefexposerScripts} path="/api/v1/iocs" />
+          <CopyLine label={strings.iocsPage.stix21Bundle} path="/api/v1/iocs/stix" />
+          <CopyLine label={strings.iocsPage.taxii21DiscoveryOpencti} path="/api/v1/taxii2/" />
           <p className="mt-3 text-xs text-muted">
-            Each indicator keeps the same STIX identifier from one pull to the next, so a platform
-            updates its record instead of adding a duplicate. Use <code>since</code> or{' '}
-            <code>added_after</code> to fetch only what changed.
+            {rich(strings.iocsPage.eachIndicatorKeepsTheSameStix, {
+              code: <code>since</code>,
+              code2: <code>added_after</code>,
+            })}
           </p>
         </Card>
       </div>

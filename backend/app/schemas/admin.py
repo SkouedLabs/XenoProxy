@@ -66,6 +66,9 @@ class PluginOut(BaseModel):
     run_on_partial_failure: bool | None = None
     child_playbook: str | None = None
     max_children: int | None = None
+    # Experimental investigations: whether this plugin is a graph scanner, how it reaches
+    # the outside world (passive, active, local) and, when it is not one, why.
+    investigation: dict[str, Any] = Field(default_factory=dict)
     # Stored state.
     enabled: bool
     configured: bool

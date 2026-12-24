@@ -15,10 +15,13 @@ Input is refanged, normalised and classified before anything runs.
 | `domain` | FQDN, trailing dot and case tolerated |
 | `url` | `http`, `https`, `ftp`, including `hxxps://` |
 | `hash` | MD5, SHA1, SHA256, SHA512 |
-| `file` | Modelled; submission is not implemented in 0.1.0 |
-| `generic` | Email address, ASN, other short free text |
+| `file` | An uploaded file, stored under its digest (not encrypted) and read by the local analyzers |
+| `email` | One email address |
+| `phone` | International number starting with `+` |
+| `crypto` | Bitcoin or Ethereum address |
+| `generic` | ASN, other short free text |
 
-Loopback, link-local and RFC1918 targets are refused unless
+Loopback, link-local, RFC1918 and shared (100.64.0.0/10) targets are refused unless
 `BACKEND_ALLOW_PRIVATE_TARGETS` is enabled for internal analyzers.
 
 ## 2. Plugins
@@ -140,7 +143,7 @@ volume; `BACKEND_PLUGINS_ENABLED=false` disables packages entirely.
 
 A playbook is a named plugin pipeline scoped to observable types: one list per
 phase, so the orchestrator schedules each without re-deriving a plugin's kind.
-Eight are provisioned on first boot — fast IP triage, IP deep dive, domain
+Nine are provisioned on first boot — public submission, fast IP triage, IP deep dive, domain
 reconnaissance, URL triage, hash triage, free sources only, and two
 investigation playbooks that include pivots. The two pivot playbooks ship
 **disabled**, because a stock playbook must never create extra jobs without an
@@ -223,8 +226,8 @@ column shows.
 
 ## 7. Access
 
-Authentication is local accounts, OIDC with PKCE, or identity delegated by a
-trusted reverse proxy. All users share one organisation so history and cache are
+Authentication is local accounts, OIDC with PKCE, LDAP, or identity delegated by
+a trusted reverse proxy. All users share one organisation so history and cache are
 pooled; every job records `requested_by` and `origin`.
 
 `origin` is the entry point the job came in through — `ui`, `api` (a personal
@@ -264,11 +267,160 @@ Every interface action maps to a documented REST endpoint under `/api/v1`.
 Scripts and automation tools authenticate with a personal token as `Authorization: Bearer`.
 Mutating calls accept an `Idempotency-Key` so a retry cannot create a second job.
 
-## 10. Not in this version
+## 10. Features and acceptance criteria
 
-File submission for static analysis, LDAP binding (OIDC and proxy delegation
-are implemented), PDF export, and an MCP endpoint. Of the IntelOwl plugin model,
-visualizers and ingestors are not implemented, and neither are the analyzable
-and investigation entities: a job carries its observable directly, and an
-investigation is reconstructed from the pivot lineage rather than stored as its
-own record.
+Inferred from the code and the documents, to confirm. These identifiers are the
+ones [progress.md](progress.md) and the qualification test plan use.
+
+### F-01 Observables
+
+As an analyst, I paste an indicator in any usual form and it is recognised.
+
+- **F-01-AC1** Each documented form is refanged and classified with the right type
+- **F-01-AC2** Loopback, link-local and RFC1918 targets are refused
+
+### F-02 Plugins
+
+As an analyst, I query many sources at once; as an administrator, I add my own.
+
+- **F-02-AC1** The catalogue lists analyzers, connectors and pivots with types and credential state
+- **F-02-AC2** Every analyzer, connector and pivot named in §2 is registered
+- **F-02-AC3** A provider failure fails its own report, never the job around it
+- **F-02-AC4** Hostile plugin archives are refused
+- **F-02-AC5** A valid package installs, loads and uninstalls
+
+### F-03 Playbooks
+
+As an analyst, I run a named set of plugins instead of picking them each time.
+
+- **F-03-AC1** Stock playbooks are provisioned, pivot ones disabled, none names a connector
+- **F-03-AC2** Administrators create, change and delete their own; built-in ones cannot be deleted
+
+### F-04 Configuration precedence
+
+As an administrator, I decide which plugin options users may change.
+
+- **F-04-AC1** A user cannot override a non-overridable option
+
+### F-05 Cache
+
+As a team, we do not spend the same API quota twice.
+
+- **F-05-AC1** A repeated observable is served from cache, force_rescan bypasses it
+
+### F-06 Execution
+
+As an analyst, I follow a job, retry what failed and stop what I no longer need.
+
+- **F-06-AC1** Job status follows the report statuses
+- **F-06-AC2** A failed or skipped report can be retried alone; a successful one cannot
+- **F-06-AC3** A finished job cannot be killed
+- **F-06-AC4** A running job is stopped as KILLED or keeps finished reports
+
+### F-07 Access
+
+As an administrator, I give each person the rights of their role.
+
+- **F-07-AC1** The two roles have exactly the documented permissions
+- **F-07-AC2** Jobs record requested_by and origin
+- **F-07-AC3** OIDC with PKCE signs users in and maps groups
+- **F-07-AC4** An administrator is told about a sign-in from an unknown address or browser
+
+### F-08 Interface
+
+As an analyst, I submit, find and read jobs in the browser.
+
+- **F-08-AC1** New scan: live type detection, submission, job page
+- **F-08-AC2** Jobs: filters and pagination held in the URL
+- **F-08-AC3** Every page renders for the roles that see it
+- **F-08-AC4** A dialog warns two minutes before the session ends and offers to stay signed in
+- **F-08-AC5** Leaving a modified settings form asks for confirmation
+
+### F-09 API
+
+As a developer, I drive XenoProxy from a script.
+
+- **F-09-AC1** Same Idempotency-Key and body creates one job
+- **F-09-AC2** A personal token authenticates scripts
+- **F-09-AC3** JSON and Markdown export of a job
+
+### F-10 TLP
+
+As an analyst, I mark how far an observable may travel.
+
+- **F-10-AC1** A plugin capped below the job's level is skipped with its reason
+- **F-10-AC2** AMBER and RED jobs are visible to the submitter's groups and administrators only
+
+### F-11 File analysis
+
+As an analyst, I have a file read locally, without sending it out.
+
+- **F-11-AC1** A submitted file is hashed and read by the local analyzers
+
+### F-12 Public submission
+
+As a visitor without an account, I check one observable when it is enabled.
+
+- **F-12-AC1** 404 while off, 201 while on, bounded view, 10 per hour
+
+### F-13 IOC, blocklists, TAXII
+
+As a security operator, I feed findings to a firewall or a threat-intelligence platform.
+
+- **F-13-AC1** Feeds answer in the documented format and never hold TLP RED data
+
+### F-14 LDAP
+
+As an administrator, I let directory users sign in.
+
+- **F-14-AC1** Directory users sign in over verified TLS and groups map
+- **F-14-AC2** Every setting can come from the environment, which wins and is read-only in the UI
+- **F-14-AC3** Automatic account creation can be switched off
+
+### F-15 MCP
+
+As an analyst, I query XenoProxy from an MCP client.
+
+- **F-15-AC1** Off by default; tools follow the caller's rights
+
+### F-16 Investigations
+
+As an analyst, I build a relation graph around an asset. Experimental.
+
+- **F-16-AC1** Hidden and 404 while the switch is off
+- **F-16-AC2** Node, relation, note, task, flow and kind lifecycles
+- **F-16-AC3** A case is visible to its owner and members only
+
+### F-17 Audit and settings
+
+As an administrator, I see who did what and carry the configuration over.
+
+- **F-17-AC1** Sensitive actions are audited and the chain verifies
+- **F-17-AC2** Configuration export holds no credential
+
+## 11. Data, integrations and operation
+
+Inferred from the code and the documents, to confirm.
+
+- **Data:** jobs with their reports and artifacts, submitted files, captures,
+  investigations, accounts, groups, API keys, plugin credentials, settings and the
+  audit trail.
+- **Personal data:** account names, email addresses and sign-in addresses, and
+  whatever an analyst submits (email addresses, phone numbers). Users can export
+  their own data. Retention is set by an administrator:
+  [configuration.md](configuration.md).
+- **Sensitivity:** level 2 for the whole dataset, homologation level intermediate.
+  Proposed, to confirm; the reasons are in [threat-model.md](threat-model.md#data-sensitivity).
+- **Integrations:** the analysis sources, reached outbound with the
+  administrator's credentials; OIDC, LDAP, SMTP and webhooks, all optional. The
+  local analyzers need no network.
+- **Interface:** English, light and dark themes, WCAG 2.2 AA, usable from 320 px.
+- **Security measures:** applied, partial and missing ones are listed in
+  [security.md](security.md).
+- **Deployment:** Docker Compose or rootless Podman, one instance per
+  organisation, behind TLS: [deployment.md](deployment.md).
+
+## 12. Not in this version
+
+PDF export. Of the IntelOwl plugin model, visualizers, ingestors and the
+analyzable entity are not implemented: a job carries its observable directly.

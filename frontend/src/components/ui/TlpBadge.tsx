@@ -3,6 +3,7 @@
 import clsx from 'clsx';
 
 import type { Tlp } from '@/lib/types';
+import { strings } from '@/lib/i18n';
 
 const STYLES: Record<Tlp, string> = {
   red: 'border-[#ff2b2b]/60 bg-black text-[#ff2b2b]',
@@ -12,10 +13,10 @@ const STYLES: Record<Tlp, string> = {
 };
 
 const MEANING: Record<Tlp, string> = {
-  red: 'Named recipients only. Nothing leaves the deployment.',
-  amber: 'Limited disclosure. Sources that retain or publish are kept out only if capped lower.',
-  green: 'Community sharing. Sources that publish the data are kept out.',
-  clear: 'No restriction.',
+  red: strings.tlpBadge.namedRecipientsOnlyNothingLeavesThe,
+  amber: strings.tlpBadge.limitedDisclosureSourcesThatRetainOr,
+  green: strings.tlpBadge.communitySharingSourcesThatPublish,
+  clear: strings.tlpBadge.noRestriction,
 };
 
 export function TlpBadge({

@@ -1,0 +1,5 @@
+# How to report a vulnerability in XenoProxy (RFC 9116).
+Contact: https://github.com/skouedlabs/XenoProxy/security/advisories/new
+Expires: 2027-12-01T00:00:00Z
+Preferred-Languages: en, fr
+Policy: https://github.com/skouedlabs/XenoProxy/blob/main/SECURITY.md

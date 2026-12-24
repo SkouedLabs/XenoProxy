@@ -51,7 +51,10 @@ def check_submitted_url(url: str) -> str:
     url = url.strip()
     if not url or len(url) > MAX_URL_LENGTH:
         raise ValidationFailedError("The address must be between 1 and 2048 characters.")
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError as exc:
+        raise ValidationFailedError("The address is not a valid URL.") from exc
     if parts.scheme not in {"http", "https"}:
         raise ValidationFailedError("Only http and https addresses can be captured.")
     if not parts.hostname:

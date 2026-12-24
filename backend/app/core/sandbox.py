@@ -92,7 +92,7 @@ def _install_seccomp() -> bool:
             libseccomp.seccomp_rule_add(
                 ctypes.c_void_p(context), ctypes.c_uint32(scmp_act_errno), syscall, 0
             )
-        return libseccomp.seccomp_load(ctypes.c_void_p(context)) == 0
+        return bool(libseccomp.seccomp_load(ctypes.c_void_p(context)) == 0)
     finally:
         libseccomp.seccomp_release(ctypes.c_void_p(context))
 

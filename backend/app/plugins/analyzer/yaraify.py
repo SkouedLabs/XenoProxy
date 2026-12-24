@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 from app.core import http_client
+from app.core.json_values import as_dict
 from app.models.job import ObservableType, Tlp, Verdict
 from app.plugins.base.analyzer import BaseAnalyzer
 from app.plugins.base.plugin import (
@@ -101,7 +102,7 @@ class YaraifyAnalyzer(BaseAnalyzer):
         if status != "ok":
             return self.failed(f"YARAify answered with status '{status or 'missing'}'.")
 
-        data = body.get("data") if isinstance(body.get("data"), dict) else {}
+        data = as_dict(body.get("data"))
         rules = _rule_names(data)
         if not rules:
             return self.not_found("No YARA rule has matched this hash.")

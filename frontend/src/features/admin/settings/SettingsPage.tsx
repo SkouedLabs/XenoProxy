@@ -15,7 +15,9 @@ import { PageHeader } from '@/app/AppShell';
 import { Badge, Button, Card, ErrorBanner, Skeleton } from '@/components/ui';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError } from '@/lib/api-client';
+import { fill, strings } from '@/lib/i18n';
 import type { ProbeResult, SectionValues } from '@/lib/types';
+import { confirmLeave } from '@/lib/useUnsavedChanges';
 import { ScalarSection } from './ScalarSection';
 import { AssistantProfiles, PROFILE_OWNED } from './AssistantProfiles';
 import { McpInfo } from './McpInfo';
@@ -38,89 +40,94 @@ interface Tab {
 
 const SECURITY_TAB: Tab = {
   id: 'security',
-  label: 'Security',
+  label: strings.settingsPage.security,
   kind: 'scalar',
-  description: 'Sessions, two-factor requirements and what a first sign-in demands.',
+  description: strings.settingsPage.sessionsTwoFactorRequirementsAndWhat,
 };
 
 const TABS: Tab[] = [
   SECURITY_TAB,
   {
     id: 'scanning',
-    label: 'Scanning',
+    label: strings.settingsPage.scanning,
     kind: 'scalar',
-    description: 'Defaults for a new job, cache reuse, concurrency and the pivot limits.',
+    description: strings.settingsPage.defaultsForANewJobCacheReuse,
   },
   {
     id: 'retention',
-    label: 'Retention',
+    label: strings.settingsPage.retention,
     kind: 'scalar',
-    description: 'How long jobs and inactive accounts are kept.',
+    description: strings.settingsPage.howLongJobsAndInactiveAccountsAre,
   },
   {
     id: 'network',
-    label: 'Network & certificates',
+    label: strings.settingsPage.networkCertificates,
     kind: 'section',
-    description:
-      'The proxy every outbound call goes through, and the certificate authorities it trusts. Analyzers, connectors and the assistant all use it.',
+    description: strings.settingsPage.theProxyEveryOutboundCallGoesThrough,
     testable: true,
-    testTarget: { label: 'Address to fetch', placeholder: 'https://example.com/' },
+    testTarget: {
+      label: strings.settingsPage.addressToFetch,
+      placeholder: strings.settingsPage.httpsExampleCom,
+    },
   },
   {
     id: 'assistant',
-    label: 'Assistant',
+    label: strings.common.assistant,
     kind: 'section',
-    description:
-      'The chatbot and its inference server. The browser never calls the model: the backend does, through the network settings above.',
+    description: strings.settingsPage.theChatbotAndItsInferenceServerThe,
     testable: true,
   },
   {
     id: 'oidc',
-    label: 'Single sign-on',
+    label: strings.settingsPage.singleSignOn,
     kind: 'section',
-    description: 'OpenID Connect. A field pinned by the deployment is shown read-only.',
+    description: strings.settingsPage.openidConnectAFieldPinnedByThe,
     testable: true,
   },
   {
     id: 'ldap',
-    label: 'Directory',
+    label: strings.settingsPage.directory,
     kind: 'section',
-    description: 'LDAPS or StartTLS authentication against a company directory.',
+    description: strings.settingsPage.ldapsOrStarttlsAuthenticationAgainst,
     testable: true,
-    testTarget: { label: 'Account to look up (optional)', placeholder: 'jdoe' },
+    testTarget: { label: strings.settingsPage.accountToLookUpOptional, placeholder: 'jdoe' },
   },
   {
     id: 'smtp',
-    label: 'E-mail',
+    label: strings.settingsPage.eMail,
     kind: 'section',
-    description: 'The outgoing mail server the notifications use.',
+    description: strings.settingsPage.theOutgoingMailServerThe,
     testable: true,
     testTarget: {
-      label: 'Send a test message to',
-      placeholder: 'you@example.com',
+      label: strings.settingsPage.sendATestMessageTo,
+      placeholder: strings.settingsPage.youExampleCom,
       required: true,
     },
   },
   {
     id: 'notifications',
-    label: 'Notifications',
+    label: strings.settingsPage.notifications,
     kind: 'section',
-    description: 'Who hears about a job that finished with a bad verdict.',
+    description: strings.settingsPage.whoHearsAboutAJobThatFinishedWithA,
     testable: true,
   },
   {
     id: 'legal',
-    label: 'Legal notices',
+    label: strings.settingsPage.legalNotices,
     kind: 'section',
-    description:
-      'The terms an analyst accepts at sign-in, and the banners shown on the scan pages. Editing the sign-in text asks everyone to accept it again.',
+    description: strings.settingsPage.theTermsAnAnalystAcceptsAtSignInAnd,
+  },
+  {
+    id: 'investigations',
+    label: strings.settingsPage.investigationsExperimental,
+    kind: 'section',
+    description: strings.settingsPage.relationalCaseGraphsGrownByRight,
   },
   {
     id: 'mcp',
-    label: 'MCP servers',
+    label: strings.settingsPage.mcpServers,
     kind: 'section',
-    description:
-      'The two endpoints an AI agent drives XenoProxy through. Both are off until you turn them on, and neither grants a right the token’s account does not already have.',
+    description: strings.settingsPage.theTwoEndpointsAnAiAgentDrives,
   },
 ];
 
@@ -128,20 +135,30 @@ function ProbeOutcome({ result }: { result: ProbeResult }) {
   return (
     <div
       className={`mt-4 rounded-lg border p-3.5 text-sm ${
-        result.ok
-          ? 'border-success-border bg-success-soft'
-          : 'border-danger-border bg-danger-soft'
+        result.ok ? 'border-success-border bg-success-soft' : 'border-danger-border bg-danger-soft'
       }`}
       role="status"
     >
       <p className="flex flex-wrap items-center gap-2 font-medium">
-        {result.ok ? <Badge tone="success">Reached</Badge> : <Badge tone="danger">Failed</Badge>}
+        {result.ok ? (
+          <Badge tone="success">{strings.settingsPage.reached}</Badge>
+        ) : (
+          <Badge tone="danger">{strings.settingsPage.failed}</Badge>
+        )}
         {result.detail}
-        <span className="text-xs text-muted">{result.elapsed_ms} ms</span>
+        <span className="text-xs text-muted">
+          {fill(strings.settingsPage.elapsedmsMs, { elapsedms: result.elapsed_ms })}
+        </span>
       </p>
-      {result.route ? <p className="mt-1 text-xs text-muted">Route: {result.route}</p> : null}
+      {result.route ? (
+        <p className="mt-1 text-xs text-muted">
+          {fill(strings.settingsPage.routeRoute, { route: result.route })}
+        </p>
+      ) : null}
       {result.models?.length ? (
-        <p className="mt-1 text-xs text-muted">Models: {result.models.join(', ')}</p>
+        <p className="mt-1 text-xs text-muted">
+          {fill(strings.settingsPage.modelsModels, { models: result.models.join(', ') })}
+        </p>
       ) : null}
       {result.found ? (
         <pre className="mt-2 overflow-x-auto rounded bg-surface-sunken p-2 text-xs">
@@ -167,36 +184,42 @@ export function InstanceSettingsPage() {
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ['admin', 'settings'] });
     void queryClient.invalidateQueries({ queryKey: ['assistant'] });
+    void queryClient.invalidateQueries({ queryKey: ['investigations'] });
   }
 
   function reportError(title: string) {
     return (error: unknown) =>
-      toast.error(title, error instanceof ApiError ? error.message : 'Unexpected failure.');
+      toast.error(
+        title,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
+      );
   }
 
   const scalarMutation = useMutation({
     mutationFn: settingsApi.patchScalars,
     onSuccess: (result) => {
-      toast.success(`${result.applied.length} setting(s) saved`);
+      toast.success(
+        fill(strings.settingsPage.countSettingSSaved, { count: result.applied.length }),
+      );
       invalidate();
     },
-    onError: reportError('The settings were refused'),
+    onError: reportError(strings.settingsPage.theSettingsWereRefused),
   });
 
   const sectionMutation = useMutation({
     mutationFn: (values: SectionValues) => settingsApi.saveSection(tab.id, values),
     onSuccess: () => {
-      toast.success(`${tab.label} saved`);
+      toast.success(fill(strings.settingsPage.labelSaved, { label: tab.label }));
       invalidate();
     },
-    onError: reportError(`${tab.label} was refused`),
+    onError: reportError(fill(strings.settingsPage.labelWasRefused, { label: tab.label })),
   });
 
   const testMutation = useMutation({
     mutationFn: ({ values, target }: { values: SectionValues; target: string }) =>
       settingsApi.testSection(tab.id, values, target || undefined),
     onSuccess: (result) => setProbe((previous) => ({ ...previous, [tab.id]: result })),
-    onError: reportError('The test could not be run'),
+    onError: reportError(strings.settingsPage.theTestCouldNotBeRun),
   });
 
   const exportMutation = useMutation({
@@ -209,21 +232,27 @@ export function InstanceSettingsPage() {
       link.download = 'xenoproxy-configuration.json';
       link.click();
       URL.revokeObjectURL(url);
-      toast.success('Configuration exported', 'It carries no credential.');
+      toast.success(
+        strings.settingsPage.configurationExported,
+        strings.settingsPage.itCarriesNoCredential,
+      );
     },
-    onError: reportError('The export failed'),
+    onError: reportError(strings.settingsPage.theExportFailed),
   });
 
   const importMutation = useMutation({
     mutationFn: settingsApi.importConfiguration,
     onSuccess: (result) => {
       toast.success(
-        'Configuration imported',
-        `${result.sections.length} section(s), ${result.settings.length} setting(s).`,
+        strings.settingsPage.configurationImported,
+        fill(strings.settingsPage.countSectionSCount2SettingS, {
+          count: result.sections.length,
+          count2: result.settings.length,
+        }),
       );
       invalidate();
     },
-    onError: reportError('The configuration was refused'),
+    onError: reportError(strings.settingsPage.theConfigurationWasRefused),
   });
 
   function onFileChosen(event: React.ChangeEvent<HTMLInputElement>) {
@@ -234,7 +263,7 @@ export function InstanceSettingsPage() {
       try {
         importMutation.mutate(JSON.parse(text));
       } catch {
-        toast.error('The file is not valid JSON');
+        toast.error(strings.settingsPage.theFileIsNotValidJson);
       }
     });
   }
@@ -254,7 +283,7 @@ export function InstanceSettingsPage() {
         message={
           query.error instanceof ApiError
             ? query.error.message
-            : 'The settings could not be loaded.'
+            : strings.settingsPage.theSettingsCouldNotBeLoaded
         }
         onRetry={() => void query.refetch()}
       />
@@ -268,9 +297,9 @@ export function InstanceSettingsPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
-        breadcrumb={['Home', 'Admin', 'Settings']}
-        title="Instance settings"
-        description="What applies to the whole deployment. Credentials are sealed in the backend vault and are never returned to the browser."
+        breadcrumb={[strings.common.home, strings.common.admin, strings.common.settings]}
+        title={strings.settingsPage.instanceSettings}
+        description={strings.settingsPage.whatAppliesToTheWholeDeployment}
         actions={
           <>
             <input
@@ -285,14 +314,14 @@ export function InstanceSettingsPage() {
               onClick={() => fileInput.current?.click()}
               icon={<Upload className="h-4 w-4" aria-hidden />}
             >
-              Import
+              {strings.common.import}
             </Button>
             <Button
               loading={exportMutation.isPending}
               onClick={() => exportMutation.mutate()}
               icon={<Download className="h-4 w-4" aria-hidden />}
             >
-              Export
+              {strings.settingsPage.export}
             </Button>
           </>
         }
@@ -300,7 +329,7 @@ export function InstanceSettingsPage() {
 
       <div className="grid gap-5 md:grid-cols-[232px_1fr]">
         <nav
-          aria-label="Settings sections"
+          aria-label={strings.settingsPage.settingsSections}
           className="md:sticky md:top-[calc(var(--topbar-height)+1.25rem)] md:self-start"
         >
           <ul className="flex gap-1 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
@@ -312,6 +341,7 @@ export function InstanceSettingsPage() {
                     type="button"
                     aria-current={active ? 'page' : undefined}
                     onClick={() => {
+                      if (active || !confirmLeave()) return;
                       const next = new URLSearchParams(params);
                       next.set('tab', entry.id);
                       setParams(next, { replace: true });
@@ -341,8 +371,9 @@ export function InstanceSettingsPage() {
         <Card title={tab.label} description={tab.description}>
           {tab.kind === 'scalar' ? (
             <ScalarSection
+              key={tab.id}
               specs={config.settings.filter((spec) => spec.section === tab.id)}
-              onSave={(values) => scalarMutation.mutate(values)}
+              onSave={(values, onSaved) => scalarMutation.mutate(values, { onSuccess: onSaved })}
               saving={scalarMutation.isPending}
             />
           ) : (
@@ -358,13 +389,17 @@ export function InstanceSettingsPage() {
                 testing={testMutation.isPending}
                 testTarget={tab.testTarget}
                 hidden={
-                  tab.id === 'assistant' ? PROFILE_OWNED : tab.id === 'network' ? PROXY_OWNED : undefined
+                  tab.id === 'assistant'
+                    ? PROFILE_OWNED
+                    : tab.id === 'network'
+                      ? PROXY_OWNED
+                      : undefined
                 }
                 owned={tab.id === 'network' ? PROXY_OWNED : undefined}
                 extra={
                   tab.id === 'network' ? (context) => <ProxyProfiles {...context} /> : undefined
                 }
-                onSave={(values) => sectionMutation.mutate(values)}
+                onSave={(values, onSaved) => sectionMutation.mutate(values, { onSuccess: onSaved })}
                 onTest={
                   tab.testable
                     ? (values, target) => testMutation.mutate({ values, target })
@@ -373,7 +408,9 @@ export function InstanceSettingsPage() {
               >
                 {tab.id === 'network' ? (
                   <p className="mb-4 text-xs text-muted">
-                    In force now: {config.outbound_route}
+                    {fill(strings.settingsPage.inForceNowOutboundroute, {
+                      outboundroute: config.outbound_route,
+                    })}
                   </p>
                 ) : null}
                 {tab.id === 'mcp' ? <McpInfo /> : null}

@@ -5,11 +5,11 @@ ENV NPM_CONFIG_FUND=false \
     CI=true
 
 WORKDIR /build
-COPY package.json package-lock.json* ./
+COPY package.json package-lock.json ./
 
 # Install scripts are disabled: a dependency must not run code at install time.
 RUN npm config set ignore-scripts true \
- && if [ -f package-lock.json ]; then npm ci; else npm install; fi \
+ && npm ci \
  && npm audit --audit-level=high
 
 COPY tsconfig.json vite.config.ts tailwind.config.js postcss.config.js index.html ./
@@ -19,10 +19,14 @@ COPY src ./src
 RUN npm run build
 
 
-FROM nginxinc/nginx-unprivileged:1.31-alpine-slim AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine-slim@sha256:a8cb0f33d51fa107c96fd2bd3a71aaf564ec131e9d2bdf8700944f0ed8b170d7 AS runtime
 
 USER root
-RUN rm -rf /usr/share/nginx/html/* \
+# The package manager goes once the fixes published since the pinned base are in.
+# The shell stays: the image's entrypoint and the health probe need it.
+RUN apk upgrade --no-cache \
+ && rm -f /sbin/apk /usr/sbin/apk \
+ && rm -rf /usr/share/nginx/html/* \
  && mkdir -p /tmp/nginx \
  && chown -R 101:101 /tmp/nginx
 COPY --from=builder --chown=101:101 /build/dist /usr/share/nginx/html

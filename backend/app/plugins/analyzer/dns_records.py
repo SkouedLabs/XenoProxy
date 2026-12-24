@@ -202,6 +202,7 @@ class RdapAnalyzer(BaseAnalyzer):
 
     async def run(self, observable: Observable) -> PluginResult:
         queried = observable.value
+        response: HttpResult | None = None
 
         if observable.type is ObservableType.IP:
             response = await self._query(f"ip/{observable.value}")
@@ -216,7 +217,6 @@ class RdapAnalyzer(BaseAnalyzer):
             # Dropping a label is also why no public suffix list is needed: the
             # first name that answers is the answer, whatever the suffix rules.
             labels = hostname_of(observable).strip(".").split(".")
-            response = None
             for start in range(len(labels) - 1):
                 candidate = ".".join(labels[start:])
                 attempt = await self._query(f"domain/{candidate}")

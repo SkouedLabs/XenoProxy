@@ -41,7 +41,7 @@ _ADDRESS_RE = re.compile(
 )
 _MIXER_WORDS = ("tornado", "mixer", "blender", "coinjoin")
 _lock = threading.Lock()
-_cache: dict[tuple, Snapshot] = {}
+_cache: dict[tuple[Any, ...], Snapshot] = {}
 
 
 @dataclass(frozen=True)
@@ -122,7 +122,7 @@ def _child_text(element: Any, local: str) -> str:
     return ""
 
 
-def _fingerprint(directory: Path) -> tuple[tuple, ...]:
+def _fingerprint(directory: Path) -> tuple[tuple[str, int, int], ...]:
     if not directory.is_dir():
         return ()
     items = []

@@ -23,10 +23,11 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from app.models.job import ObservableType, Tlp, Verdict
-from app.plugins.analyzer.file_info import MAX_FILE_BYTES, identify
+from app.plugins.analyzer.file_info import MAX_FILE_BYTES
 from app.plugins.base.analyzer import BaseAnalyzer
 from app.plugins.base.plugin import PluginResult, PluginSummary, ProviderInfo
 from app.plugins.base.registry import register
+from app.services.file_identity import identify
 from app.services.observables import Observable
 
 _MAX_DLLS = 512

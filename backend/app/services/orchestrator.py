@@ -33,7 +33,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -66,6 +66,7 @@ from app.services import (
     cache,
     captures,
     job_control,
+    notifications,
     plugin_runtime,
     sandbox_artifacts,
     secrets_vault,
@@ -1178,6 +1179,9 @@ async def _finalise(
             status=job.status.value,
             job_verdict=job.verdict.value,
             plugins=len(job.reports),
+        )
+        await notifications.job_finished(
+            session, job, store=cast("notifications.Counter | None", store)
         )
 
 

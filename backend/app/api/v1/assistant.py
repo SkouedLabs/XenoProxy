@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import Field
 
-from app.api.deps import DbSession, client_ip, require
+from app.api.deps import DbSession, KeyScopes, client_ip, require
 from app.models.conversation import MessageRole
 from app.models.user import User
 from app.schemas.common import MessageResponse, StrictModel
@@ -157,6 +157,7 @@ async def ask(
     request: Request,
     session: DbSession,
     user: AssistantUser,
+    scopes: KeyScopes,
 ) -> dict[str, Any]:
     """One full turn, tools included when agent mode is on."""
     settings = await profiles.effective_settings(session)
@@ -169,14 +170,13 @@ async def ask(
         conversation.title = engine.title_from(payload.message)
     # Committed before the model is called. The question is the analyst's, not
     # the model's: a provider that answers 429 must not make what they typed
-    # disappear from the conversation. It used to be rolled back with the
-    # failed turn, so a refused answer took the question with it.
+    # disappear from the conversation when the failed turn is rolled back.
     await session.commit()
     await session.refresh(conversation, ["messages"])
 
     try:
         result = await engine.run_turn(
-            session, user, conversation, settings, queue=request.app.state.queue
+            session, user, conversation, settings, queue=request.app.state.queue, scopes=scopes
         )
     except ProviderError as exc:
         # Only whatever the failed turn left uncommitted is discarded; the
@@ -214,13 +214,19 @@ async def ask(
     }
 
 
-@router.post("/conversations/{conversation_id}/stream", summary="Ask the assistant, streamed")
+@router.post(
+    "/conversations/{conversation_id}/stream",
+    summary="Ask the assistant, streamed",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
 async def ask_streamed(
     conversation_id: uuid.UUID,
     payload: Ask,
     request: Request,
     session: DbSession,
     user: AssistantUser,
+    scopes: KeyScopes,
 ) -> StreamingResponse:
     """The same turn, delivered as it happens.
 
@@ -249,7 +255,7 @@ async def ask_streamed(
         try:
             if settings.agent_enabled:
                 async for kind, data in engine.agent_events(
-                    session, user, conversation, settings, queue
+                    session, user, conversation, settings, queue, scopes
                 ):
                     if kind == "answer":
                         steps = data["steps"]

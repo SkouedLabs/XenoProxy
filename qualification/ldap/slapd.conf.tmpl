@@ -1,0 +1,31 @@
+include /etc/openldap/schema/core.schema
+include /etc/openldap/schema/cosine.schema
+include /etc/openldap/schema/inetorgperson.schema
+modulepath /usr/lib/openldap
+moduleload back_mdb
+moduleload memberof
+moduleload ppolicy
+pidfile /tmp/ldap/slapd.pid
+
+# A bind with a name and no password succeeds as anonymous, as many directories
+# allow: the product itself has to refuse an empty password.
+allow bind_anon_cred bind_anon_dn
+
+TLSCACertificateFile /ca/ca.crt
+TLSCertificateFile /ca/ldap.crt
+TLSCertificateKeyFile /ca/ldap.key
+TLSProtocolMin 3.3
+
+database mdb
+suffix "dc=qa,dc=example,dc=com"
+rootdn "cn=root,dc=qa,dc=example,dc=com"
+rootpw @ADMIN@
+directory /tmp/ldap/data
+index objectClass,uid,member eq
+access to attrs=userPassword by anonymous auth by * none
+access to * by dn.exact="cn=reader,ou=services,dc=qa,dc=example,dc=com" read by self read by * none
+overlay memberof
+memberof-group-oc groupOfNames
+overlay ppolicy
+ppolicy_default "cn=default,ou=services,dc=qa,dc=example,dc=com"
+ppolicy_hash_cleartext

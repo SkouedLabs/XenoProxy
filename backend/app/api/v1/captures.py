@@ -23,7 +23,7 @@ from app.models.capture import Capture, CaptureStatus
 from app.models.job import Tlp
 from app.models.user import User
 from app.schemas.common import StrictModel
-from app.services import audit, captures
+from app.services import audit, captures, dispatch
 
 router = APIRouter(prefix="/captures", tags=["captures"])
 
@@ -76,7 +76,7 @@ async def request_capture(
         details={"tlp": payload.tlp.value},
     )
     await session.commit()
-    await request.app.state.queue.enqueue_job("capture_url", str(capture.id))
+    await dispatch.run_capture(session, request.app.state.queue, capture)
     return captures.view(capture)
 
 

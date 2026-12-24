@@ -28,11 +28,18 @@ import { ScreenshotViewer } from '@/components/ui/ScreenshotViewer';
 import { XenoScoreBadge } from '@/components/ui/XenoScoreBadge';
 import { ApiError } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
+import { fill, strings } from '@/lib/i18n';
 import { jobsApi } from '../api';
 import type { Recap, RecapScreenshot } from '../api';
 import { RelationGraph } from '../components/RelationGraph';
 
-function ValueList({ values, empty = 'None found.' }: { values: string[]; empty?: string }) {
+function ValueList({
+  values,
+  empty = strings.recapPage.noneFound,
+}: {
+  values: string[];
+  empty?: string;
+}) {
   if (values.length === 0) {
     return <p className="text-sm text-muted">{empty}</p>;
   }
@@ -64,7 +71,11 @@ function SubjectSection({ recap }: { recap: Recap }) {
   return (
     <Card
       title={subject.observable_value}
-      description={`${subject.observable_type.toUpperCase()} · requested by ${subject.requested_by_name} · ${formatDateTime(subject.created_at)}`}
+      description={fill(strings.recapPage.observabletypeRequestedBy, {
+        observabletype: subject.observable_type.toUpperCase(),
+        requestedbyname: subject.requested_by_name,
+        createdat: formatDateTime(subject.created_at),
+      })}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <XenoScoreBadge score={recap.xeno_score} />
@@ -73,10 +84,21 @@ function SubjectSection({ recap }: { recap: Recap }) {
       }
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Job status" value={<JobStatusBadge status={subject.status} />} />
-        <Stat label="Pivot jobs" value={subject.jobs - 1} hint="Derived from this observable" />
-        <Stat label="Reports" value={subject.reports} hint="Across the whole tree" />
-        <Stat label="TLP" value={subject.tlp.toUpperCase()} />
+        <Stat
+          label={strings.recapPage.jobStatus}
+          value={<JobStatusBadge status={subject.status} />}
+        />
+        <Stat
+          label={strings.recapPage.pivotJobs}
+          value={subject.jobs - 1}
+          hint={strings.recapPage.derivedFromThisObservable}
+        />
+        <Stat
+          label={strings.recapPage.reports}
+          value={subject.reports}
+          hint={strings.recapPage.acrossTheWholeTree}
+        />
+        <Stat label={strings.recapPage.tlp} value={subject.tlp.toUpperCase()} />
       </div>
       {subject.tags.length > 0 ? (
         <div className="mt-4 flex flex-wrap gap-1.5">
@@ -92,30 +114,30 @@ function SubjectSection({ recap }: { recap: Recap }) {
 function NetworkSection({ recap }: { recap: Recap }) {
   const { network } = recap;
   return (
-    <Card title="Network" icon={<Network className="h-4 w-4" aria-hidden />}>
+    <Card title={strings.recapPage.network} icon={<Network className="h-4 w-4" aria-hidden />}>
       <div className="grid gap-5 md:grid-cols-2">
-        <Labelled label="Addresses">
+        <Labelled label={strings.recapPage.addresses}>
           <ValueList values={network.ips} />
         </Labelled>
-        <Labelled label="Domains">
+        <Labelled label={strings.recapPage.domains}>
           <ValueList values={network.domains} />
         </Labelled>
-        <Labelled label="Autonomous systems">
+        <Labelled label={strings.recapPage.autonomousSystems}>
           <ValueList values={network.asns} />
         </Labelled>
-        <Labelled label="Countries">
+        <Labelled label={strings.recapPage.countries}>
           <ValueList values={network.countries} />
         </Labelled>
-        <Labelled label="Cities">
+        <Labelled label={strings.recapPage.cities}>
           <ValueList values={network.cities} />
         </Labelled>
-        <Labelled label="Open ports">
+        <Labelled label={strings.recapPage.openPorts}>
           <ValueList values={network.ports} />
         </Labelled>
-        <Labelled label="Technologies">
+        <Labelled label={strings.recapPage.technologies}>
           <ValueList values={network.technologies} />
         </Labelled>
-        <Labelled label="Known CVEs">
+        <Labelled label={strings.recapPage.knownCves}>
           <ValueList values={network.cves} />
         </Labelled>
       </div>
@@ -126,12 +148,15 @@ function NetworkSection({ recap }: { recap: Recap }) {
 function CertificateSection({ recap }: { recap: Recap }) {
   const { certificates } = recap;
   return (
-    <Card title="Certificates" icon={<KeyRound className="h-4 w-4" aria-hidden />}>
+    <Card
+      title={strings.recapPage.certificates}
+      icon={<KeyRound className="h-4 w-4" aria-hidden />}
+    >
       <div className="grid gap-5 md:grid-cols-2">
-        <Labelled label="Names certified">
+        <Labelled label={strings.recapPage.namesCertified}>
           <ValueList values={certificates.names} />
         </Labelled>
-        <Labelled label="Issuers">
+        <Labelled label={strings.recapPage.issuers}>
           <ValueList values={certificates.issuers} />
         </Labelled>
       </div>
@@ -140,10 +165,10 @@ function CertificateSection({ recap }: { recap: Recap }) {
           <table className="w-full text-left text-xs">
             <thead className="text-faint">
               <tr>
-                <th className="py-1 pr-3 font-medium">Subject</th>
-                <th className="py-1 pr-3 font-medium">Issuer</th>
-                <th className="py-1 pr-3 font-medium">Valid from</th>
-                <th className="py-1 font-medium">Valid until</th>
+                <th className="py-1 pr-3 font-medium">{strings.recapPage.subject}</th>
+                <th className="py-1 pr-3 font-medium">{strings.recapPage.issuer}</th>
+                <th className="py-1 pr-3 font-medium">{strings.recapPage.validFrom}</th>
+                <th className="py-1 font-medium">{strings.recapPage.validUntil}</th>
               </tr>
             </thead>
             <tbody>
@@ -175,7 +200,7 @@ function RegistrationDate({ value }: { value: string }) {
     <span>
       {REGISTRATION_DATE.format(parsed)}
       <span className="ml-2 text-xs text-muted">
-        {days} day{days === 1 ? '' : 's'} ago
+        {fill(days === 1 ? strings.recapPage.daysDayAgo : strings.recapPage.daysDaysAgo, { days })}
       </span>
     </span>
   );
@@ -186,19 +211,22 @@ const REGISTRATION_DATE = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium'
 function RegistrationSection({ recap }: { recap: Recap }) {
   const { registration } = recap;
   return (
-    <Card title="Registration" icon={<ScrollText className="h-4 w-4" aria-hidden />}>
+    <Card
+      title={strings.recapPage.registration}
+      icon={<ScrollText className="h-4 w-4" aria-hidden />}
+    >
       <div className="grid gap-5 md:grid-cols-3">
-        <Labelled label="Registrar">
+        <Labelled label={strings.recapPage.registrar}>
           <ValueList values={registration.registrars} />
         </Labelled>
-        <Labelled label="Abuse contacts">
+        <Labelled label={strings.recapPage.abuseContacts}>
           <ValueList values={registration.contacts} />
         </Labelled>
-        <Labelled label="Prefixes">
+        <Labelled label={strings.recapPage.prefixes}>
           <ValueList values={registration.prefixes} />
         </Labelled>
         {registration.registered ? (
-          <Labelled label="Registered">
+          <Labelled label={strings.recapPage.registered}>
             <RegistrationDate value={registration.registered} />
           </Labelled>
         ) : null}
@@ -209,7 +237,7 @@ function RegistrationSection({ recap }: { recap: Recap }) {
 
 function ScreenshotSection({ screenshots }: { screenshots: RecapScreenshot[] }) {
   return (
-    <Card title="Screenshots" icon={<Camera className="h-4 w-4" aria-hidden />}>
+    <Card title={strings.recapPage.screenshots} icon={<Camera className="h-4 w-4" aria-hidden />}>
       {/* Served from this instance, like the job's own capture: a picture of a
           hostile page is never loaded from the page's host, and nothing in it is
           clickable. The page address is printed as text for the same reason. */}
@@ -221,7 +249,10 @@ function ScreenshotSection({ screenshots }: { screenshots: RecapScreenshot[] }) 
           >
             <ScreenshotViewer
               src={`/api/v1/jobs/${shot.job_id}/reports/${shot.report_id}/screenshot`}
-              alt={`Page capture of ${shot.observable_value} by ${shot.plugin_name}`}
+              alt={fill(strings.recapPage.pageCaptureOfObservablevalueBy, {
+                observablevalue: shot.observable_value,
+                pluginname: shot.plugin_name,
+              })}
               thumbClassName="max-h-72"
             />
             <div className="space-y-0.5 border-t border-border-subtle px-3 py-2 text-xs">
@@ -248,13 +279,16 @@ function VerdictsSection({ recap }: { recap: Recap }) {
     return (
       <EmptyState
         icon={<Server className="h-5 w-5" aria-hidden />}
-        title="No source has reported"
-        description="Nothing in this investigation has finished yet."
+        title={strings.recapPage.noSourceHasReported}
+        description={strings.recapPage.nothingInThisInvestigationHas}
       />
     );
   }
   return (
-    <Card title="Per-source verdicts" icon={<Globe className="h-4 w-4" aria-hidden />}>
+    <Card
+      title={strings.recapPage.perSourceVerdicts}
+      icon={<Globe className="h-4 w-4" aria-hidden />}
+    >
       <ul className="divide-y divide-border-subtle">
         {recap.verdicts.map((line) => (
           <li key={`${line.job_id}-${line.plugin_name}`} className="py-3 first:pt-0 last:pb-0">
@@ -318,7 +352,9 @@ export function RecapPage() {
     return (
       <ErrorBanner
         message={
-          query.error instanceof ApiError ? query.error.message : 'The info could not be loaded.'
+          query.error instanceof ApiError
+            ? query.error.message
+            : strings.recapPage.theInfoCouldNotBeLoaded
         }
         requestId={query.error instanceof ApiError ? query.error.requestId : undefined}
         onRetry={() => void query.refetch()}
@@ -330,16 +366,23 @@ export function RecapPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Home', 'Jobs', recap.subject.observable_value, 'Info']}
-        title={`Info on ${recap.subject.observable_value}`}
-        description="Facts established by every finished source in this investigation."
+        breadcrumb={[
+          strings.common.home,
+          strings.common.jobs,
+          recap.subject.observable_value,
+          strings.recapPage.info,
+        ]}
+        title={fill(strings.recapPage.infoOnObservablevalue, {
+          observablevalue: recap.subject.observable_value,
+        })}
+        description={strings.recapPage.factsEstablishedByEveryFinished}
         actions={
           <Link
             to={`/jobs/${jobId}`}
             className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden />
-            Back to the job
+            {strings.recapPage.backToTheJob}
           </Link>
         }
       />
@@ -353,7 +396,7 @@ export function RecapPage() {
         <CertificateSection recap={recap} />
         <RegistrationSection recap={recap} />
         <VerdictsSection recap={recap} />
-        <Card title="Relations" icon={<MapPin className="h-4 w-4" aria-hidden />}>
+        <Card title={strings.common.relations} icon={<MapPin className="h-4 w-4" aria-hidden />}>
           <RelationGraph graph={recap.graph} />
         </Card>
       </div>

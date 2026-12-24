@@ -13,12 +13,13 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from app.api.deps import DbSession, client_ip, require
-from app.core.errors import NotFoundError, ValidationFailedError
+from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.core.logging import get_logger
 from app.models.user import User
+from app.schemas.common import StrictModel
 from app.services import audit, external_lists
 
 logger = get_logger(__name__)
@@ -30,7 +31,7 @@ router = APIRouter(prefix="/admin/xeno-score/lists", tags=["admin"])
 ListsAdmin = Annotated[User, Depends(require("settings:manage"))]
 
 
-class ImportRequest(BaseModel):
+class ImportRequest(StrictModel):
     file: str = Field(min_length=1, max_length=128)
     top_n: int | None = Field(default=None, ge=1, le=external_lists.MAX_TOP_N)
 
@@ -83,10 +84,7 @@ async def import_list(
     except ValueError as exc:
         raise ValidationFailedError(str(exc)) from exc
     if not external_lists.begin_import(list_id):
-        return JSONResponse(
-            status_code=409,
-            content={"detail": f"An import of '{list_id}' is already running."},
-        )
+        raise ConflictError(f"An import of '{list_id}' is already running.")
     task = asyncio.create_task(_run_import(list_id, source, body.top_n))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)

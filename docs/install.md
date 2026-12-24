@@ -33,6 +33,7 @@ docker compose run --rm api admin-password
 ```
 
 Open <http://localhost:8099> and sign in as `admin`.
+The first sign-in asks for a new password before anything else is available.
 
 Use `localhost`, not a LAN address. The session cookie is host-prefixed and `Secure`,
 which browsers accept over plain HTTP on `localhost` only. Any other host needs TLS in
@@ -59,8 +60,9 @@ docker compose run --rm api reset-admin
 ```
 
 That resets the password to the configured value, clears two-factor enrolment, revokes
-every open session and re-arms the forced change at next sign-in. Pass a password as an
-argument to use a different one. The command reports exactly what it changed.
+every open session and API token, and re-arms the forced change at next sign-in. Add
+`--password-stdin` or `--password-file PATH` to use a different one: it must pass the
+password policy, and a password given as an argument is refused. The command reports exactly what it changed.
 
 This is also the way back in when an administrator loses their authenticator.
 

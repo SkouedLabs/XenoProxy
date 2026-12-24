@@ -3,21 +3,28 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request, Response, status
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import select
 
 from app.api.deps import (
+    DEFAULT_KEY_SCOPES,
+    Confirmed,
     CurrentUser,
     CurrentUserOptional,
     DbSession,
+    SessionUser,
     client_ip,
+    grantable_scopes,
     permissions_for,
+    require,
 )
 from app.core.config import get_settings
-from app.core.crypto import hash_password, verify_password
+from app.core.crypto import hash_password, token_fingerprint, verify_password
 from app.core.errors import (
     ForbiddenError,
     NotFoundError,
@@ -25,17 +32,20 @@ from app.core.errors import (
     ValidationFailedError,
 )
 from app.core.networks import address_allowed
-from app.models.user import ApiKey, AuthSource
+from app.models.user import ApiKey, AuthSource, Session, User
 from app.schemas.auth import (
     ApiKeyCreate,
     ApiKeyCreated,
     ApiKeyOut,
     AuthMethods,
+    ConfirmRequest,
     LoginRequest,
     LoginResult,
     MfaLoginRequest,
+    NewSignIn,
     PasswordChangeRequest,
     PreferencesUpdate,
+    SessionOut,
 )
 from app.schemas.auth import (
     CurrentUser as CurrentUserOut,
@@ -49,12 +59,25 @@ from app.schemas.identity import (
     MfaStatus,
 )
 from app.schemas.legal import LoginNotice
-from app.services import app_settings, audit, auth, legal, mfa, oidc, settings_store
+from app.services import (
+    app_settings,
+    audit,
+    auth,
+    legal,
+    login_guard,
+    mfa,
+    oidc,
+    personal_data,
+    settings_store,
+    sign_in_notice,
+)
 from app.services.password_policy import assert_acceptable
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _PUBLIC = {"login", "methods"}
+
+KeyOwner = Annotated[User, Depends(require("keys:manage"))]
 
 
 @router.get("/methods", response_model=AuthMethods, summary="List enabled sign-in methods")
@@ -84,6 +107,9 @@ async def login(
 ) -> LoginResult:
     """First step. An account with an authenticator gets a challenge, not a session."""
     ip = client_ip(request)
+    redis = request.app.state.queue
+    account = payload.username.strip().lower()
+    await login_guard.attempt(redis, "password", account)
     user = await auth.authenticate_local(session, payload.username, payload.password)
     if user is None:
         user = await auth.authenticate_directory(session, payload.username, payload.password)
@@ -97,6 +123,7 @@ async def login(
             user_agent=request.headers.get("user-agent"),
         )
         raise UnauthorizedError("The credentials are invalid.")
+    await login_guard.clear(redis, "password", account)
 
     if user.mfa_enabled:
         await audit.record(
@@ -134,6 +161,9 @@ async def login_mfa(
     user = await auth.load_user(session, user_id)
     if user is None or not user.is_active or not user.mfa_enabled:
         raise UnauthorizedError("The sign-in attempt is no longer valid; start again.")
+    redis = request.app.state.queue
+    await login_guard.use_challenge(redis, payload.challenge_token)
+    await login_guard.attempt(redis, "code", str(user.id))
 
     accepted = mfa.verify_code(user, payload.code)
     used_recovery = False
@@ -152,6 +182,8 @@ async def login_mfa(
             user_agent=request.headers.get("user-agent"),
         )
         raise UnauthorizedError("That code is not valid.")
+    await login_guard.clear(redis, "code", str(user.id))
+    await login_guard.end_challenge(redis, payload.challenge_token)
 
     current = await _finish_sign_in(
         session,
@@ -163,6 +195,18 @@ async def login_mfa(
     return LoginResult(mfa_required=False, challenge_token=None, user=current)
 
 
+def _set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        auth.SESSION_COOKIE,
+        token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/",
+        max_age=get_settings().session_absolute_hours * 3600,
+    )
+
+
 async def _finish_sign_in(
     session: DbSession,
     user: object,
@@ -172,32 +216,45 @@ async def _finish_sign_in(
     method: str,
 ) -> CurrentUserOut:
     """Open the session, set the cookie and record the sign-in."""
-    settings = get_settings()
     record, token = await auth.open_session(
         session,
         user,  # type: ignore[arg-type]
         ip_address=client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
-    response.set_cookie(
-        auth.SESSION_COOKIE,
-        token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
-        path="/",
-        max_age=settings.session_absolute_hours * 3600,
+    _set_session_cookie(response, token)
+    await _record_sign_in(
+        session,
+        user,  # type: ignore[arg-type]
+        request,
+        record,
+        {"method": method},
+    )
+    return await _current_user_payload(session, user, record)
+
+
+async def _record_sign_in(
+    session: DbSession, user: User, request: Request, record: Session, details: dict[str, str]
+) -> None:
+    """Record a sign-in, announcing it first when it comes from an unknown place."""
+    ip_address, user_agent = client_ip(request), request.headers.get("user-agent")
+    await sign_in_notice.announce(
+        session, user, session_id=record.id, ip_address=ip_address, user_agent=user_agent
     )
     await audit.record(
         session,
         action="auth.login",
-        actor=user.username,  # type: ignore[attr-defined]
-        actor_id=user.id,  # type: ignore[attr-defined]
-        ip_address=client_ip(request),
-        user_agent=request.headers.get("user-agent"),
-        details={"session_id": str(record.id), "method": method},
+        actor=user.username,
+        actor_id=user.id,
+        ip_address=ip_address,
+        user_agent=user_agent,
+        details={"session_id": str(record.id), **details},
     )
-    return await _current_user_payload(session, user)  # type: ignore[arg-type]
+
+
+async def _session_in_use(session: DbSession, request: Request) -> Session | None:
+    token = request.cookies.get(auth.SESSION_COOKIE)
+    return await auth.current_session(session, token) if token else None
 
 
 @router.post("/logout", response_model=MessageResponse, summary="Sign out")
@@ -251,7 +308,7 @@ async def accept_legal_notice(
             user_agent=request.headers.get("user-agent"),
             details={"version": legal.notice_version(settings)},
         )
-    return await _current_user_payload(session, user)
+    return await _current_user_payload(session, user, await _session_in_use(session, request))
 
 
 @router.post(
@@ -279,8 +336,8 @@ async def refuse_legal_notice(
 
 
 @router.get("/me", response_model=CurrentUserOut, summary="Describe the current user")
-async def me(session: DbSession, user: CurrentUser) -> CurrentUserOut:
-    return await _current_user_payload(session, user)
+async def me(request: Request, session: DbSession, user: CurrentUser) -> CurrentUserOut:
+    return await _current_user_payload(session, user, await _session_in_use(session, request))
 
 
 @router.put(
@@ -308,15 +365,24 @@ async def save_preferences(
     )
     await session.commit()
     await session.refresh(user, ["groups"])
-    return await _current_user_payload(session, user)
+    return await _current_user_payload(session, user, await _session_in_use(session, request))
 
 
 @router.post(
     "/password", response_model=MessageResponse, summary="Change the current user password"
 )
 async def change_password(
-    payload: PasswordChangeRequest, request: Request, session: DbSession, user: CurrentUser
+    payload: PasswordChangeRequest,
+    request: Request,
+    response: Response,
+    session: DbSession,
+    user: SessionUser,
 ) -> MessageResponse:
+    """Change the password, end every session and continue in a new one.
+
+    API keys survive: they do not depend on the password, and cutting off
+    running scripts at each routine change would only discourage changing it.
+    """
     if user.auth_source is not AuthSource.LOCAL or not user.password_hash:
         raise ForbiddenError("This account is managed by the identity provider.")
     if not verify_password(user.password_hash, payload.current_password):
@@ -333,14 +399,153 @@ async def change_password(
 
     user.password_hash = hash_password(payload.new_password)
     user.must_change_password = False
+    revoked = await auth.revoke_sessions(session, user)
+    _, token = await auth.open_session(
+        session,
+        user,
+        ip_address=client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+    )
+    _set_session_cookie(response, token)
     await audit.record(
         session,
         action="auth.password_change",
         actor=user.username,
         actor_id=user.id,
         ip_address=client_ip(request),
+        details={"sessions_revoked": revoked},
     )
-    return MessageResponse(message="The password has been changed.")
+    return MessageResponse(
+        message="The password has been changed. Other sessions were signed out; "
+        "API tokens stay active until you revoke them."
+    )
+
+
+@router.post(
+    "/confirm", response_model=MessageResponse, summary="Confirm your identity in this session"
+)
+async def confirm_identity(
+    payload: ConfirmRequest, request: Request, session: DbSession, user: SessionUser
+) -> MessageResponse:
+    """Type the password or a code again: covers sensitive actions for five minutes."""
+    token = request.cookies.get(auth.SESSION_COOKIE)
+    record = await auth.current_session(session, token) if token else None
+    if record is None:
+        raise UnauthorizedError("Authentication is required.")
+    redis = request.app.state.queue
+    accepted = False
+    if payload.password is not None:
+        await login_guard.attempt(redis, "password", user.username)
+        accepted = await auth.check_password(session, user, payload.password)
+        if accepted:
+            await login_guard.clear(redis, "password", user.username)
+    elif payload.code is not None and user.mfa_enabled:
+        await login_guard.attempt(redis, "code", str(user.id))
+        accepted = mfa.verify_code(user, payload.code) or await mfa.consume_recovery_code(
+            session, user, payload.code
+        )
+        if accepted:
+            await login_guard.clear(redis, "code", str(user.id))
+    await audit.record(
+        session,
+        action="auth.confirm",
+        outcome="success" if accepted else "failure",
+        actor=user.username,
+        actor_id=user.id,
+        ip_address=client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+    )
+    if not accepted:
+        raise UnauthorizedError("The password or code is not valid.", code="CONFIRMATION_FAILED")
+    record.confirmed_at = datetime.now(UTC)
+    return MessageResponse(message="Your identity is confirmed for five minutes.")
+
+
+@router.get(
+    "/me/export",
+    response_class=JSONResponse,
+    summary="Download the data held about you",
+    dependencies=[Confirmed],
+)
+async def export_my_data(request: Request, session: DbSession, user: SessionUser) -> JSONResponse:
+    """The account, its sessions, keys, jobs, captures, conversations and activity."""
+    body = await personal_data.export(session, user)
+    await audit.record(
+        session,
+        action="user.data_export",
+        actor=user.username,
+        actor_id=user.id,
+        target=user.username,
+        ip_address=client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+        details={"truncated": body["truncated"]},
+    )
+    return JSONResponse(
+        jsonable_encoder(body),
+        headers={
+            "Content-Disposition": 'attachment; filename="xenoproxy-my-data.json"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.get("/sessions", response_model=list[SessionOut], summary="List your open sessions")
+async def list_sessions(
+    request: Request, session: DbSession, user: SessionUser
+) -> list[SessionOut]:
+    now = datetime.now(UTC)
+    idle_since = now - timedelta(minutes=get_settings().session_idle_minutes)
+    rows = (
+        await session.execute(
+            select(Session)
+            .where(
+                Session.user_id == user.id,
+                Session.revoked.is_(False),
+                Session.expires_at > now,
+                Session.last_seen_at > idle_since,
+            )
+            .order_by(Session.last_seen_at.desc())
+            .limit(100)
+        )
+    ).scalars()
+    current = token_fingerprint(request.cookies.get(auth.SESSION_COOKIE, ""))
+    return [
+        SessionOut(
+            id=row.id,
+            created_at=row.created_at,
+            last_seen_at=row.last_seen_at,
+            expires_at=row.expires_at,
+            ip_address=row.ip_address,
+            user_agent=row.user_agent,
+            current=row.token_hash == current,
+        )
+        for row in rows
+    ]
+
+
+@router.delete(
+    "/sessions/{session_id}", response_model=MessageResponse, summary="End one of your sessions"
+)
+async def revoke_own_session(
+    session_id: uuid.UUID, request: Request, session: DbSession, user: SessionUser
+) -> MessageResponse:
+    record = (
+        await session.execute(
+            select(Session).where(Session.id == session_id, Session.user_id == user.id)
+        )
+    ).scalar_one_or_none()
+    if record is None:
+        raise NotFoundError("The session does not exist.")
+    record.revoked = True
+    await audit.record(
+        session,
+        action="auth.session_revoke",
+        actor=user.username,
+        actor_id=user.id,
+        target=str(record.id),
+        ip_address=client_ip(request),
+    )
+    return MessageResponse(message="The session has been ended.")
 
 
 @router.get("/api-keys", response_model=list[ApiKeyOut], summary="List personal API keys")
@@ -360,10 +565,14 @@ async def list_api_keys(session: DbSession, user: CurrentUser) -> list[ApiKeyOut
     summary="Create a personal API key",
 )
 async def create_api_key(
-    payload: ApiKeyCreate, request: Request, session: DbSession, user: CurrentUser
+    payload: ApiKeyCreate, request: Request, session: DbSession, user: KeyOwner
 ) -> ApiKeyCreated:
+    allowed = grantable_scopes(user.role)
+    scopes = DEFAULT_KEY_SCOPES if payload.scopes is None else frozenset(payload.scopes)
+    if refused := sorted(scopes - allowed):
+        raise ValidationFailedError(f"You cannot give these scopes: {', '.join(refused)}.")
     record, token = await auth.create_api_key(
-        session, user, name=payload.name, days_valid=payload.days_valid
+        session, user, name=payload.name, days_valid=payload.days_valid, scopes=sorted(scopes)
     )
     await audit.record(
         session,
@@ -372,7 +581,7 @@ async def create_api_key(
         actor_id=user.id,
         target=record.name,
         ip_address=client_ip(request),
-        details={"prefix": record.prefix},
+        details={"prefix": record.prefix, "scopes": record.scopes},
     )
     return ApiKeyCreated(
         **ApiKeyOut.model_validate(record, from_attributes=True).model_dump(), token=token
@@ -383,7 +592,7 @@ async def create_api_key(
     "/api-keys/{key_id}", response_model=MessageResponse, summary="Revoke a personal API key"
 )
 async def revoke_api_key(
-    key_id: uuid.UUID, request: Request, session: DbSession, user: CurrentUser
+    key_id: uuid.UUID, request: Request, session: DbSession, user: SessionUser
 ) -> MessageResponse:
     record = (
         await session.execute(select(ApiKey).where(ApiKey.id == key_id, ApiKey.user_id == user.id))
@@ -406,6 +615,7 @@ async def revoke_api_key(
     "/oidc/start",
     summary="Begin the single sign-on flow",
     response_class=RedirectResponse,
+    status_code=status.HTTP_303_SEE_OTHER,
 )
 async def oidc_start(
     request: Request,
@@ -445,6 +655,7 @@ async def oidc_start(
     "/oidc/callback",
     summary="Complete the single sign-on flow",
     response_class=RedirectResponse,
+    status_code=status.HTTP_303_SEE_OTHER,
 )
 async def oidc_callback(
     request: Request,
@@ -473,7 +684,10 @@ async def oidc_callback(
         display_name=identity.display_name,
         groups=identity.groups,
         source=AuthSource.OIDC,
+        issuer=sso.issuer.rstrip("/"),
+        subject=identity.subject,
         admin_group=sso.admin_group,
+        provision=sso.auto_provision,
     )
     record, token = await auth.open_session(
         session,
@@ -481,27 +695,13 @@ async def oidc_callback(
         ip_address=client_ip(request),
         user_agent=request.headers.get("user-agent"),
     )
-    await audit.record(
-        session,
-        action="auth.login",
-        actor=user.username,
-        actor_id=user.id,
-        ip_address=client_ip(request),
-        user_agent=request.headers.get("user-agent"),
-        details={"method": "oidc", "session_id": str(record.id), "subject": identity.subject},
+    await _record_sign_in(
+        session, user, request, record, {"method": "oidc", "subject": identity.subject}
     )
 
     destination = oidc.safe_next_path(request.cookies.get("__Host-oidc-next"))
     response = RedirectResponse(destination, status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(
-        auth.SESSION_COOKIE,
-        token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
-        path="/",
-        max_age=settings.session_absolute_hours * 3600,
-    )
+    _set_session_cookie(response, token)
     response.delete_cookie(oidc.STATE_COOKIE, path="/")
     response.delete_cookie("__Host-oidc-next", path="/")
     return response
@@ -524,7 +724,7 @@ async def mfa_status(session: DbSession, user: CurrentUser) -> MfaStatus:
     response_model=MfaEnrolmentOut,
     summary="Start two-factor enrolment",
 )
-async def mfa_enrol(request: Request, session: DbSession, user: CurrentUser) -> MfaEnrolmentOut:
+async def mfa_enrol(request: Request, session: DbSession, user: SessionUser) -> MfaEnrolmentOut:
     """Return a fresh secret. It only becomes active once a code confirms it."""
     if user.auth_source is not AuthSource.LOCAL and not await settings_store.get(
         session, "allow_mfa_for_external_identities"
@@ -550,7 +750,7 @@ async def mfa_enrol(request: Request, session: DbSession, user: CurrentUser) -> 
     summary="Confirm two-factor enrolment and get the recovery codes",
 )
 async def mfa_confirm(
-    payload: MfaConfirm, request: Request, session: DbSession, user: CurrentUser
+    payload: MfaConfirm, request: Request, session: DbSession, user: SessionUser
 ) -> MfaRecoveryCodesOut:
     codes = await mfa.confirm_enrolment(session, user, payload.code)
     await audit.record(
@@ -569,7 +769,7 @@ async def mfa_confirm(
     summary="Replace the recovery codes",
 )
 async def mfa_regenerate_codes(
-    payload: MfaConfirm, request: Request, session: DbSession, user: CurrentUser
+    payload: MfaConfirm, request: Request, session: DbSession, user: SessionUser
 ) -> MfaRecoveryCodesOut:
     """Issuing new codes invalidates the previous set."""
     if not user.mfa_enabled:
@@ -589,7 +789,7 @@ async def mfa_regenerate_codes(
 
 @router.post("/mfa/disable", response_model=MessageResponse, summary="Turn two-factor off")
 async def mfa_disable(
-    payload: MfaDisable, request: Request, session: DbSession, user: CurrentUser
+    payload: MfaDisable, request: Request, session: DbSession, user: SessionUser
 ) -> MessageResponse:
     """Requires the password and a current code, so a borrowed session cannot do it."""
     if not user.mfa_enabled:
@@ -613,7 +813,14 @@ async def mfa_disable(
     return MessageResponse(message="Two-factor authentication has been turned off.")
 
 
-async def _current_user_payload(session: DbSession, user: object) -> CurrentUserOut:
+async def _current_user_payload(
+    session: DbSession, user: object, record: Session | None
+) -> CurrentUserOut:
+    notice = await sign_in_notice.latest(
+        session,
+        user,  # type: ignore[arg-type]
+        current=record.id if record else None,
+    )
     requirement = await mfa.requirement(session, user)  # type: ignore[arg-type]
     return CurrentUserOut(
         id=user.id,  # type: ignore[attr-defined]
@@ -630,4 +837,14 @@ async def _current_user_payload(session: DbSession, user: object) -> CurrentUser
         permissions=permissions_for(user.role),  # type: ignore[attr-defined]
         default_playbook=user.default_playbook,  # type: ignore[attr-defined]
         legal_notice_pending=await legal.pending_for(session, user),  # type: ignore[arg-type]
+        session_expires_at=record.expires_at if record else None,
+        session_idle_seconds=get_settings().session_idle_minutes * 60 if record else None,
+        new_sign_in=NewSignIn(
+            id=notice.seq,
+            occurred_at=notice.occurred_at,
+            ip_address=notice.ip_address,
+            user_agent=notice.user_agent,
+        )
+        if notice
+        else None,
     )

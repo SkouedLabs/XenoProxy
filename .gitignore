@@ -49,6 +49,10 @@ AGENTS.md
 .cursor/
 .aider*
 
+# Internal working documents, kept out of the repository
+docs/progress.md
+docs/specification.md
+
 # Editors and operating systems
 .vscode/
 .idea/
@@ -62,3 +66,8 @@ CAHIER_DE_TESTS.local.md
 logs/
 build/
 coverage/
+
+# Qualification runs: reports, throwaway keys and secrets
+qualification/reports/
+qualification/ca/
+qualification/auth/oidc_client_secret

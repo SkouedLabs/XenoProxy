@@ -20,6 +20,7 @@ import { Badge, Button, Card, Field, Input, Skeleton } from '@/components/ui';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError, api } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
+import { fill, strings } from '@/lib/i18n';
 import type { MfaEnrolment, MfaStatus } from '@/lib/types';
 
 export function MfaPanel() {
@@ -40,7 +41,10 @@ export function MfaPanel() {
 
   function reportError(title: string) {
     return (error: unknown) =>
-      toast.error(title, error instanceof ApiError ? error.message : 'Unexpected failure.');
+      toast.error(
+        title,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
+      );
   }
 
   async function settled() {
@@ -54,7 +58,7 @@ export function MfaPanel() {
       setEnrolment(result);
       setCode('');
     },
-    onError: reportError('Enrolment could not be started'),
+    onError: reportError(strings.mfaPanel.enrolmentCouldNotBeStarted),
   });
 
   const confirmMutation = useMutation({
@@ -63,12 +67,14 @@ export function MfaPanel() {
       setEnrolment(null);
       setCode('');
       setCodes(result.codes);
-      toast.success('Two-factor authentication is on');
-      await settled();
+      toast.success(strings.mfaPanel.twoFactorAuthenticationIsOn);
+      // The account is refreshed once the codes are saved: during the first
+      // sign-in that refresh leaves this screen, and the codes with it.
+      await queryClient.invalidateQueries({ queryKey: ['auth', 'mfa'] });
     },
     onError: (error) => {
       setCode('');
-      reportError('The code was refused')(error);
+      reportError(strings.mfaPanel.theCodeWasRefused)(error);
     },
   });
 
@@ -76,10 +82,13 @@ export function MfaPanel() {
     mutationFn: () => api.post<{ codes: string[] }>('/auth/mfa/recovery-codes'),
     onSuccess: async (result) => {
       setCodes(result.codes);
-      toast.success('New recovery codes issued', 'The previous ones no longer work.');
+      toast.success(
+        strings.mfaPanel.newRecoveryCodesIssued,
+        strings.mfaPanel.thePreviousOnesNoLongerWork,
+      );
       await settled();
     },
-    onError: reportError('The codes could not be replaced'),
+    onError: reportError(strings.mfaPanel.theCodesCouldNotBeReplaced),
   });
 
   const disableMutation = useMutation({
@@ -91,22 +100,27 @@ export function MfaPanel() {
     onSuccess: async () => {
       setDisablePassword('');
       setDisableCode('');
-      toast.success('Two-factor authentication is off');
+      toast.success(strings.mfaPanel.twoFactorAuthenticationIsOff);
       await settled();
     },
-    onError: reportError('Two-factor could not be turned off'),
+    onError: reportError(strings.mfaPanel.twoFactorCouldNotBeTurnedOff),
   });
 
   function copy(text: string, what: string) {
     void navigator.clipboard
       .writeText(text)
-      .then(() => toast.success(`${what} copied`))
-      .catch(() => toast.error(`${what} could not be copied`, 'Select it and copy it by hand.'));
+      .then(() => toast.success(fill(strings.mfaPanel.whatCopied, { what })))
+      .catch(() =>
+        toast.error(
+          fill(strings.mfaPanel.whatCouldNotBeCopied, { what }),
+          strings.mfaPanel.selectItAndCopyItByHand,
+        ),
+      );
   }
 
   if (statusQuery.isLoading) {
     return (
-      <Card title="Two-factor authentication" className="mb-4">
+      <Card title={strings.mfaPanel.twoFactorAuthentication} className="mb-4">
         <Skeleton className="h-24" />
       </Card>
     );
@@ -116,39 +130,39 @@ export function MfaPanel() {
 
   return (
     <Card
-      title="Two-factor authentication"
-      description="A code from an authenticator application, on top of your password."
+      title={strings.mfaPanel.twoFactorAuthentication}
+      description={strings.mfaPanel.aCodeFromAnAuthenticatorApplication}
       className="mb-4"
       actions={
         status?.enabled ? (
           <Badge tone="success">
             <ShieldCheck className="h-3 w-3" aria-hidden />
-            On
+            {strings.common.on}
           </Badge>
         ) : status?.required ? (
-          <Badge tone="warning">Required</Badge>
+          <Badge tone="warning">{strings.mfaPanel.required}</Badge>
         ) : (
           <Badge tone="neutral">
             <ShieldOff className="h-3 w-3" aria-hidden />
-            Off
+            {strings.mfaPanel.off}
           </Badge>
         )
       }
     >
       {status?.required && !status.enabled ? (
         <p className="mb-4 rounded-lg border border-warning-border bg-warning-soft p-3 text-sm">
-          {status.requirement_reason ??
-            'This instance requires two-factor authentication for your account.'}{' '}
-          Enrol an authenticator to keep using the platform.
+          {fill(strings.mfaPanel.requirementreasonEnrolAn, {
+            requirementreason:
+              status.requirement_reason ?? strings.mfaPanel.thisInstanceRequiresTwoFactor,
+          })}
         </p>
       ) : null}
 
       {codes ? (
         <div className="mb-4 rounded-lg border border-warning-border bg-warning-soft p-3">
-          <p className="text-sm font-medium">Your recovery codes</p>
+          <p className="text-sm font-medium">{strings.mfaPanel.yourRecoveryCodes}</p>
           <p className="mt-1 text-xs text-muted">
-            Each works once, in place of a code from the authenticator. They are stored hashed and
-            cannot be shown again: save them somewhere safe now.
+            {strings.mfaPanel.eachWorksOnceInPlaceOfACodeFromThe}
           </p>
           <ul className="mt-2 grid gap-1 font-mono text-xs sm:grid-cols-2">
             {codes.map((entry) => (
@@ -157,17 +171,20 @@ export function MfaPanel() {
           </ul>
           <div className="mt-3 flex gap-2">
             <Button
-              onClick={() => copy(codes.join('\n'), 'Recovery codes')}
+              onClick={() => copy(codes.join('\n'), strings.mfaPanel.recoveryCodes)}
               icon={<Copy className="h-4 w-4" aria-hidden />}
             >
-              Copy
+              {strings.common.copy}
             </Button>
             <Button
               variant="primary"
-              onClick={() => setCodes(null)}
+              onClick={() => {
+                setCodes(null);
+                void refresh();
+              }}
               icon={<Check className="h-4 w-4" aria-hidden />}
             >
-              I saved them
+              {strings.mfaPanel.iSavedThem}
             </Button>
           </div>
         </div>
@@ -175,25 +192,29 @@ export function MfaPanel() {
 
       {enrolment ? (
         <div className="rounded-lg border border-border p-3">
-          <p className="text-sm font-medium">Add this secret to your authenticator</p>
+          <p className="text-sm font-medium">{strings.mfaPanel.addThisSecretToYourAuthenticator}</p>
           <p className="mt-1 break-all font-mono text-sm">{enrolment.secret}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button
-              onClick={() => copy(enrolment.secret, 'Secret')}
+              onClick={() => copy(enrolment.secret, strings.mfaPanel.secret)}
               icon={<Copy className="h-4 w-4" aria-hidden />}
             >
-              Copy the secret
+              {strings.mfaPanel.copyTheSecret}
             </Button>
             <a
               href={enrolment.otpauth_uri}
               className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-surface-sunken"
             >
-              Open in an authenticator on this device
+              {strings.mfaPanel.openInAnAuthenticatorOnThisDevice}
             </a>
           </div>
 
           <div className="mt-4">
-            <Field label="Then enter the code it shows" htmlFor="mfa-enrol-code" required>
+            <Field
+              label={strings.mfaPanel.thenEnterTheCodeItShows}
+              htmlFor="mfa-enrol-code"
+              required
+            >
               <Input
                 id="mfa-enrol-code"
                 autoComplete="one-time-code"
@@ -212,45 +233,45 @@ export function MfaPanel() {
               disabled={code.trim().length < 6}
               onClick={() => confirmMutation.mutate()}
             >
-              Confirm
+              {strings.mfaPanel.confirm}
             </Button>
-            <Button onClick={() => setEnrolment(null)}>Cancel</Button>
+            <Button onClick={() => setEnrolment(null)}>{strings.common.cancel}</Button>
           </div>
         </div>
       ) : status?.enabled ? (
         <>
           <p className="text-sm text-muted">
-            Enrolled {formatDateTime(status.confirmed_at)} ·{' '}
-            {status.recovery_codes_remaining} recovery code(s) left.
+            {fill(strings.mfaPanel.enrolledConfirmedat, {
+              confirmedat: formatDateTime(status.confirmed_at),
+              recoverycodesremaining: status.recovery_codes_remaining,
+            })}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
               loading={regenerateMutation.isPending}
               onClick={() => {
-                if (window.confirm('Replace your recovery codes? The current ones stop working.')) {
+                if (window.confirm(strings.mfaPanel.replaceYourRecoveryCodesTheCurrent)) {
                   regenerateMutation.mutate();
                 }
               }}
             >
-              Replace the recovery codes
+              {strings.mfaPanel.replaceTheRecoveryCodes}
             </Button>
           </div>
 
           {status.required ? (
             <p className="mt-4 text-xs text-muted">
-              Two-factor is required for your account on this instance, so it cannot be turned
-              off here.
+              {strings.mfaPanel.twoFactorIsRequiredForYourAccountOn}
             </p>
           ) : (
             <details className="mt-4">
               <summary className="cursor-pointer text-xs text-muted">
-                Turn two-factor off
+                {strings.mfaPanel.turnTwoFactorOff}
               </summary>
               <p className="mt-2 text-xs text-muted">
-                Both your password and a current code are required, so losing either one cannot
-                be used to remove the second factor.
+                {strings.mfaPanel.bothYourPasswordAndACurrentCodeAre}
               </p>
-              <Field label="Password" htmlFor="mfa-off-password" required>
+              <Field label={strings.common.password} htmlFor="mfa-off-password" required>
                 <Input
                   id="mfa-off-password"
                   type="password"
@@ -259,7 +280,7 @@ export function MfaPanel() {
                   onChange={(event) => setDisablePassword(event.target.value)}
                 />
               </Field>
-              <Field label="Authentication code" htmlFor="mfa-off-code" required>
+              <Field label={strings.mfaPanel.authenticationCode} htmlFor="mfa-off-code" required>
                 <Input
                   id="mfa-off-code"
                   autoComplete="one-time-code"
@@ -276,7 +297,7 @@ export function MfaPanel() {
                 disabled={!disablePassword || disableCode.trim().length < 6}
                 onClick={() => disableMutation.mutate()}
               >
-                Turn it off
+                {strings.mfaPanel.turnItOff}
               </Button>
             </details>
           )}
@@ -288,7 +309,7 @@ export function MfaPanel() {
           onClick={() => beginMutation.mutate()}
           icon={<ShieldCheck className="h-4 w-4" aria-hidden />}
         >
-          Enrol an authenticator
+          {strings.mfaPanel.enrolAnAuthenticator}
         </Button>
       )}
     </Card>

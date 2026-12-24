@@ -54,6 +54,7 @@ import { ObservableTypeBadge, VerdictBadge } from '@/components/ui/verdict';
 import { LogoMark } from '@/components/ui/Logo';
 import { ApiError } from '@/lib/api-client';
 import { formatRelative, formatTtl } from '@/lib/format';
+import { fill, rich, strings } from '@/lib/i18n';
 import type { Plugin, Tlp } from '@/lib/types';
 import { scanApi, type SubmitPayload } from '../api';
 import { ApiReproduction } from '../ApiReproduction';
@@ -75,8 +76,12 @@ function runnable(plugins: Plugin[] | undefined, names: string[] | undefined): P
 // so it works on a deployment where nothing has been configured yet.
 const FALLBACK_PLAYBOOK = 'Free sources only';
 
-const EXAMPLES = ['8.8.8.8', 'example.com', 'https://example.com/login', '44d88612fea8a8f36de82e1278abb02f'];
-
+const EXAMPLES = [
+  '8.8.8.8',
+  'example.com',
+  'https://example.com/login',
+  '44d88612fea8a8f36de82e1278abb02f',
+];
 
 /** The digest of a file, computed in the browser so it can drive the preview.
  *
@@ -250,12 +255,16 @@ export function NewScanPage() {
       const analyzerCount = job.reports.filter(
         (report) => report.plugin_type === 'analyzer',
       ).length;
-      toast.success('The job has been queued.', `${analyzerCount} analyzer(s) running.`);
+      toast.success(
+        strings.newScanPage.theJobHasBeenQueued,
+        fill(strings.newScanPage.analyzercountAnalyzerSRunning, { analyzerCount }),
+      );
       navigate(`/jobs/${job.id}`);
     },
     onError: (error) => {
-      const message = error instanceof ApiError ? error.message : 'The job could not be submitted.';
-      toast.error('Submission refused', message);
+      const message =
+        error instanceof ApiError ? error.message : strings.newScanPage.theJobCouldNotBeSubmitted;
+      toast.error(strings.newScanPage.submissionRefused, message);
     },
   });
 
@@ -263,12 +272,16 @@ export function NewScanPage() {
     mutationFn: ({ file, options }: { file: File; options: Omit<SubmitPayload, 'observable'> }) =>
       scanApi.submitFile(file, options),
     onSuccess: (job) => {
-      toast.success('The sample has been queued.', `${job.reports.length} source(s) running.`);
+      toast.success(
+        strings.newScanPage.theSampleHasBeenQueued,
+        fill(strings.newScanPage.countSourceSRunning, { count: job.reports.length }),
+      );
       navigate(`/jobs/${job.id}`);
     },
     onError: (error) => {
-      const message = error instanceof ApiError ? error.message : 'The file could not be submitted.';
-      toast.error('Submission refused', message);
+      const message =
+        error instanceof ApiError ? error.message : strings.newScanPage.theFileCouldNotBeSubmitted;
+      toast.error(strings.newScanPage.submissionRefused, message);
     },
   });
 
@@ -276,11 +289,16 @@ export function NewScanPage() {
     mutationFn: (name: string | null) => scanApi.savePreferences(name),
     onSuccess: async (_result, name) => {
       await refresh();
-      toast.success(name ? `${name} is now your default.` : 'Default playbook cleared.');
+      toast.success(
+        name
+          ? fill(strings.newScanPage.nameIsNowYourDefault, { name })
+          : strings.newScanPage.defaultPlaybookCleared,
+      );
     },
     onError: (error) => {
-      const message = error instanceof ApiError ? error.message : 'The preference was refused.';
-      toast.error('Preference not saved', message);
+      const message =
+        error instanceof ApiError ? error.message : strings.newScanPage.thePreferenceWasRefused;
+      toast.error(strings.newScanPage.preferenceNotSaved, message);
     },
   });
 
@@ -310,8 +328,7 @@ export function NewScanPage() {
         ? chosenProxies.filter((name) =>
             preview.proxy_profiles.some(
               (entry) =>
-                entry.name === name &&
-                (preview.tlp.toUpperCase() !== 'RED' || entry.red_approved),
+                entry.name === name && (preview.tlp.toUpperCase() !== 'RED' || entry.red_approved),
             ),
           )
         : [],
@@ -360,11 +377,12 @@ export function NewScanPage() {
       <section className="mb-7 text-center">
         <LogoMark size={44} className="mx-auto" />
         <h1 className="mt-3.5 text-3xl font-semibold">
-          What are we <span className="text-gradient">looking at</span>?
+          {rich(strings.newScanPage.whatAreWeSpan, {
+            span: <span className="text-gradient">{strings.newScanPage.lookingAt}</span>,
+          })}
         </h1>
         <p className="mx-auto mt-2 max-w-xl text-sm text-muted">
-          Paste an address, a domain, a URL or a hash. XenoProxy detects the type and queries every
-          source you pick in parallel.
+          {strings.newScanPage.pasteAnAddressADomainAUrlOrAHash}
         </p>
 
         <div className="relative mx-auto mt-6 max-w-2xl">
@@ -376,11 +394,11 @@ export function NewScanPage() {
               // Typing over a digest means the analyst moved on from the file.
               if (sample) setSample(null);
             }}
-            placeholder="8.8.8.8 · example.com · https://example.com/path · a file hash"
+            placeholder={strings.newScanPage.n8888ExampleComHttpsExampleComPathA}
             autoFocus
             maxLength={2048}
             spellCheck={false}
-            aria-label="Observable to analyse"
+            aria-label={strings.newScanPage.observableToAnalyse}
             className="h-14 rounded-xl px-5 text-center font-mono text-base shadow-md"
           />
         </div>
@@ -402,11 +420,17 @@ export function NewScanPage() {
           {sample ? (
             <span className="flex items-center gap-2 rounded-pill border border-primary-border bg-primary-soft px-3 py-1 text-xs text-primary">
               <Paperclip className="h-3.5 w-3.5" aria-hidden />
-              <span className="max-w-64 truncate font-medium">{sample.name}</span>
-              <span className="text-faint">{Math.max(1, Math.round(sample.size / 1024))} KiB</span>
+              <span className="max-w-64 truncate font-medium" title={sample.name}>
+                {sample.name}
+              </span>
+              <span className="text-faint">
+                {fill(strings.newScanPage.valueKib, {
+                  value: Math.max(1, Math.round(sample.size / 1024)),
+                })}
+              </span>
               <button
                 type="button"
-                aria-label="Remove the sample"
+                aria-label={strings.newScanPage.removeTheSample}
                 onClick={() => void chooseSample(null)}
                 className="rounded-pill p-0.5 hover:bg-primary-border"
               >
@@ -421,7 +445,7 @@ export function NewScanPage() {
               onClick={() => fileInput.current?.click()}
               icon={<Paperclip className="h-3.5 w-3.5" aria-hidden />}
             >
-              Analyse a file instead
+              {strings.newScanPage.analyseAFileInstead}
             </Button>
           )}
         </div>
@@ -437,26 +461,28 @@ export function NewScanPage() {
               <code className="max-w-full [overflow-wrap:anywhere] rounded-pill border border-border bg-surface-sunken px-2.5 py-0.5 font-mono text-xs">
                 {preview.value}
               </code>
-              {preview.refanged ? <Badge tone="info">Refanged</Badge> : null}
+              {preview.refanged ? <Badge tone="info">{strings.newScanPage.refanged}</Badge> : null}
               {preview.hash_algorithm ? (
                 <Badge tone="neutral">{preview.hash_algorithm.toUpperCase()}</Badge>
               ) : null}
-              {preview.is_private ? <Badge tone="warning">Non-routable</Badge> : null}
+              {preview.is_private ? (
+                <Badge tone="warning">{strings.newScanPage.nonRoutable}</Badge>
+              ) : null}
               <TlpBadge
                 tlp={preview.tlp}
                 className="px-2.5 py-1 text-xs"
-                title="Caps which sources may run and who may read the job"
+                title={strings.newScanPage.capsWhichSourcesMayRunAndWhoMayRead}
               />
               <select
-                aria-label="TLP level of this scan"
-                title="TLP level of this scan"
+                aria-label={strings.newScanPage.tlpLevelOfThisScan}
+                title={strings.newScanPage.tlpLevelOfThisScan}
                 value={tlp ?? preview.tlp}
                 onChange={(event) => setTlp(event.target.value as Tlp)}
                 className="h-7 rounded-md border border-border bg-surface-sunken px-1.5 text-xs focus:border-primary focus:outline-none"
               >
                 {TLP_LEVELS.map((level) => (
                   <option key={level} value={level}>
-                    TLP:{level.toUpperCase()}
+                    {fill(strings.newScanPage.tlpLevel, { level: level.toUpperCase() })}
                   </option>
                 ))}
               </select>
@@ -467,14 +493,14 @@ export function NewScanPage() {
                 message={
                   previewError instanceof ApiError
                     ? previewError.message
-                    : 'The observable could not be classified.'
+                    : strings.newScanPage.theObservableCouldNotBeClassified
                 }
                 requestId={previewError instanceof ApiError ? previewError.requestId : undefined}
               />
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-faint">
-              <span>Try</span>
+              <span>{strings.newScanPage.try}</span>
               {EXAMPLES.map((example) => (
                 <button
                   key={example}
@@ -497,7 +523,7 @@ export function NewScanPage() {
         <section className="mx-auto max-w-3xl animate-fade-rise">
           <p className="mb-2 flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-faint">
             <History className="h-3 w-3" aria-hidden />
-            Recent scans
+            {strings.newScanPage.recentScans}
           </p>
           {recentQuery.isLoading ? (
             <div className="space-y-1.5">
@@ -507,7 +533,7 @@ export function NewScanPage() {
             </div>
           ) : (recentQuery.data?.items ?? []).length === 0 ? (
             <p className="px-1 text-xs text-faint">
-              Nothing yet. The team's scans appear here as they are run.
+              {strings.newScanPage.nothingYetTheTeamsScansAppearHereAs}
             </p>
           ) : (
             <ul className="space-y-1.5">
@@ -519,7 +545,7 @@ export function NewScanPage() {
                   >
                     <span
                       className="min-w-0 flex-1 truncate text-left font-mono text-xs group-hover:text-primary"
-                      title={job.file_name ? job.observable_value : undefined}
+                      title={job.observable_value}
                     >
                       {job.file_name ?? job.observable_value}
                     </span>
@@ -543,8 +569,8 @@ export function NewScanPage() {
       {preview ? (
         <div className="space-y-4 animate-fade-rise">
           <Card
-            title="Playbook"
-            description="A preset pipeline for this observable type. Pick one; sources are under Advanced settings."
+            title={strings.newScanPage.playbook}
+            description={strings.newScanPage.aPresetPipelineForThisObservableType}
             icon={<Wand className="h-4 w-4" aria-hidden />}
             actions={
               playbook ? (
@@ -567,7 +593,9 @@ export function NewScanPage() {
                       )
                     }
                   >
-                    {user?.default_playbook === playbook ? 'Not my default' : 'Make default'}
+                    {user?.default_playbook === playbook
+                      ? strings.newScanPage.notMyDefault
+                      : strings.newScanPage.makeDefault}
                   </Button>
                   <Button
                     variant="ghost"
@@ -575,7 +603,7 @@ export function NewScanPage() {
                     type="button"
                     onClick={() => choosePlaybook(null)}
                   >
-                    Clear
+                    {strings.common.clear}
                   </Button>
                 </>
               ) : null
@@ -583,12 +611,14 @@ export function NewScanPage() {
           >
             {availablePlaybooks.length === 0 ? (
               <p className="text-sm text-muted">
-                No playbook applies to a {preview.type} observable yet.
+                {fill(strings.newScanPage.noPlaybookAppliesToATypeObservable, {
+                  type: preview.type,
+                })}
               </p>
             ) : (
               <div
                 role="radiogroup"
-                aria-label="Playbook"
+                aria-label={strings.newScanPage.playbook}
                 className="grid gap-2.5 sm:grid-cols-2"
               >
                 {availablePlaybooks.map((entry) => {
@@ -599,32 +629,40 @@ export function NewScanPage() {
                       key={entry.id}
                       multiple={false}
                       selected={playbook === entry.name}
-                      onToggle={() =>
-                        choosePlaybook(playbook === entry.name ? null : entry)
-                      }
+                      onToggle={() => choosePlaybook(playbook === entry.name ? null : entry)}
                       title={entry.name}
                       description={entry.description}
                       aside={<TlpBadge tlp={entry.tlp} />}
                       badges={
                         <>
                           {user?.default_playbook === entry.name ? (
-                            <Badge tone="primary">Your default</Badge>
+                            <Badge tone="primary">{strings.newScanPage.yourDefault}</Badge>
                           ) : null}
                           {entryPivots.length > 0 ? (
-                            <Badge tone="warning">Creates child jobs</Badge>
+                            <Badge tone="warning">{strings.newScanPage.createsChildJobs}</Badge>
                           ) : null}
                           {entryConnectors.length > 0 ? (
-                            <Badge tone="info">Exports results</Badge>
+                            <Badge tone="info">{strings.newScanPage.exportsResults}</Badge>
                           ) : null}
                         </>
                       }
                       footer={
                         <>
-                          {entry.analyzers.length} analyzer(s)
-                          {entryConnectors.length > 0
-                            ? `, ${entryConnectors.length} connector(s)`
-                            : ''}
-                          {entryPivots.length > 0 ? `, ${entryPivots.length} pivot(s)` : ''}
+                          {fill(strings.newScanPage.countAnalyzerSCount2Count3, {
+                            count: entry.analyzers.length,
+                            count2:
+                              entryConnectors.length > 0
+                                ? fill(strings.newScanPage.countConnectorS, {
+                                    count: entryConnectors.length,
+                                  })
+                                : '',
+                            count3:
+                              entryPivots.length > 0
+                                ? fill(strings.newScanPage.countPivotS, {
+                                    count: entryPivots.length,
+                                  })
+                                : '',
+                          })}
                         </>
                       }
                     />
@@ -639,12 +677,17 @@ export function NewScanPage() {
           <details className="group rounded-lg border border-border bg-surface-raised">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium marker:hidden">
               <Sparkles className="h-4 w-4 text-muted" aria-hidden />
-              Advanced settings
+              {strings.newScanPage.advancedSettings}
               <span className="ml-auto text-xs font-normal text-muted">
-                {selected.length} analyzer(s)
-                {selectedConnectors.length + selectedPivots.length > 0
-                  ? `, ${selectedConnectors.length + selectedPivots.length} after the analysis`
-                  : ''}
+                {fill(strings.newScanPage.countAnalyzerSCount2, {
+                  count: selected.length,
+                  count2:
+                    selectedConnectors.length + selectedPivots.length > 0
+                      ? fill(strings.newScanPage.countAfterTheAnalysis, {
+                          count: selectedConnectors.length + selectedPivots.length,
+                        })
+                      : '',
+                })}
               </span>
               <ChevronDown
                 className="h-4 w-4 text-muted transition-transform duration-base group-open:rotate-180"
@@ -652,188 +695,208 @@ export function NewScanPage() {
               />
             </summary>
             <div className="space-y-4 border-t border-border-subtle p-3">
-          <Card
-            title="Analyzers"
-            description="Only configured and enabled sources supporting this type are listed."
-            icon={<Sparkles className="h-4 w-4" aria-hidden />}
-            actions={
-              compatible.length > 0 ? (
-                <>
-                  <Badge tone={selected.length > 0 ? 'primary' : 'neutral'}>
-                    {selected.length} / {compatible.length}
-                  </Badge>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    type="button"
-                    onClick={() => setSelected(compatible.map((plugin) => plugin.name))}
-                  >
-                    All
-                  </Button>
-                  <Button variant="ghost" size="sm" type="button" onClick={() => setSelected([])}>
-                    None
-                  </Button>
-                </>
-              ) : null
-            }
-          >
-            {pluginsQuery.isLoading ? (
-              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {Array.from({ length: 6 }).map((_, index) => (
-                  <Skeleton key={index} className="h-20 rounded-lg" />
-                ))}
-              </div>
-            ) : compatible.length === 0 ? (
-              <div className="flex items-start gap-3 rounded-lg border border-warning-border bg-warning-soft p-3.5">
-                <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
-                <div className="text-sm">
-                  <p className="font-medium">No analyzer is ready for this observable type.</p>
-                  <p className="mt-1 text-xs text-muted">
-                    An administrator must configure an API key and enable the source in Admin,
-                    Plugins &amp; keys.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {compatible.map((plugin) => (
-                  <SelectTile
-                    key={plugin.name}
-                    selected={selected.includes(plugin.name)}
-                    onToggle={() => toggleIn(setSelected, plugin.name)}
-                    title={plugin.label}
-                    description={plugin.description}
-                    badges={plugin.free_tier ? <Badge tone="success">Free</Badge> : null}
-                    aside={<TlpBadge tlp={plugin.effective_tlp} />}
-                    footer={`Cache ${formatTtl(plugin.cache_ttl_seconds)}`}
-                  />
-                ))}
-              </div>
-            )}
-
-            {unavailable.length > 0 ? (
-              <details className="group mt-4 rounded-lg border border-border-subtle bg-surface-sunken px-3 py-2">
-                <summary className="cursor-pointer text-xs text-muted marker:text-faint">
-                  {unavailable.length} compatible source(s) are not available yet
-                </summary>
-                <ul className="mt-2 space-y-1.5">
-                  {unavailable.map((plugin) => (
-                    <li key={plugin.name} className="text-xs text-muted">
-                      <span className="font-medium text-content">{plugin.label}</span>
-                      {' — '}
-                      {plugin.missing_secrets.length > 0
-                        ? `missing credential: ${plugin.missing_secrets.join(', ')}`
-                        : 'disabled by an administrator'}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ) : null}
-          </Card>
-
-          {aiConnector || connectors.length > 0 || pivots.length > 0 ? (
-            <Card
-              title="After the analysis"
-              description="Optional. Nothing here runs unless you pick it or the playbook includes it."
-              icon={<Send className="h-4 w-4" aria-hidden />}
-            >
-              {aiConnector ? (
-                <fieldset className={connectors.length > 0 || pivots.length > 0 ? 'mb-5' : undefined}>
-                  <legend className="field-label flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden />
-                    Ask an AI for a second opinion
-                  </legend>
-                  <p className="mb-2.5 text-xs text-muted">
-                    A language model reads the analyzer results and explains, under the verdict, what
-                    it thinks and why. It never changes the verdict. The results are sent to the
-                    inference server set in Admin, and the TLP of the job decides whether that is
-                    allowed.
-                  </p>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <SelectTile
-                      selected={selectedConnectors.includes(aiConnector.name)}
-                      onToggle={() => toggleIn(setSelectedConnectors, aiConnector.name)}
-                      title="Use an LLM to explain the verdict"
-                      description={aiConnector.description}
-                      aside={<TlpBadge tlp={aiConnector.effective_tlp} />}
-                    />
+              <Card
+                title={strings.common.analyzers}
+                description={strings.newScanPage.onlyConfiguredAndEnabledSources}
+                icon={<Sparkles className="h-4 w-4" aria-hidden />}
+                actions={
+                  compatible.length > 0 ? (
+                    <>
+                      <Badge tone={selected.length > 0 ? 'primary' : 'neutral'}>
+                        {selected.length} / {compatible.length}
+                      </Badge>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        onClick={() => setSelected(compatible.map((plugin) => plugin.name))}
+                      >
+                        {strings.newScanPage.all}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        onClick={() => setSelected([])}
+                      >
+                        {strings.newScanPage.none}
+                      </Button>
+                    </>
+                  ) : null
+                }
+              >
+                {pluginsQuery.isLoading ? (
+                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {Array.from({ length: 6 }).map((_, index) => (
+                      <Skeleton key={index} className="h-20 rounded-lg" />
+                    ))}
                   </div>
-                </fieldset>
-              ) : null}
-
-              {connectors.length > 0 ? (
-                <fieldset className={pivots.length > 0 ? 'mb-5' : undefined}>
-                  <legend className="field-label flex items-center gap-1.5">
-                    <Send className="h-3.5 w-3.5" aria-hidden />
-                    Publish the result
-                  </legend>
-                  <p className="mb-2.5 text-xs text-muted">
-                    The observable, its verdict and its tags leave this instance for the platform
-                    you choose.
-                  </p>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    {connectors.map((plugin) => (
+                ) : compatible.length === 0 ? (
+                  <div className="flex items-start gap-3 rounded-lg border border-warning-border bg-warning-soft p-3.5">
+                    <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+                    <div className="text-sm">
+                      <p className="font-medium">
+                        {strings.newScanPage.noAnalyzerIsReadyForThisObservable}
+                      </p>
+                      <p className="mt-1 text-xs text-muted">
+                        {strings.newScanPage.anAdministratorMustConfigureAnApiKey}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {compatible.map((plugin) => (
                       <SelectTile
                         key={plugin.name}
-                        selected={selectedConnectors.includes(plugin.name)}
-                        onToggle={() => toggleIn(setSelectedConnectors, plugin.name)}
+                        selected={selected.includes(plugin.name)}
+                        onToggle={() => toggleIn(setSelected, plugin.name)}
                         title={plugin.label}
                         description={plugin.description}
-                        aside={<TlpBadge tlp={plugin.effective_tlp} />}
-                        footer={
-                          plugin.run_on_verdicts && plugin.run_on_verdicts.length > 0
-                            ? `Only on: ${plugin.run_on_verdicts.join(', ')}`
-                            : undefined
+                        badges={
+                          plugin.free_tier ? (
+                            <Badge tone="success">{strings.newScanPage.free}</Badge>
+                          ) : null
                         }
-                      />
-                    ))}
-                  </div>
-                </fieldset>
-              ) : null}
-
-              {pivots.length > 0 ? (
-                <fieldset>
-                  <legend className="field-label flex items-center gap-1.5">
-                    <GitBranch className="h-3.5 w-3.5" aria-hidden />
-                    Follow the result
-                  </legend>
-                  <p className="mb-2.5 text-xs text-muted">
-                    A pivot analyses what it derives from this job, creating a child job for each
-                    observable. It only acts on a suspicious or malicious verdict.
-                  </p>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    {pivots.map((plugin) => (
-                      <SelectTile
-                        key={plugin.name}
-                        selected={selectedPivots.includes(plugin.name)}
-                        onToggle={() => toggleIn(setSelectedPivots, plugin.name)}
-                        title={plugin.label}
-                        description={plugin.description}
                         aside={<TlpBadge tlp={plugin.effective_tlp} />}
-                        footer={`Up to ${plugin.max_children ?? 1} child job(s)${
-                          plugin.child_playbook ? `, running “${plugin.child_playbook}”` : ''
-                        }`}
+                        footer={fill(strings.newScanPage.cacheCachettlseconds, {
+                          cachettlseconds: formatTtl(plugin.cache_ttl_seconds),
+                        })}
                       />
                     ))}
                   </div>
-                </fieldset>
+                )}
+
+                {unavailable.length > 0 ? (
+                  <details className="group mt-4 rounded-lg border border-border-subtle bg-surface-sunken px-3 py-2">
+                    <summary className="cursor-pointer text-xs text-muted marker:text-faint">
+                      {fill(strings.newScanPage.countCompatibleSourceSAreNot, {
+                        count: unavailable.length,
+                      })}
+                    </summary>
+                    <ul className="mt-2 space-y-1.5">
+                      {unavailable.map((plugin) => (
+                        <li key={plugin.name} className="text-xs text-muted">
+                          <span className="font-medium text-content">{plugin.label}</span>
+                          {' — '}
+                          {plugin.missing_secrets.length > 0
+                            ? fill(strings.newScanPage.missingCredentialMissingsecrets, {
+                                missingsecrets: plugin.missing_secrets.join(', '),
+                              })
+                            : strings.newScanPage.disabledByAnAdministrator}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
+              </Card>
+
+              {aiConnector || connectors.length > 0 || pivots.length > 0 ? (
+                <Card
+                  title={strings.newScanPage.afterTheAnalysis}
+                  description={strings.newScanPage.optionalNothingHereRunsUnlessYouPick}
+                  icon={<Send className="h-4 w-4" aria-hidden />}
+                >
+                  {aiConnector ? (
+                    <fieldset
+                      className={connectors.length > 0 || pivots.length > 0 ? 'mb-5' : undefined}
+                    >
+                      <legend className="field-label flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                        {strings.newScanPage.askAnAiForASecondOpinion}
+                      </legend>
+                      <p className="mb-2.5 text-xs text-muted">
+                        {strings.newScanPage.aLanguageModelReadsTheAnalyzer}
+                      </p>
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        <SelectTile
+                          selected={selectedConnectors.includes(aiConnector.name)}
+                          onToggle={() => toggleIn(setSelectedConnectors, aiConnector.name)}
+                          title={strings.newScanPage.useAnLlmToExplainTheVerdict}
+                          description={aiConnector.description}
+                          aside={<TlpBadge tlp={aiConnector.effective_tlp} />}
+                        />
+                      </div>
+                    </fieldset>
+                  ) : null}
+
+                  {connectors.length > 0 ? (
+                    <fieldset className={pivots.length > 0 ? 'mb-5' : undefined}>
+                      <legend className="field-label flex items-center gap-1.5">
+                        <Send className="h-3.5 w-3.5" aria-hidden />
+                        {strings.newScanPage.publishTheResult}
+                      </legend>
+                      <p className="mb-2.5 text-xs text-muted">
+                        {strings.newScanPage.theObservableItsVerdictAndItsTags}
+                      </p>
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        {connectors.map((plugin) => (
+                          <SelectTile
+                            key={plugin.name}
+                            selected={selectedConnectors.includes(plugin.name)}
+                            onToggle={() => toggleIn(setSelectedConnectors, plugin.name)}
+                            title={plugin.label}
+                            description={plugin.description}
+                            aside={<TlpBadge tlp={plugin.effective_tlp} />}
+                            footer={
+                              plugin.run_on_verdicts && plugin.run_on_verdicts.length > 0
+                                ? fill(strings.newScanPage.onlyOnRunonverdicts, {
+                                    runonverdicts: plugin.run_on_verdicts.join(', '),
+                                  })
+                                : undefined
+                            }
+                          />
+                        ))}
+                      </div>
+                    </fieldset>
+                  ) : null}
+
+                  {pivots.length > 0 ? (
+                    <fieldset>
+                      <legend className="field-label flex items-center gap-1.5">
+                        <GitBranch className="h-3.5 w-3.5" aria-hidden />
+                        {strings.newScanPage.followTheResult}
+                      </legend>
+                      <p className="mb-2.5 text-xs text-muted">
+                        {strings.newScanPage.aPivotAnalysesWhatItDerivesFromThis}
+                      </p>
+                      <div className="grid gap-2.5 sm:grid-cols-2">
+                        {pivots.map((plugin) => (
+                          <SelectTile
+                            key={plugin.name}
+                            selected={selectedPivots.includes(plugin.name)}
+                            onToggle={() => toggleIn(setSelectedPivots, plugin.name)}
+                            title={plugin.label}
+                            description={plugin.description}
+                            aside={<TlpBadge tlp={plugin.effective_tlp} />}
+                            footer={fill(strings.newScanPage.upToMaxchildrenChildJobS, {
+                              maxchildren: plugin.max_children ?? 1,
+                              childplaybook: plugin.child_playbook
+                                ? fill(strings.newScanPage.runningChildplaybook, {
+                                    childplaybook: plugin.child_playbook,
+                                  })
+                                : '',
+                            })}
+                          />
+                        ))}
+                      </div>
+                    </fieldset>
+                  ) : null}
+                </Card>
               ) : null}
-            </Card>
-          ) : null}
             </div>
           </details>
 
-          <Card title="Options" icon={<Tag className="h-4 w-4" aria-hidden />}>
+          <Card title={strings.newScanPage.options} icon={<Tag className="h-4 w-4" aria-hidden />}>
             <Field
-              label="Tags"
+              label={strings.newScanPage.tags}
               htmlFor="tags"
-              hint="Comma-separated. Tags make the job easier to find in the team history."
+              hint={strings.newScanPage.commaSeparatedTagsMakeTheJobEasierTo}
             >
               <Input
                 id="tags"
                 value={tagInput}
                 onChange={(event) => setTagInput(event.target.value)}
-                placeholder="phishing, incident-2026-04"
+                placeholder={strings.newScanPage.phishingIncident202604}
                 maxLength={512}
               />
               {tags.length > 0 ? (
@@ -853,22 +916,24 @@ export function NewScanPage() {
               label={
                 <span className="flex items-center gap-1.5">
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-                  Force a refresh, ignoring the cache
+                  {strings.newScanPage.forceARefreshIgnoringTheCache}
                 </span>
               }
-              description="Every selected source is queried again and consumes its API quota."
+              description={strings.newScanPage.everySelectedSourceIsQueriedAgainAnd}
             />
             {preview.proxy_profiles.length > 0 ? (
               <div className="mt-3 space-y-2">
                 <Toggle
                   checked={throughProxy}
                   onChange={setThroughProxy}
-                  label="Send every request through a proxy"
-                  description="Off by default. When on, this analysis ignores the analyzer assignments and the default profile. With nothing ticked below, every profile is used and the analyzers are spread over them."
+                  label={strings.newScanPage.sendEveryRequestThroughAProxy}
+                  description={strings.newScanPage.offByDefaultWhenOnThisAnalysis}
                 />
                 {throughProxy ? (
                   <fieldset className="ml-1 space-y-1.5">
-                    <legend className="text-xs text-muted">Proxies to use</legend>
+                    <legend className="text-xs text-muted">
+                      {strings.newScanPage.proxiesToUse}
+                    </legend>
                     {preview.proxy_profiles.map((profile) => {
                       const blocked = preview.tlp.toUpperCase() === 'RED' && !profile.red_approved;
                       return (
@@ -883,9 +948,13 @@ export function NewScanPage() {
                             onChange={() => toggleIn(setChosenProxies, profile.name)}
                           />
                           {profile.name}
-                          {profile.red_approved ? <Badge tone="warning">RED approved</Badge> : null}
+                          {profile.red_approved ? (
+                            <Badge tone="warning">{strings.newScanPage.redApproved}</Badge>
+                          ) : null}
                           {blocked ? (
-                            <span className="text-xs text-muted">not approved for TLP:RED</span>
+                            <span className="text-xs text-muted">
+                              {strings.newScanPage.notApprovedForTlpRed}
+                            </span>
                           ) : null}
                         </label>
                       );
@@ -909,19 +978,35 @@ export function NewScanPage() {
           <div className="glass mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3 shadow-lg">
             <div className="min-w-0">
               <p className="text-sm">
-                {playbook ? (
-                  <span className="font-medium text-primary">{playbook}</span>
-                ) : null}
+                {playbook ? <span className="font-medium text-primary">{playbook}</span> : null}
                 <span className={playbook ? 'text-muted' : 'font-medium'}>
-                  {playbook ? ' · ' : ''}
-                  {selected.length} analyzer{selected.length === 1 ? '' : 's'}
-                  {selectedConnectors.length > 0 ? ` · ${selectedConnectors.length} export(s)` : ''}
-                  {selectedPivots.length > 0 ? ` · ${selectedPivots.length} pivot(s)` : ''}
+                  {fill(
+                    playbook
+                      ? selected.length === 1
+                        ? strings.newScanPage.countAnalyzerCount2Count3
+                        : strings.newScanPage.countAnalyzersCount2Count3
+                      : selected.length === 1
+                        ? strings.newScanPage.countAnalyzerCount2Count32
+                        : strings.newScanPage.countAnalyzersCount2Count32,
+                    {
+                      count: selected.length,
+                      count2:
+                        selectedConnectors.length > 0
+                          ? fill(strings.newScanPage.countExportS, {
+                              count: selectedConnectors.length,
+                            })
+                          : '',
+                      count3:
+                        selectedPivots.length > 0
+                          ? fill(strings.newScanPage.countPivotS2, { count: selectedPivots.length })
+                          : '',
+                    },
+                  )}
                 </span>
               </p>
               {willSpawnChildren ? (
                 <p className="mt-0.5 text-xs text-warning">
-                  May create child jobs on a suspicious or malicious verdict.
+                  {strings.newScanPage.mayCreateChildJobsOnASuspiciousOr}
                 </p>
               ) : null}
               {errors.analyzers || errors.observable || errors.tags ? (
@@ -938,7 +1023,7 @@ export function NewScanPage() {
               loading={submitMutation.isPending}
               icon={<Play className="h-4 w-4" aria-hidden />}
             >
-              Run the analysis
+              {strings.newScanPage.runTheAnalysis}
             </Button>
           </div>
         </div>

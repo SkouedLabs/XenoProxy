@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import { Minus, Plus, RotateCcw, X } from 'lucide-react';
 
 import { cn } from '@/lib/cn';
+import { fill, strings } from '@/lib/i18n';
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 5;
@@ -65,10 +66,12 @@ export function ScreenshotViewer({ src, alt, thumbClassName = 'max-h-96' }: Scre
       className="fixed inset-0 z-50 flex flex-col bg-black/90 text-white"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
-        <span className="truncate text-sm">{alt}</span>
+        <span className="truncate text-sm" title={alt}>
+          {alt}
+        </span>
         <div className="flex items-center gap-1">
           <ToolbarButton
-            label="Zoom out"
+            label={strings.common.zoomOut}
             disabled={zoom <= MIN_ZOOM}
             onClick={() => setZoom((z) => clampZoom(z / 1.25))}
           >
@@ -78,16 +81,19 @@ export function ScreenshotViewer({ src, alt, thumbClassName = 'max-h-96' }: Scre
             {Math.round(zoom * 100)}%
           </span>
           <ToolbarButton
-            label="Zoom in"
+            label={strings.common.zoomIn}
             disabled={zoom >= MAX_ZOOM}
             onClick={() => setZoom((z) => clampZoom(z * 1.25))}
           >
             <Plus className="h-4 w-4" aria-hidden />
           </ToolbarButton>
-          <ToolbarButton label="Fit to screen" onClick={() => setZoom(MIN_ZOOM)}>
+          <ToolbarButton
+            label={strings.screenshotViewer.fitToScreen}
+            onClick={() => setZoom(MIN_ZOOM)}
+          >
             <RotateCcw className="h-4 w-4" aria-hidden />
           </ToolbarButton>
-          <ToolbarButton label="Close" onClick={close} buttonRef={closeRef}>
+          <ToolbarButton label={strings.common.close} onClick={close} buttonRef={closeRef}>
             <X className="h-4 w-4" aria-hidden />
           </ToolbarButton>
         </div>
@@ -124,7 +130,7 @@ export function ScreenshotViewer({ src, alt, thumbClassName = 'max-h-96' }: Scre
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={`Enlarge: ${alt}`}
+        aria-label={fill(strings.screenshotViewer.enlargeAlt, { alt })}
         className="block w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <img

@@ -36,6 +36,15 @@ jobs:
           - name: screenshot
             context: ./screenshot
             target: ''
+          - name: database
+            context: ./deploy/images
+            target: database
+          - name: queue
+            context: ./deploy/images
+            target: queue
+          - name: proxy
+            context: ./deploy/images
+            target: proxy
     steps:
       - uses: actions/checkout@v4
 

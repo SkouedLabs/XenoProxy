@@ -15,10 +15,20 @@ import { Badge, Button, Card, ErrorBanner, Field, Input, Select, Skeleton } from
 import { TLP_LEVELS, TlpBadge } from '@/components/ui/TlpBadge';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError } from '@/lib/api-client';
+import { fill, strings } from '@/lib/i18n';
 import type { ObservableType, Playbook, PluginType, Tlp } from '@/lib/types';
 import { adminApi, type PlaybookPayload } from '../api';
 
-const OBSERVABLE_TYPES: ObservableType[] = ['ip', 'domain', 'url', 'hash', 'file', 'phone', 'crypto', 'generic'];
+const OBSERVABLE_TYPES: ObservableType[] = [
+  'ip',
+  'domain',
+  'url',
+  'hash',
+  'file',
+  'phone',
+  'crypto',
+  'generic',
+];
 
 const EMPTY: PlaybookPayload = {
   name: '',
@@ -41,20 +51,20 @@ const PHASES: {
   {
     key: 'analyzers',
     type: 'analyzer',
-    legend: 'Analyzers',
-    hint: 'Run first, concurrently, and decide the verdict.',
+    legend: strings.common.analyzers,
+    hint: strings.playbooksPage.runFirstConcurrentlyAndDecideThe,
   },
   {
     key: 'connectors',
     type: 'connector',
-    legend: 'Connectors',
-    hint: 'Run once a verdict exists and publish the finished job outside this instance.',
+    legend: strings.playbooksPage.connectors,
+    hint: strings.playbooksPage.runOnceAVerdictExistsAndPublishThe,
   },
   {
     key: 'pivots',
     type: 'pivot',
-    legend: 'Pivots',
-    hint: 'Run last and create a child job per observable they derive.',
+    legend: strings.common.pivots,
+    hint: strings.playbooksPage.runLastAndCreateAChildJobPer,
   },
 ];
 
@@ -99,7 +109,7 @@ function PlaybookForm({
       }}
       className="p-4"
     >
-      <Field label="Name" htmlFor="playbook-name" required>
+      <Field label={strings.common.name} htmlFor="playbook-name" required>
         <Input
           id="playbook-name"
           value={draft.name}
@@ -108,7 +118,7 @@ function PlaybookForm({
           onChange={(event) => setDraft((previous) => ({ ...previous, name: event.target.value }))}
         />
       </Field>
-      <Field label="Description" htmlFor="playbook-description">
+      <Field label={strings.common.description} htmlFor="playbook-description">
         <Input
           id="playbook-description"
           value={draft.description}
@@ -119,9 +129,9 @@ function PlaybookForm({
         />
       </Field>
       <Field
-        label="TLP level"
+        label={strings.playbooksPage.tlpLevel}
         htmlFor="playbook-tlp"
-        hint="The level a scan starts at when it runs this playbook. The analyst can still change it, and each plugin keeps its own cap."
+        hint={strings.playbooksPage.theLevelAScanStartsAtWhenItRunsThis}
       >
         <Select
           id="playbook-tlp"
@@ -132,14 +142,16 @@ function PlaybookForm({
         >
           {TLP_LEVELS.map((level) => (
             <option key={level} value={level}>
-              TLP:{level.toUpperCase()}
+              {fill(strings.playbooksPage.tlpLevel2, { level: level.toUpperCase() })}
             </option>
           ))}
         </Select>
       </Field>
 
       <fieldset className="mb-4">
-        <legend className="field-label">Observable types (empty means every type)</legend>
+        <legend className="field-label">
+          {strings.playbooksPage.observableTypesEmptyMeansEveryType}
+        </legend>
         <div className="flex flex-wrap gap-3">
           {OBSERVABLE_TYPES.map((type) => (
             <label key={type} className="flex items-center gap-1.5 text-sm">
@@ -158,12 +170,15 @@ function PlaybookForm({
       {PHASES.map((phase) => (
         <fieldset key={phase.key} className="mb-4">
           <legend className="field-label">
-            {phase.legend} ({draft[phase.key].length} selected)
+            {fill(strings.playbooksPage.legendCountSelected, {
+              legend: phase.legend,
+              count: draft[phase.key].length,
+            })}
           </legend>
           <p className="mb-2 text-xs text-muted">{phase.hint}</p>
           {pluginNames[phase.type].length === 0 ? (
             <p className="text-xs text-muted">
-              No {phase.type} is registered on this instance.
+              {fill(strings.playbooksPage.noTypeIsRegisteredOnThisInstance, { type: phase.type })}
             </p>
           ) : (
             <div className="grid gap-2 sm:grid-cols-3">
@@ -188,14 +203,16 @@ function PlaybookForm({
           type="checkbox"
           className="h-4 w-4"
           checked={draft.enabled}
-          onChange={(event) => setDraft((previous) => ({ ...previous, enabled: event.target.checked }))}
+          onChange={(event) =>
+            setDraft((previous) => ({ ...previous, enabled: event.target.checked }))
+          }
         />
-        Available to analysts
+        {strings.playbooksPage.availableToAnalysts}
       </label>
 
       <div className="flex justify-end gap-2">
         <Button type="button" onClick={onCancel} icon={<X className="h-4 w-4" aria-hidden />}>
-          Cancel
+          {strings.common.cancel}
         </Button>
         <Button
           type="submit"
@@ -204,7 +221,7 @@ function PlaybookForm({
           disabled={!draft.name.trim() || draft.analyzers.length === 0}
           icon={<Save className="h-4 w-4" aria-hidden />}
         >
-          Save
+          {strings.common.save}
         </Button>
       </div>
     </form>
@@ -217,7 +234,10 @@ export function PlaybooksPage() {
   const [editing, setEditing] = useState<Playbook | 'new' | null>(null);
 
   const playbooksQuery = useQuery({ queryKey: ['playbooks'], queryFn: adminApi.playbooks });
-  const pluginsQuery = useQuery({ queryKey: ['admin', 'plugins'], queryFn: () => adminApi.plugins() });
+  const pluginsQuery = useQuery({
+    queryKey: ['admin', 'plugins'],
+    queryFn: () => adminApi.plugins(),
+  });
 
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: ['playbooks'] });
@@ -229,14 +249,14 @@ export function PlaybooksPage() {
         ? adminApi.updatePlaybook(editing.id, payload)
         : adminApi.createPlaybook(payload),
     onSuccess: () => {
-      toast.success('The playbook has been saved.');
+      toast.success(strings.playbooksPage.thePlaybookHasBeenSaved);
       setEditing(null);
       invalidate();
     },
     onError: (error) => {
       toast.error(
-        'The playbook could not be saved',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.playbooksPage.thePlaybookCouldNotBeSaved,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -244,13 +264,13 @@ export function PlaybooksPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => adminApi.deletePlaybook(id),
     onSuccess: () => {
-      toast.success('The playbook has been deleted.');
+      toast.success(strings.playbooksPage.thePlaybookHasBeenDeleted);
       invalidate();
     },
     onError: (error) => {
       toast.error(
-        'The playbook could not be deleted',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.playbooksPage.thePlaybookCouldNotBeDeleted,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -267,22 +287,29 @@ export function PlaybooksPage() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader
-        breadcrumb={['Home', 'Admin', 'Playbooks']}
-        title="Playbooks"
-        description="Preset plugin pipelines offered to analysts per observable type: which analyzers run, what the result is published to, and where the investigation pivots next."
+        breadcrumb={[strings.common.home, strings.common.admin, strings.playbooksPage.playbooks]}
+        title={strings.playbooksPage.playbooks}
+        description={strings.playbooksPage.presetPluginPipelinesOfferedTo}
         actions={
           <Button
             variant="primary"
             onClick={() => setEditing('new')}
             icon={<Plus className="h-4 w-4" aria-hidden />}
           >
-            New playbook
+            {strings.playbooksPage.newPlaybook}
           </Button>
         }
       />
 
       {editing ? (
-        <Card title={editing === 'new' ? 'New playbook' : `Edit ${editing.name}`} className="mb-4">
+        <Card
+          title={
+            editing === 'new'
+              ? strings.playbooksPage.newPlaybook
+              : fill(strings.playbooksPage.editName, { name: editing.name })
+          }
+          className="mb-4"
+        >
           <PlaybookForm
             initial={
               editing === 'new'
@@ -313,7 +340,7 @@ export function PlaybooksPage() {
           message={
             playbooksQuery.error instanceof ApiError
               ? playbooksQuery.error.message
-              : 'The playbooks could not be loaded.'
+              : strings.playbooksPage.thePlaybooksCouldNotBeLoaded
           }
           onRetry={() => void playbooksQuery.refetch()}
         />
@@ -325,21 +352,29 @@ export function PlaybooksPage() {
               title={
                 <span className="flex flex-wrap items-center gap-2">
                   {playbook.name}
-                  {playbook.is_builtin ? <Badge tone="info">Built-in</Badge> : null}
+                  {playbook.is_builtin ? (
+                    <Badge tone="info">{strings.playbooksPage.builtIn}</Badge>
+                  ) : null}
                   {(playbook.pivots ?? []).length > 0 ? (
-                    <Badge tone="warning" title="Jobs run from this playbook may create further jobs">
-                      Creates child jobs
+                    <Badge
+                      tone="warning"
+                      title={strings.playbooksPage.jobsRunFromThisPlaybookMayCreate}
+                    >
+                      {strings.playbooksPage.createsChildJobs}
                     </Badge>
                   ) : null}
                   {(playbook.connectors ?? []).length > 0 ? (
-                    <Badge tone="info" title="Results from this playbook are published outside this instance">
-                      Exports results
+                    <Badge
+                      tone="info"
+                      title={strings.playbooksPage.resultsFromThisPlaybookArePublished}
+                    >
+                      {strings.playbooksPage.exportsResults}
                     </Badge>
                   ) : null}
                   {playbook.enabled ? (
-                    <Badge tone="success">Available</Badge>
+                    <Badge tone="success">{strings.playbooksPage.available}</Badge>
                   ) : (
-                    <Badge>Hidden</Badge>
+                    <Badge>{strings.playbooksPage.hidden}</Badge>
                   )}
                 </span>
               }
@@ -347,13 +382,21 @@ export function PlaybooksPage() {
               actions={
                 <>
                   <TlpBadge tlp={playbook.tlp} className="px-2.5 py-1 text-xs" />
-                  <Button onClick={() => setEditing(playbook)}>Edit</Button>
+                  <Button onClick={() => setEditing(playbook)}>{strings.common.edit}</Button>
                   {playbook.is_builtin ? null : (
                     <Button
                       variant="danger"
-                      aria-label={`Delete the playbook ${playbook.name}`}
+                      aria-label={fill(strings.playbooksPage.deleteThePlaybookName, {
+                        name: playbook.name,
+                      })}
                       onClick={() => {
-                        if (window.confirm(`Delete the playbook "${playbook.name}"?`)) {
+                        if (
+                          window.confirm(
+                            fill(strings.playbooksPage.deleteThePlaybookName2, {
+                              name: playbook.name,
+                            }),
+                          )
+                        ) {
                           deleteMutation.mutate(playbook.id);
                         }
                       }}
@@ -364,18 +407,23 @@ export function PlaybooksPage() {
               }
             >
               <p className="mb-2 text-xs text-muted">
-                Types: {playbook.observable_types.join(', ') || 'every type'}
+                {fill(strings.playbooksPage.typesObservabletypes, {
+                  observabletypes:
+                    playbook.observable_types.join(', ') || strings.playbooksPage.everyType,
+                })}
               </p>
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-1">
-                  <span className="mr-1 text-xs text-muted">Analyzers:</span>
+                  <span className="mr-1 text-xs text-muted">{strings.playbooksPage.analyzers}</span>
                   {playbook.analyzers.map((name) => (
                     <Badge key={name}>{name}</Badge>
                   ))}
                 </div>
                 {(playbook.connectors ?? []).length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1">
-                    <span className="mr-1 text-xs text-muted">Connectors:</span>
+                    <span className="mr-1 text-xs text-muted">
+                      {strings.playbooksPage.connectors2}
+                    </span>
                     {playbook.connectors.map((name) => (
                       <Badge key={name} tone="info">
                         {name}
@@ -385,7 +433,7 @@ export function PlaybooksPage() {
                 ) : null}
                 {(playbook.pivots ?? []).length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1">
-                    <span className="mr-1 text-xs text-muted">Pivots:</span>
+                    <span className="mr-1 text-xs text-muted">{strings.playbooksPage.pivots}</span>
                     {playbook.pivots.map((name) => (
                       <Badge key={name} tone="warning">
                         {name}

@@ -32,6 +32,7 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
+from app.core.json_values import as_dict
 from app.models.job import PluginKind, PluginReport, ReportStatus
 from app.schemas.scoring import (
     ConfidenceOut,
@@ -124,7 +125,7 @@ def _observation(report: Any) -> tuple[datetime | None, str | None]:
     it look fresh.
     """
     summary = getattr(report, "summary_data", None) or {}
-    extra = summary.get("extra") if isinstance(summary.get("extra"), dict) else {}
+    extra = as_dict(summary.get("extra"))
     for container in (summary, extra):
         for key in _OBSERVED_KEYS:
             if key in container:
@@ -353,8 +354,8 @@ def compute(
             if half is not None:
                 decay = 0.5 ** (age / half)
         strength = _strength(cfg, verdict)
-        final = initial * decay
-        term = min(strength * final, _TERM_CAP)
+        final_weight = initial * decay
+        term = min(strength * final_weight, _TERM_CAP)
         entry.update(
             counted=True,
             reason=f"{verdict} verdict",
@@ -363,7 +364,7 @@ def compute(
             age_days=round(age, _ROUND) if age is not None else None,
             half_life_days=half,
             decay_factor=round(decay, _ROUND),
-            final_weight=round(final, _ROUND),
+            final_weight=round(final_weight, _ROUND),
             strength=round(strength, _ROUND),
             term=round(term, _ROUND),
         )

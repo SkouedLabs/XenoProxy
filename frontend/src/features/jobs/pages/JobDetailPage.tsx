@@ -37,7 +37,10 @@ import { PageHeader } from '@/app/AppShell';
 import { Badge, Button, Card, ErrorBanner, Skeleton } from '@/components/ui';
 import { JsonViewer } from '@/components/ui/JsonViewer';
 import { AiVerdictPanel } from '@/components/ui/AiVerdictPanel';
-import { SandboxReportPanel, type SandboxNative } from '@/features/jobs/components/SandboxReportPanel';
+import {
+  SandboxReportPanel,
+  type SandboxNative,
+} from '@/features/jobs/components/SandboxReportPanel';
 import { ScreenshotViewer } from '@/components/ui/ScreenshotViewer';
 import { useToast } from '@/components/ui/Toast';
 import { XenoScoreBadge, XenoScoreExplanationPanel } from '@/components/ui/XenoScoreBadge';
@@ -51,6 +54,7 @@ import {
 import { ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { formatDuration, formatRelative } from '@/lib/format';
+import { fill, rich, strings } from '@/lib/i18n';
 import type { Detection, JobDetail, ObservableType, PluginReport, PluginType } from '@/lib/types';
 import { jobsApi } from '../api';
 import { Author } from '../components/Author';
@@ -65,18 +69,18 @@ const RETRYABLE = new Set(['FAILED', 'KILLED', 'SKIPPED']);
 const PHASES: { type: PluginType; title: string; description: string }[] = [
   {
     type: 'analyzer',
-    title: 'Analyzers',
-    description: 'One row per source, with its individual outcome. These decide the verdict.',
+    title: strings.common.analyzers,
+    description: strings.jobDetailPage.oneRowPerSourceWithItsIndividual,
   },
   {
     type: 'connector',
-    title: 'Exports',
-    description: 'Ran once the verdict was aggregated, and published the result elsewhere.',
+    title: strings.jobDetailPage.exports,
+    description: strings.jobDetailPage.ranOnceTheVerdictWasAggregatedAnd,
   },
   {
     type: 'pivot',
-    title: 'Pivots',
-    description: 'Derived the observables worth analysing next, and created a job for each.',
+    title: strings.common.pivots,
+    description: strings.jobDetailPage.derivedTheObservablesWorthAnalysing,
   },
 ];
 
@@ -107,12 +111,21 @@ const FACTS_BY_TYPE: Record<ObservableType, FactKey[]> = {
 function SummaryFacts({ job }: { job: JobDetail }) {
   const summary = job.summary ?? {};
   const values: Record<FactKey, { label: string; value: string }> = {
-    ports: { label: 'Open ports', value: (summary.open_ports ?? []).join(', ') },
-    cves: { label: 'Known CVEs', value: (summary.cves ?? []).join(', ') },
-    countries: { label: 'Geolocation', value: (summary.countries ?? []).join(', ') },
-    networks: { label: 'Networks', value: (summary.asns ?? []).join(', ') },
-    organisations: { label: 'Organisations', value: (summary.organisations ?? []).join(', ') },
-    hostnames: { label: 'Hostnames', value: (summary.hostnames ?? []).slice(0, 8).join(', ') },
+    ports: { label: strings.jobDetailPage.openPorts, value: (summary.open_ports ?? []).join(', ') },
+    cves: { label: strings.jobDetailPage.knownCves, value: (summary.cves ?? []).join(', ') },
+    countries: {
+      label: strings.jobDetailPage.geolocation,
+      value: (summary.countries ?? []).join(', '),
+    },
+    networks: { label: strings.jobDetailPage.networks, value: (summary.asns ?? []).join(', ') },
+    organisations: {
+      label: strings.jobDetailPage.organisations,
+      value: (summary.organisations ?? []).join(', '),
+    },
+    hostnames: {
+      label: strings.jobDetailPage.hostnames,
+      value: (summary.hostnames ?? []).slice(0, 8).join(', '),
+    },
   };
   // A row with nothing to say is left out rather than shown as an empty dash.
   const facts = FACTS_BY_TYPE[job.observable_type]
@@ -132,7 +145,9 @@ function SummaryFacts({ job }: { job: JobDetail }) {
       ))}
       {ratios.length > 0 ? (
         <div>
-          <dt className="text-xs font-medium text-faint">Detection ratios</dt>
+          <dt className="text-xs font-medium text-faint">
+            {strings.jobDetailPage.detectionRatios}
+          </dt>
           <dd className="mt-0.5 font-mono text-xs">
             {ratios.map(([name, ratio]) => `${name}: ${ratio}`).join(', ')}
           </dd>
@@ -150,13 +165,17 @@ function RetryReportButton({ jobId, report }: { jobId: string; report: PluginRep
   const mutation = useMutation({
     mutationFn: () => jobsApi.retryReport(jobId, report.id),
     onSuccess: () => {
-      toast.success(`${report.plugin_name} has been queued again.`);
+      toast.success(
+        fill(strings.jobDetailPage.pluginnameHasBeenQueuedAgain, {
+          pluginname: report.plugin_name,
+        }),
+      );
       void queryClient.invalidateQueries({ queryKey: ['job', jobId] });
     },
     onError: (error) => {
       toast.error(
-        'The retry was refused',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.jobDetailPage.theRetryWasRefused,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -172,9 +191,9 @@ function RetryReportButton({ jobId, report }: { jobId: string; report: PluginRep
         mutation.mutate();
       }}
       icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />}
-      aria-label={`Run ${report.plugin_name} again`}
+      aria-label={fill(strings.jobDetailPage.retryPluginname, { pluginname: report.plugin_name })}
     >
-      Retry
+      {strings.jobDetailPage.retry}
     </Button>
   );
 }
@@ -199,8 +218,16 @@ function EngineDetections({ detections }: { detections: Detection[] }) {
     <section className="rounded-lg border border-border bg-surface-sunken p-3">
       <h4 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-faint">
         <ShieldAlert className="h-3.5 w-3.5" aria-hidden />
-        {detections.length} engine{detections.length > 1 ? 's' : ''} flagged this
-        {malicious > 0 ? ` — ${malicious} as malicious` : ''}
+        {fill(
+          detections.length > 1
+            ? strings.jobDetailPage.countEnginesFlaggedThisMalicious
+            : strings.jobDetailPage.countEngineFlaggedThisMalicious,
+          {
+            count: detections.length,
+            malicious:
+              malicious > 0 ? fill(strings.jobDetailPage.maliciousAsMalicious, { malicious }) : '',
+          },
+        )}
       </h4>
       <ul className="flex flex-wrap gap-1.5">
         {detections.map((entry) => (
@@ -230,7 +257,7 @@ function PivotOutcome({ report }: { report: PluginReport }) {
   if (derived.length === 0) {
     return (
       <p className="text-sm text-muted">
-        {report.summary_data?.headline ?? 'This pivot found nothing to follow.'}
+        {report.summary_data?.headline ?? strings.jobDetailPage.thisPivotFoundNothingToFollow}
       </p>
     );
   }
@@ -250,19 +277,18 @@ function PivotOutcome({ report }: { report: PluginReport }) {
                 to={`/jobs/${spawned[index]}`}
                 className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
               >
-                Open the child job
+                {strings.jobDetailPage.openTheChildJob}
                 <ExternalLink className="h-3 w-3" aria-hidden />
               </Link>
             ) : (
-              <Badge tone="neutral">No job created</Badge>
+              <Badge tone="neutral">{strings.jobDetailPage.noJobCreated}</Badge>
             )}
           </li>
         ))}
       </ul>
       {spawned.length === 0 ? (
         <p className="text-xs text-muted">
-          No child job was created: pivoting may be turned off for this instance, or the depth limit
-          was already reached.
+          {strings.jobDetailPage.noChildJobWasCreatedPivotingMayBe}
         </p>
       ) : null}
     </div>
@@ -301,9 +327,19 @@ function ReferentialHits({ hits }: { hits: ReferentialHit[] }) {
             <h4 className="text-sm font-medium">{hit.name}</h4>
             {hit.category ? <Badge>{hit.category}</Badge> : null}
             <span className="text-xs text-muted">
-              {hit.total}
-              {hit.total_capped ? '+' : ''} match{hit.total === 1 && !hit.total_capped ? '' : 'es'}
-              {hit.key ? ` on ${hit.key}` : ''}
+              {fill(
+                hit.total_capped
+                  ? hit.total === 1 && !hit.total_capped
+                    ? strings.jobDetailPage.totalMatchKey
+                    : strings.jobDetailPage.totalMatchesKey
+                  : hit.total === 1 && !hit.total_capped
+                    ? strings.jobDetailPage.totalMatchKey2
+                    : strings.jobDetailPage.totalMatchesKey2,
+                {
+                  total: hit.total,
+                  key: hit.key ? fill(strings.jobDetailPage.onKey, { key: hit.key }) : '',
+                },
+              )}
             </span>
             {hit.url ? (
               <a
@@ -312,7 +348,7 @@ function ReferentialHits({ hits }: { hits: ReferentialHit[] }) {
                 rel="noreferrer noopener"
                 className="ml-auto inline-flex items-center gap-1 text-xs text-primary hover:underline"
               >
-                Open
+                {strings.jobDetailPage.open}
                 <ExternalLink className="h-3 w-3" aria-hidden />
               </a>
             ) : null}
@@ -373,10 +409,14 @@ function ReportPanel({ jobId, report }: { jobId: string; report: PluginReport })
         <div className="flex items-start gap-2.5 rounded-lg border border-danger-border bg-danger-soft p-3.5">
           <ServerCrash className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden />
           <div>
-            <p className="text-sm font-medium text-danger">This {report.plugin_type} failed.</p>
-            <p className="mt-1 text-xs text-muted">{report.errors ?? 'No reason reported.'}</p>
+            <p className="text-sm font-medium text-danger">
+              {fill(strings.jobDetailPage.thisPlugintypeFailed, { plugintype: report.plugin_type })}
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              {report.errors ?? strings.jobDetailPage.noReasonReported}
+            </p>
             <p className="mt-2 text-xs text-muted">
-              The other plugins of this job were unaffected.
+              {strings.jobDetailPage.theOtherPluginsOfThisJobWere}
             </p>
             <div className="mt-2">
               <RetryReportButton jobId={jobId} report={report} />
@@ -391,7 +431,7 @@ function ReportPanel({ jobId, report }: { jobId: string; report: PluginReport })
     return (
       <div className="p-4">
         <p className="text-sm text-muted">
-          {report.errors ?? 'This plugin was stopped before it produced a result.'}
+          {report.errors ?? strings.jobDetailPage.thisPluginWasStoppedBeforeItProduced}
         </p>
         <div className="mt-2">
           <RetryReportButton jobId={jobId} report={report} />
@@ -404,7 +444,10 @@ function ReportPanel({ jobId, report }: { jobId: string; report: PluginReport })
     return (
       <div className="p-4">
         <p className="text-sm text-muted">
-          {report.errors ?? `This ${report.plugin_type} was skipped.`}
+          {report.errors ??
+            fill(strings.jobDetailPage.thisPlugintypeWasSkipped, {
+              plugintype: report.plugin_type,
+            })}
         </p>
         <div className="mt-2">
           <RetryReportButton jobId={jobId} report={report} />
@@ -427,15 +470,21 @@ function ReportPanel({ jobId, report }: { jobId: string; report: PluginReport })
       <div className="flex flex-wrap items-center gap-2">
         {summary.verdict ? <VerdictBadge verdict={summary.verdict} /> : null}
         {report.from_cache ? (
-          <Badge tone="info" title="Served from a previous identical lookup">
+          <Badge tone="info" title={strings.jobDetailPage.servedFromAPreviousIdenticalLookup}>
             <Database className="h-3 w-3" aria-hidden />
-            From cache
+            {strings.jobDetailPage.fromCache}
           </Badge>
         ) : null}
         {summary.score !== null && summary.score !== undefined ? (
-          <Badge>Score {summary.score}</Badge>
+          <Badge>{fill(strings.jobDetailPage.scoreScore, { score: summary.score })}</Badge>
         ) : null}
-        {summary.detection_ratio ? <Badge>Detections {summary.detection_ratio}</Badge> : null}
+        {summary.detection_ratio ? (
+          <Badge>
+            {fill(strings.jobDetailPage.detectionsDetectionratio, {
+              detectionratio: summary.detection_ratio,
+            })}
+          </Badge>
+        ) : null}
         <span className="text-xs text-muted">{formatDuration(report.execution_time_ms)}</span>
       </div>
 
@@ -450,10 +499,7 @@ function ReportPanel({ jobId, report }: { jobId: string; report: PluginReport })
       ) : null}
 
       {report.plugin_name.startsWith('joesandbox') && summary.extra?.sandbox ? (
-        <SandboxReportPanel
-          jobId={jobId}
-          native={summary.extra.sandbox as SandboxNative}
-        />
+        <SandboxReportPanel jobId={jobId} native={summary.extra.sandbox as SandboxNative} />
       ) : null}
 
       {/* The capture comes back through the API, never from the provider: the
@@ -464,11 +510,15 @@ function ReportPanel({ jobId, report }: { jobId: string; report: PluginReport })
         <figure className="overflow-hidden rounded-lg border border-border bg-surface-sunken">
           <ScreenshotViewer
             src={`/api/v1/jobs/${jobId}/reports/${report.id}/screenshot`}
-            alt={`Page capture taken by ${report.plugin_name}`}
+            alt={fill(strings.jobDetailPage.pageCaptureTakenByPluginname, {
+              pluginname: report.plugin_name,
+            })}
           />
           <figcaption className="flex items-center gap-1.5 border-t border-border-subtle px-3 py-1.5 text-[11px] text-faint">
             <Camera className="h-3 w-3" aria-hidden />
-            Captured by {report.plugin_name}. Served from this instance, not from the provider.
+            {fill(strings.jobDetailPage.capturedByPluginnameServedFromThis, {
+              pluginname: report.plugin_name,
+            })}
           </figcaption>
         </figure>
       ) : null}
@@ -483,13 +533,16 @@ function ReportPanel({ jobId, report }: { jobId: string; report: PluginReport })
 
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: 'Open ports', value: (summary.open_ports ?? []).join(', ') },
-          { label: 'Country', value: summary.country ?? '' },
-          { label: 'Network', value: summary.asn ?? '' },
-          { label: 'Organisation', value: summary.organisation ?? '' },
-          { label: 'Hostnames', value: (summary.hostnames ?? []).slice(0, 6).join(', ') },
-          { label: 'Running', value: (summary.technologies ?? []).join(', ') },
-          { label: 'CVEs', value: (summary.cves ?? []).join(', ') },
+          { label: strings.jobDetailPage.openPorts, value: (summary.open_ports ?? []).join(', ') },
+          { label: strings.jobDetailPage.country, value: summary.country ?? '' },
+          { label: strings.jobDetailPage.network, value: summary.asn ?? '' },
+          { label: strings.jobDetailPage.organisation, value: summary.organisation ?? '' },
+          {
+            label: strings.jobDetailPage.hostnames,
+            value: (summary.hostnames ?? []).slice(0, 6).join(', '),
+          },
+          { label: strings.common.running, value: (summary.technologies ?? []).join(', ') },
+          { label: strings.jobDetailPage.cves, value: (summary.cves ?? []).join(', ') },
         ]
           .filter((entry) => entry.value)
           .map((entry) => (
@@ -553,17 +606,19 @@ function ReportCard({
           {report.plugin_type === 'analyzer' && report.summary_data?.verdict ? (
             <VerdictBadge verdict={report.summary_data.verdict} />
           ) : null}
-          {report.from_cache ? <Badge tone="info">cache</Badge> : null}
+          {report.from_cache ? <Badge tone="info">{strings.jobDetailPage.cache}</Badge> : null}
           {routeLabel(report.route) ? (
             <Badge
               tone={report.route === 'direct' || report.route === 'mixed' ? 'warning' : 'info'}
-              title="How this plugin's requests left XenoProxy"
+              title={strings.jobDetailPage.howThisPluginsRequestsLeftXenoproxy}
             >
               {routeLabel(report.route)}
             </Badge>
           ) : null}
         </span>
-        <span className="line-clamp-3 text-xs text-muted">{line ?? 'No summary.'}</span>
+        <span className="line-clamp-3 text-xs text-muted">
+          {line ?? strings.jobDetailPage.noSummary}
+        </span>
       </button>
       <div className="flex items-center justify-between gap-2 border-t border-border-subtle px-3 py-1.5">
         <span className="text-xs text-faint">{formatDuration(report.execution_time_ms)}</span>
@@ -620,8 +675,8 @@ const REGISTRATION_DATE = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium'
 function routeLabel(route: string | null | undefined): string | null {
   if (!route || route === 'cache') return null;
   if (route === 'direct') return 'direct';
-  if (route === 'mixed') return 'mixed routes';
-  return `via ${route}`;
+  if (route === 'mixed') return strings.jobDetailPage.mixedRoutes;
+  return fill(strings.jobDetailPage.viaRoute, { route });
 }
 
 /** How many reports left through each route, so an analyst sees at a glance whether a
@@ -635,15 +690,15 @@ function RouteSummary({ reports }: { reports: PluginReport[] }) {
   }
   if (counts.size === 0) return null;
   const parts = [...counts.entries()].map(([label, n]) =>
-    label === 'cache' ? `${n} from cache` : `${n} ${label}`,
+    label === 'cache' ? fill(strings.jobDetailPage.nFromCache, { n }) : `${n} ${label}`,
   );
   const exposed = [...counts.keys()].some(
-    (label) => label === 'direct' || label === 'mixed routes',
+    (label) => label === 'direct' || label === strings.jobDetailPage.mixedRoutes,
   );
   return (
     <Badge
       tone={exposed ? 'warning' : 'info'}
-      title="How each plugin's requests left XenoProxy. Cached results made no new request."
+      title={strings.jobDetailPage.howEachPluginsRequestsLeftXenoproxy}
     >
       {parts.join(' · ')}
     </Badge>
@@ -679,9 +734,11 @@ function RegistrationBadge({
   const when = REGISTRATION_DATE.format(new Date(found.date));
   const age = ` · ${found.days} day${found.days === 1 ? '' : 's'} ago`;
   return (
-    <Badge tone="info" title={`Registration date read by ${found.source}`}>
-      Registered {when}
-      {age}
+    <Badge
+      tone="info"
+      title={fill(strings.jobDetailPage.registrationDateReadBySource, { source: found.source })}
+    >
+      {fill(strings.jobDetailPage.registeredWhenAge, { when, age })}
     </Badge>
   );
 }
@@ -731,14 +788,14 @@ export function JobDetailPage() {
   const rerunMutation = useMutation({
     mutationFn: () => jobsApi.rerun(jobId),
     onSuccess: (newJob) => {
-      toast.success('A fresh run has been queued.');
+      toast.success(strings.jobDetailPage.aFreshRunHasBeenQueued);
       void queryClient.invalidateQueries({ queryKey: ['jobs'] });
       window.location.assign(`/jobs/${newJob.id}`);
     },
     onError: (error) => {
       toast.error(
-        'The re-run was refused',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.jobDetailPage.theReRunWasRefused,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -746,13 +803,13 @@ export function JobDetailPage() {
   const killMutation = useMutation({
     mutationFn: () => jobsApi.kill(jobId),
     onSuccess: (response) => {
-      toast.success('Stop requested', response.message);
+      toast.success(strings.jobDetailPage.stopRequested, response.message);
       void queryClient.invalidateQueries({ queryKey: ['job', jobId] });
     },
     onError: (error) => {
       toast.error(
-        'The job could not be stopped',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.jobDetailPage.theJobCouldNotBeStopped,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -773,8 +830,8 @@ export function JobDetailPage() {
       await jobsApi.download(jobId, format);
     } catch (error) {
       toast.error(
-        'The export failed',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.jobDetailPage.theExportFailed,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     } finally {
       setExporting(null);
@@ -801,7 +858,9 @@ export function JobDetailPage() {
     return (
       <ErrorBanner
         message={
-          query.error instanceof ApiError ? query.error.message : 'The job could not be loaded.'
+          query.error instanceof ApiError
+            ? query.error.message
+            : strings.jobDetailPage.theJobCouldNotBeLoaded
         }
         requestId={query.error instanceof ApiError ? query.error.requestId : undefined}
         onRetry={() => void query.refetch()}
@@ -815,9 +874,11 @@ export function JobDetailPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Home', 'Jobs', job.observable_value]}
+        breadcrumb={[strings.common.home, strings.common.jobs, job.observable_value]}
         title={job.observable_value}
-        description={`Submitted ${formatRelative(job.created_at)}.`}
+        description={fill(strings.jobDetailPage.submittedCreatedat, {
+          createdat: formatRelative(job.created_at),
+        })}
         actions={
           <>
             {running ? (
@@ -827,35 +888,35 @@ export function JobDetailPage() {
                 loading={killMutation.isPending}
                 icon={<CircleStop className="h-4 w-4" aria-hidden />}
               >
-                Stop
+                {strings.jobDetailPage.stop}
               </Button>
             ) : null}
             <Button
               onClick={() => navigate(`/jobs/${job.id}/info`)}
               icon={<Network className="h-4 w-4" aria-hidden />}
             >
-              Info
+              {strings.jobDetailPage.info}
             </Button>
             <Button
               onClick={() => void download('markdown')}
               loading={exporting === 'markdown'}
               icon={<FileText className="h-4 w-4" aria-hidden />}
             >
-              Markdown
+              {strings.jobDetailPage.markdown}
             </Button>
             <Button
               onClick={() => void download('html')}
               loading={exporting === 'html'}
               icon={<FileText className="h-4 w-4" aria-hidden />}
             >
-              HTML report
+              {strings.jobDetailPage.htmlReport}
             </Button>
             <Button
               onClick={() => void download('json')}
               loading={exporting === 'json'}
               icon={<Download className="h-4 w-4" aria-hidden />}
             >
-              JSON
+              {strings.common.json}
             </Button>
             <Button
               variant="primary"
@@ -863,7 +924,7 @@ export function JobDetailPage() {
               loading={rerunMutation.isPending}
               icon={<RefreshCw className="h-4 w-4" aria-hidden />}
             >
-              Re-run
+              {strings.jobDetailPage.reRun}
             </Button>
           </>
         }
@@ -873,11 +934,13 @@ export function JobDetailPage() {
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-sunken p-3.5 text-sm">
           <GitBranch className="h-4 w-4 text-muted" aria-hidden />
           <span>
-            This job was derived by the <strong>{job.pivot_name}</strong> pivot, at depth{' '}
-            {job.depth}.
+            {rich(strings.jobDetailPage.thisJobWasDerivedByThePivotnamePivot, {
+              pivotname: <strong>{job.pivot_name}</strong>,
+              depth: job.depth,
+            })}
           </span>
           <Link to={`/jobs/${job.parent_job_id}`} className="text-primary hover:underline">
-            Open the parent job
+            {strings.jobDetailPage.openTheParentJob}
           </Link>
         </div>
       ) : null}
@@ -891,10 +954,14 @@ export function JobDetailPage() {
             userAgent={job.submitter_user_agent}
           />
           {job.file_name ? (
-            <Badge tone="primary" title="Submitted as a file; the observable is its digest">
+            <Badge tone="primary" title={strings.jobDetailPage.submittedAsAFileTheObservableIsIts}>
               <Paperclip className="h-3 w-3" aria-hidden />
               {job.file_name}
-              {job.file_size ? ` · ${Math.max(1, Math.round(job.file_size / 1024))} KiB` : ''}
+              {job.file_size
+                ? fill(strings.jobDetailPage.valueKib, {
+                    value: Math.max(1, Math.round(job.file_size / 1024)),
+                  })
+                : ''}
             </Badge>
           ) : null}
           <span className="h-4 w-px bg-border" aria-hidden />
@@ -902,18 +969,26 @@ export function JobDetailPage() {
           <JobStatusBadge status={job.status} />
           <XenoScoreBadge score={job.xeno_score} />
           <RegistrationBadge observableType={job.observable_type} reports={job.reports} />
-          <Badge tone="neutral">TLP:{job.tlp.toUpperCase()}</Badge>
+          <Badge tone="neutral">
+            {fill(strings.jobDetailPage.tlpTlp, { tlp: job.tlp.toUpperCase() })}
+          </Badge>
           {job.playbook_name ? <Badge tone="primary">{job.playbook_name}</Badge> : null}
-          {job.force_rescan ? <Badge tone="warning">Cache bypassed</Badge> : null}
+          {job.force_rescan ? (
+            <Badge tone="warning">{strings.jobDetailPage.cacheBypassed}</Badge>
+          ) : null}
           {job.proxy_profiles?.length ? (
-            <Badge tone="info">Via proxy: {job.proxy_profiles.join(', ')}</Badge>
+            <Badge tone="info">
+              {fill(strings.jobDetailPage.viaProxyProxyprofiles, {
+                proxyprofiles: job.proxy_profiles.join(', '),
+              })}
+            </Badge>
           ) : null}
           {job.reports.some((report) => report.route) ? (
             <RouteSummary reports={job.reports} />
           ) : (job.summary?.analyzers_from_cache ?? 0) > 0 ? (
             <Badge tone="info">
               <Database className="h-3 w-3" aria-hidden />
-              {job.summary.analyzers_from_cache} from cache
+              {job.summary.analyzers_from_cache} {strings.jobDetailPage.fromCache2}
             </Badge>
           ) : null}
           {job.tags.map((tag) => (
@@ -934,7 +1009,7 @@ export function JobDetailPage() {
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <span className="flex items-center gap-1 text-xs text-faint">
               <Server className="h-3.5 w-3.5" aria-hidden />
-              Running
+              {strings.common.running}
             </span>
             {(job.summary.technologies ?? []).map((entry) => (
               <span
@@ -951,9 +1026,12 @@ export function JobDetailPage() {
           <div className="mt-4">
             <div className="mb-1 flex justify-between text-xs text-muted">
               <span>
-                {progress.done} of {progress.total} plugin(s) finished
+                {fill(strings.jobDetailPage.doneOfTotalPluginSFinished, {
+                  done: progress.done,
+                  total: progress.total,
+                })}
               </span>
-              <span>Updating live</span>
+              <span>{strings.jobDetailPage.updatingLive}</span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-pill bg-surface-sunken">
               <div
@@ -978,11 +1056,11 @@ export function JobDetailPage() {
               title={
                 <span className="flex items-center gap-2">
                   <Network className="h-4 w-4 text-muted" aria-hidden />
-                  Detection graph
-                  <Badge tone="warning">alpha</Badge>
+                  {strings.jobDetailPage.detectionGraph}
+                  <Badge tone="warning">{strings.jobDetailPage.alpha}</Badge>
                 </span>
               }
-              description="What each source found, and the chain of lookups and pivots that led to it."
+              description={strings.jobDetailPage.whatEachSourceFoundAndTheChainOf}
               className="mb-4"
             >
               {detectionQuery.data && detectionQuery.data.nodes.length > 1 ? (
@@ -990,9 +1068,11 @@ export function JobDetailPage() {
               ) : detectionQuery.isLoading ? (
                 <Skeleton className="h-40" />
               ) : detectionQuery.error ? (
-                <p className="text-sm text-muted">The graph could not be built.</p>
+                <p className="text-sm text-muted">
+                  {strings.jobDetailPage.theGraphCouldNotBeBuilt}
+                </p>
               ) : (
-                <p className="text-sm text-muted">Nothing has been found yet.</p>
+                <p className="text-sm text-muted">{strings.jobDetailPage.nothingHasBeenFoundYet}</p>
               )}
             </Card>
 
@@ -1001,11 +1081,11 @@ export function JobDetailPage() {
                 title={
                   <span className="flex items-center gap-2">
                     <Fingerprint className="h-4 w-4 text-muted" aria-hidden />
-                    Indicators of compromise
-                    <Badge tone="warning">alpha</Badge>
+                    {strings.jobDetailPage.indicatorsOfCompromise}
+                    <Badge tone="warning">{strings.jobDetailPage.alpha}</Badge>
                   </span>
                 }
-                description="What this analysis yields to block, hunt or share, with the source that gave it."
+                description={strings.jobDetailPage.whatThisAnalysisYieldsToBlockHuntOr}
                 className="mb-4 min-w-0"
               >
                 <ul className="divide-y divide-border-subtle">
@@ -1037,10 +1117,10 @@ export function JobDetailPage() {
                 title={
                   <span className="flex items-center gap-2">
                     <GitBranch className="h-4 w-4 text-muted" aria-hidden />
-                    Child jobs
+                    {strings.jobDetailPage.childJobs}
                   </span>
                 }
-                description="Jobs a pivot created from this one."
+                description={strings.jobDetailPage.jobsAPivotCreatedFromThisOne}
               >
                 <ul className="space-y-2">
                   {children.map((child) => (
@@ -1055,7 +1135,11 @@ export function JobDetailPage() {
                       <JobStatusBadge status={child.status} />
                       <VerdictBadge verdict={child.verdict} />
                       {child.pivot_name ? (
-                        <span className="text-xs text-muted">via {child.pivot_name}</span>
+                        <span className="text-xs text-muted">
+                          {fill(strings.jobDetailPage.viaPivotname, {
+                            pivotname: child.pivot_name,
+                          })}
+                        </span>
                       ) : null}
                     </li>
                   ))}
@@ -1066,7 +1150,8 @@ export function JobDetailPage() {
             {(job.summary?.skipped_plugins ?? []).length > 0 ? (
               <details className="mt-4">
                 <summary className="cursor-pointer text-xs text-muted">
-                  {job.summary.skipped_plugins?.length} plugin(s) were asked for but could not run
+                  {job.summary.skipped_plugins?.length}{' '}
+                  {strings.jobDetailPage.pluginSWereAskedForButCouldNotRun}
                 </summary>
                 <ul className="mt-2 space-y-1">
                   {(job.summary.skipped_plugins ?? []).map((entry) => (
@@ -1089,14 +1174,14 @@ export function JobDetailPage() {
                 icon={<ArrowLeft className="h-4 w-4" aria-hidden />}
                 className="mb-3"
               >
-                Back to the overview
+                {strings.jobDetailPage.backToTheOverview}
               </Button>
             );
             if (!report) {
               return (
                 <>
                   {back}
-                  <Card>No such plugin in this job.</Card>
+                  <Card>{strings.jobDetailPage.noSuchPluginInThisJob}</Card>
                 </>
               );
             }

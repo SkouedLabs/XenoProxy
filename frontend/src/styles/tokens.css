@@ -35,7 +35,7 @@
 
   --color-content: #e8edf5;
   --color-content-muted: #8d9bb0;
-  --color-content-faint: #64718a;
+  --color-content-faint: #7f8ca4;
 
   --color-primary: #35cfe8;
   --color-primary-hover: #52dcf2;
@@ -148,7 +148,7 @@
 
   --color-content: #0f1722;
   --color-content-muted: #556173;
-  --color-content-faint: #7b8697;
+  --color-content-faint: #5f6b7d;
 
   /* Cyan has too little contrast on white, so light mode deepens the accent. */
   --color-primary: #0a6d96;

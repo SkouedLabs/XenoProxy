@@ -11,6 +11,7 @@ import { PageHeader } from '@/app/AppShell';
 import { Badge, Button, Card, ErrorBanner, Skeleton } from '@/components/ui';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError, api } from '@/lib/api-client';
+import { fill, rich, strings } from '@/lib/i18n';
 import type { YaraOverview } from '@/lib/types';
 
 const KEY = ['admin', 'yara'];
@@ -30,7 +31,10 @@ export function YaraRulesPage() {
 
   function onError(title: string) {
     return (error: unknown) =>
-      toast.error(title, error instanceof ApiError ? error.message : 'Unexpected failure.');
+      toast.error(
+        title,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
+      );
   }
   function onSuccess(data: YaraOverview) {
     queryClient.setQueryData(KEY, data);
@@ -39,18 +43,18 @@ export function YaraRulesPage() {
   const pull = useMutation({
     mutationFn: (id: string) => api.post<YaraOverview>(`/admin/yara/sources/${id}/pull`),
     onSuccess,
-    onError: onError('The pull could not be started'),
+    onError: onError(strings.yaraRulesPage.thePullCouldNotBeStarted),
   });
   const toggle = useMutation({
     mutationFn: (input: { id: string; enabled: boolean }) =>
       api.put<YaraOverview>(`/admin/yara/sources/${input.id}/enabled?enabled=${input.enabled}`),
     onSuccess,
-    onError: onError('The ruleset could not be changed'),
+    onError: onError(strings.yaraRulesPage.theRulesetCouldNotBeChanged),
   });
   const remove = useMutation({
     mutationFn: (id: string) => api.delete<YaraOverview>(`/admin/yara/sources/${id}`),
     onSuccess,
-    onError: onError('The ruleset could not be removed'),
+    onError: onError(strings.yaraRulesPage.theRulesetCouldNotBeRemoved),
   });
 
   const data = query.data;
@@ -59,9 +63,9 @@ export function YaraRulesPage() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader
-        breadcrumb={['Home', 'Admin', 'YARA rules']}
-        title="YARA rules"
-        description="Rulesets for the local YARA analyzer (alpha). Scanning happens on this instance: the file is never sent anywhere."
+        breadcrumb={[strings.common.home, strings.common.admin, strings.yaraRulesPage.yaraRules]}
+        title={strings.yaraRulesPage.yaraRules}
+        description={strings.yaraRulesPage.rulesetsForTheLocalYaraAnalyzerAlpha}
       />
 
       {query.isLoading ? (
@@ -71,42 +75,50 @@ export function YaraRulesPage() {
           message={
             query.error instanceof ApiError
               ? query.error.message
-              : 'The rulesets could not be loaded.'
+              : strings.yaraRulesPage.theRulesetsCouldNotBeLoaded
           }
           onRetry={() => void query.refetch()}
         />
       ) : (
         <>
           <Card
-            title="Your own rules"
-            description="Put .yar or .yara files in the custom folder; they are picked up on the next scan."
+            title={strings.yaraRulesPage.yourOwnRules}
+            description={strings.yaraRulesPage.putYarOrYaraFilesInTheCustomFolder}
             className="mb-4"
           >
             <p className="text-sm">
               <FileCode2 className="mr-1 inline h-4 w-4 text-primary" aria-hidden />
-              <code>{data.custom_directory}</code> · {data.custom_files} file(s)
+              {rich(strings.yaraRulesPage.customdirectoryCustomfilesFileS, {
+                customdirectory: <code>{data.custom_directory}</code>,
+                customfiles: data.custom_files,
+              })}
             </p>
             <p className="mt-2 text-xs text-muted">
-              To manage them from the host, replace the <code>yara_rules</code> volume with a bind
-              mount, for example <code>./yara-rules:{data.directory}</code>, and keep your files
-              in its <code>custom/</code> folder.
+              {rich(strings.yaraRulesPage.toManageThemFromTheHostReplaceThe, {
+                code: <code>yara_rules</code>,
+                code2: <code>./yara-rules:{data.directory}</code>,
+                code3: <code>custom/</code>,
+              })}
             </p>
           </Card>
 
           {data.status.state === 'failed' ? (
             <div className="mb-4">
               <ErrorBanner
-                message={`The last pull (${data.status.source}) failed: ${data.status.error ?? 'unknown error'}`}
+                message={fill(strings.yaraRulesPage.theLastPullSourceFailedError, {
+                  source: String(data.status.source),
+                  error: data.status.error ?? strings.yaraRulesPage.unknownError,
+                })}
               />
             </div>
           ) : null}
 
           <Card
-            title="Public rulesets"
+            title={strings.yaraRulesPage.publicRulesets}
             description={
               data.pull_enabled
-                ? 'Downloaded by the worker. The archive digest is recorded with every pull.'
-                : 'Pulling is disabled on this instance (BACKEND_YARA_PULL_ENABLED).'
+                ? strings.yaraRulesPage.downloadedByTheWorkerTheArchive
+                : strings.yaraRulesPage.pullingIsDisabledOnThisInstance
             }
           >
             <ul className="divide-y divide-border">
@@ -118,36 +130,49 @@ export function YaraRulesPage() {
                         {source.label}
                         {source.pulled ? (
                           source.enabled ? (
-                            <Badge tone="success">Enabled</Badge>
+                            <Badge tone="success">{strings.common.enabled}</Badge>
                           ) : (
-                            <Badge>Disabled</Badge>
+                            <Badge>{strings.common.disabled}</Badge>
                           )
                         ) : (
-                          <Badge>Not pulled</Badge>
+                          <Badge>{strings.yaraRulesPage.notPulled}</Badge>
                         )}
                       </p>
                       <p className="mt-1 text-xs text-muted">{source.description}</p>
                       <p className="mt-1 text-xs text-muted">
-                        Licence: {source.licence} ·{' '}
-                        <a
-                          href={source.homepage}
-                          target="_blank"
-                          rel="noreferrer noopener"
-                          className="underline"
-                        >
-                          source
-                        </a>
+                        {rich(strings.yaraRulesPage.licenceLicenceA, {
+                          licence: source.licence,
+                          a: (
+                            <a
+                              href={source.homepage}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              className="underline"
+                            >
+                              {strings.yaraRulesPage.source}
+                            </a>
+                          ),
+                        })}
                       </p>
                       {source.pulled ? (
                         <p className="mt-1 text-xs text-muted">
-                          {source.files} file(s), pulled{' '}
-                          {source.pulled_at ? new Date(source.pulled_at).toLocaleString('en-US') : ''}
-                          {source.rejected.length > 0
-                            ? ` · ${source.rejected.length} file(s) left out`
-                            : ''}
-                          {source.archive_sha256
-                            ? ` · sha256 ${source.archive_sha256.slice(0, 12)}…`
-                            : ''}
+                          {fill(strings.yaraRulesPage.filesFileSPulledValueCount, {
+                            files: source.files,
+                            value: source.pulled_at
+                              ? new Date(source.pulled_at).toLocaleString('en-US')
+                              : '',
+                            count:
+                              source.rejected.length > 0
+                                ? fill(strings.yaraRulesPage.countFileSLeftOut, {
+                                    count: source.rejected.length,
+                                  })
+                                : '',
+                            archivesha256: source.archive_sha256
+                              ? fill(strings.yaraRulesPage.sha256Archivesha256, {
+                                  archivesha256: source.archive_sha256.slice(0, 12),
+                                })
+                              : '',
+                          })}
                         </p>
                       ) : null}
                     </div>
@@ -158,7 +183,7 @@ export function YaraRulesPage() {
                         loading={busy && data.status.source === source.id}
                         onClick={() => pull.mutate(source.id)}
                       >
-                        {source.pulled ? 'Update' : 'Pull'}
+                        {source.pulled ? strings.yaraRulesPage.update : strings.yaraRulesPage.pull}
                       </Button>
                       {source.pulled ? (
                         <>
@@ -167,10 +192,14 @@ export function YaraRulesPage() {
                               toggle.mutate({ id: source.id, enabled: !source.enabled })
                             }
                           >
-                            {source.enabled ? 'Disable' : 'Enable'}
+                            {source.enabled
+                              ? strings.yaraRulesPage.disable
+                              : strings.yaraRulesPage.enable}
                           </Button>
                           <Button
-                            aria-label={`Remove ${source.label}`}
+                            aria-label={fill(strings.yaraRulesPage.removeLabel, {
+                              label: source.label,
+                            })}
                             icon={<Trash2 className="h-4 w-4" aria-hidden />}
                             onClick={() => remove.mutate(source.id)}
                           />

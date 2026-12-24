@@ -18,11 +18,7 @@ docker run --rm -v "$PWD/frontend:/w" -w /w node:26.13.1-alpine3.23 \
 one, then run it against the source.
 
 ```bash
-docker build -t xenoproxy/backend-test:local - <<'EOF'
-FROM xenoproxy/backend:0.1.0
-USER root
-RUN /opt/venv/bin/pip install --no-cache-dir pytest pytest-asyncio ruff mypy respx aiosqlite
-EOF
+docker build --target test -t xenoproxy/backend-test:local ./backend
 
 docker run --rm -v "$PWD/backend:/src" -w /src -e PYTHONPATH=/src \
   --entrypoint /opt/venv/bin/python xenoproxy/backend-test:local -m pytest -q
@@ -70,14 +66,34 @@ photographs the views.
 
 ```bash
 docker compose up -d
+docker compose run --rm api admin-password
 docker run --rm --network host -v "$PWD:/repo" -w /repo/frontend \
   -e XENOPROXY_BASE_URL=http://localhost:8099 \
-  -e XENOPROXY_DEMO_PASSWORD=<the admin password> \
-  mcr.microsoft.com/playwright:v1.56.0-noble npx playwright test
+  -e XENOPROXY_BOOTSTRAP_PASSWORD=<the password printed above> \
+  -e XENOPROXY_DEMO_PASSWORD=<a new password, 12 characters or more> \
+  mcr.microsoft.com/playwright:v1.56.0-noble npx playwright test screenshots.spec.ts
 ```
+
+Use a new, throwaway instance: the suite replaces the first password and enrols an
+authenticator. The jobs query the real free sources, so it needs Internet access.
 
 Captures are 1440×900, dark theme, with fictitious data only. Regenerate them when the
 interface changes visibly.
+
+## End-to-end check
+
+`frontend/e2e/check.spec.ts` signs in and checks the main page. On a new instance, also pass
+`XENOPROXY_BOOTSTRAP_PASSWORD`, the password the first administrator was given: the check then
+goes through the whole first sign-in, replacing that password with `XENOPROXY_DEMO_PASSWORD`
+and enrolling an authenticator it does not keep. Run it on a throwaway instance only.
+
+```bash
+docker run --rm --network host -v "$PWD:/repo" -w /repo/frontend \
+  -e XENOPROXY_BASE_URL=http://localhost:8099 \
+  -e XENOPROXY_BOOTSTRAP_PASSWORD=<the first password> \
+  -e XENOPROXY_DEMO_PASSWORD=<the new password> \
+  mcr.microsoft.com/playwright:v1.56.0-noble npx playwright test check.spec.ts
+```
 
 ## Scanning
 
@@ -90,6 +106,22 @@ python scripts/clean_prod.py                                              # pre-
 
 The dependency audits are not a separate step: `pip-audit --strict` and
 `npm audit --audit-level=high` run inside the image builds and **fail** them.
+
+## Updating a Python dependency
+
+The images install only what the lockfiles list, checked against their hashes. Change the
+version in `backend/pyproject.toml` (or in `backend/requirements-audit.in`,
+`screenshot/requirements.in`), then write the lockfiles again. Pins that still satisfy the
+file are kept; add `--upgrade` to move the indirect ones too.
+
+```bash
+UV="docker run --rm -v $PWD:/repo -w /repo/backend ghcr.io/astral-sh/uv:0.14.0-python3.13-alpine \
+  uv pip compile --universal --generate-hashes --no-annotate"
+$UV --python-version 3.13 pyproject.toml -o requirements.lock
+$UV --python-version 3.13 --extra dev pyproject.toml -o requirements-dev.lock
+$UV --python-version 3.13 requirements-audit.in -o requirements-audit.lock
+$UV --python-version 3.12 ../screenshot/requirements.in -o ../screenshot/requirements.lock
+```
 
 ## Adding a plugin
 
@@ -115,18 +147,16 @@ publish workflow so a release is gated by the same tests rather than a copy of t
 
 | Job | What it proves |
 |---|---|
-| Backend tests | The suite and `ruff`, in the image's `test` stage — the same dependency set as production |
+| Backend tests | The suite, `ruff` and `mypy app`, in the image's `test` stage — the same dependency set as production |
 | Frontend build | `eslint`, then `tsc -b && vite build` |
-| Images build | Both runtime images, including the two dependency audits that fail the build |
+| Images build | Every image, including the two dependency audits that fail the build |
+| First sign-in | A new instance starts from the compose file, and its administrator signs in, changes the password, enrols an authenticator and reaches the main page |
 | Migrations | Every revision applies to PostgreSQL, then applies again over the schema it just made |
 
 The migration job checks **idempotency**, not a down-cycle: the baseline shapes the schema with
 `create_all` over the current models, so `downgrade base` drops tables in an order that does not
 match the revision it claims to undo. Idempotency is what the guards in `app/core/schema_guards.py`
 promise, and that is what is gated.
-
-`mypy app` is not in the gate. It reports 41 findings, nearly all of them SQLAlchemy's generic
-types rather than defects, and a gate that is red from the first push teaches people to ignore it.
 
 `.github/workflows/publish.yml` turns a push to `dev` into images tagged `dev` and `dev-<sha>`, and
 a `v*` tag into the release tags plus `latest`. Each image is built once and pushed to Docker Hub

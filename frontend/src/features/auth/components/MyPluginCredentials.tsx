@@ -14,6 +14,7 @@ import { useState } from 'react';
 import { Badge, Button, Card, ErrorBanner, Input, Skeleton } from '@/components/ui';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError, api } from '@/lib/api-client';
+import { fill, strings } from '@/lib/i18n';
 import type { MyPluginConfig } from '@/lib/types';
 
 const QUERY_KEY = ['me', 'plugin-config'];
@@ -47,15 +48,17 @@ function CredentialRow({
     onSuccess: (response) => {
       setValue('');
       toast.success(
-        `Your ${pluginLabel} credential is saved`,
-        response.details?.hint ? `Ends with ${response.details.hint}` : undefined,
+        fill(strings.myPluginCredentials.yourPluginlabelCredentialIsSaved, { pluginLabel }),
+        response.details?.hint
+          ? fill(strings.myPluginCredentials.endsWithHint, { hint: response.details.hint })
+          : undefined,
       );
       invalidate();
     },
     onError: (error) => {
       toast.error(
-        'The credential was refused',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.myPluginCredentials.theCredentialWasRefused,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -64,13 +67,13 @@ function CredentialRow({
     mutationFn: () =>
       api.delete<{ message: string }>(`/me/plugin-config/${pluginName}/secrets/${secretName}`),
     onSuccess: (response) => {
-      toast.success('Your credential is deleted', response.message);
+      toast.success(strings.myPluginCredentials.yourCredentialIsDeleted, response.message);
       invalidate();
     },
     onError: (error) => {
       toast.error(
-        'The credential could not be deleted',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.myPluginCredentials.theCredentialCouldNotBeDeleted,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -84,25 +87,35 @@ function CredentialRow({
           <code className="rounded bg-surface-sunken px-1.5 py-0.5 text-xs">{secretName}</code>
         </span>
         {hint ? (
-          <Badge tone="success" title="Only the last four characters are ever returned">
-            Yours ••••{hint}
+          <Badge
+            tone="success"
+            title={strings.myPluginCredentials.onlyTheLastFourCharactersAreEver}
+          >
+            {fill(strings.myPluginCredentials.yoursHint, { hint })}
           </Badge>
         ) : (
-          <Badge tone="neutral">Using the team credential</Badge>
+          <Badge tone="neutral">{strings.myPluginCredentials.usingTheTeamCredential}</Badge>
         )}
       </div>
 
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-[220px] flex-1">
           <label className="sr-only" htmlFor={inputId}>
-            Your {pluginLabel} {secretName}
+            {fill(strings.myPluginCredentials.yourPluginlabelSecretname, {
+              pluginLabel,
+              secretName,
+            })}
           </label>
           <Input
             id={inputId}
             type="password"
             autoComplete="off"
             spellCheck={false}
-            placeholder={hint ? 'Enter a new value to replace it' : 'Paste your own credential'}
+            placeholder={
+              hint
+                ? strings.myPluginCredentials.enterANewValueToReplaceIt
+                : strings.myPluginCredentials.pasteYourOwnCredential
+            }
             value={value}
             onChange={(event) => setValue(event.target.value)}
             maxLength={2048}
@@ -115,7 +128,7 @@ function CredentialRow({
           onClick={() => saveMutation.mutate()}
           icon={<Save className="h-4 w-4" aria-hidden />}
         >
-          Save
+          {strings.common.save}
         </Button>
         {hint ? (
           <Button
@@ -124,14 +137,18 @@ function CredentialRow({
             onClick={() => {
               if (
                 window.confirm(
-                  `Delete your own ${pluginLabel} credential? Your jobs will use the team's again.`,
+                  fill(strings.myPluginCredentials.deleteYourOwnPluginlabelCredential, {
+                    pluginLabel,
+                  }),
                 )
               ) {
                 deleteMutation.mutate();
               }
             }}
             icon={<Trash2 className="h-4 w-4" aria-hidden />}
-            aria-label={`Delete your own ${pluginLabel} credential`}
+            aria-label={fill(strings.myPluginCredentials.deleteYourOwnPluginlabelCredential2, {
+              pluginLabel,
+            })}
           />
         ) : null}
       </div>
@@ -151,8 +168,8 @@ export function MyPluginCredentials() {
 
   return (
     <Card
-      title="My provider accounts"
-      description="Use your own account with a provider instead of the team's shared one. It applies to your jobs only, and every other source keeps using the shared credential."
+      title={strings.myPluginCredentials.myProviderAccounts}
+      description={strings.myPluginCredentials.useYourOwnAccountWithAProvider}
       className="mb-4"
     >
       {query.isLoading ? (
@@ -162,14 +179,13 @@ export function MyPluginCredentials() {
           message={
             query.error instanceof ApiError
               ? query.error.message
-              : 'Your provider accounts could not be loaded.'
+              : strings.myPluginCredentials.yourProviderAccountsCouldNotBeLoaded
           }
           onRetry={() => void query.refetch()}
         />
       ) : entries.length === 0 ? (
         <p className="text-sm text-muted">
-          No source on this instance allows a personal account. Credentials that point a plugin at
-          a service, such as a webhook or a platform URL, are always set by an administrator.
+          {strings.myPluginCredentials.noSourceOnThisInstanceAllowsA}
         </p>
       ) : (
         entries.map(([pluginName, info]) =>

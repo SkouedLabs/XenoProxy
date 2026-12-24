@@ -10,11 +10,8 @@ import { FileSearch } from 'lucide-react';
 
 import { Badge, Card } from '@/components/ui';
 import { formatRelative } from '@/lib/format';
-import type {
-  InspectionFinding,
-  InspectionSeverity,
-  SampleRecord,
-} from '@/lib/types';
+import { fill, strings } from '@/lib/i18n';
+import type { InspectionFinding, InspectionSeverity, SampleRecord } from '@/lib/types';
 
 const TONE: Record<InspectionSeverity, 'danger' | 'warning' | 'info' | 'neutral'> = {
   alert: 'danger',
@@ -69,46 +66,59 @@ export function SampleCard({ sample }: { sample: SampleRecord }) {
       title={
         <span className="flex items-center gap-2">
           <FileSearch className="h-4 w-4 text-muted" aria-hidden />
-          File inspection
-          <Badge tone="warning">alpha</Badge>
+          {strings.sampleCard.fileInspection}
+          <Badge tone="warning">{strings.sampleCard.alpha}</Badge>
         </span>
       }
-      description="Read from the file's bytes on this instance. Nothing is run, and nothing leaves."
+      description={strings.sampleCard.readFromTheFilesBytesOnThisInstance}
       className="mb-4"
     >
       <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
         <Badge tone="primary">{sample.kind}</Badge>
         <span className="text-muted">{sample.mime}</span>
         <span className="text-muted">· {size(sample.size)}</span>
-        <span className="text-muted">· entropy {sample.entropy}</span>
-        {sample.extension_mismatch ? <Badge tone="warning">name does not match content</Badge> : null}
+        <span className="text-muted">
+          {fill(strings.sampleCard.entropyEntropy, { entropy: sample.entropy })}
+        </span>
+        {sample.extension_mismatch ? (
+          <Badge tone="warning">{strings.sampleCard.nameDoesNotMatchContent}</Badge>
+        ) : null}
         {inspection ? (
           <Badge tone={verdictTone}>
-            {inspection.verdict === 'clean' ? 'no static indicator' : inspection.verdict}
+            {inspection.verdict === 'clean'
+              ? strings.sampleCard.noStaticIndicator
+              : inspection.verdict}
           </Badge>
         ) : null}
       </div>
 
       <dl className="mb-3 grid gap-2 md:grid-cols-3">
-        <Hash label="MD5" value={sample.md5} />
-        <Hash label="SHA-1" value={sample.sha1} />
-        <Hash label="SHA-256" value={sample.sha256} />
+        <Hash label={strings.sampleCard.md5} value={sample.md5} />
+        <Hash label={strings.sampleCard.sha1} value={sample.sha1} />
+        <Hash label={strings.sampleCard.sha256} value={sample.sha256} />
       </dl>
 
       <p className="mb-3 text-xs text-muted">
-        Submitted {sample.submission_count} time{sample.submission_count === 1 ? '' : 's'}; first{' '}
-        {formatRelative(sample.first_submitted_at)} by {sample.first_submitted_by}, last{' '}
-        {formatRelative(sample.last_submitted_at)}.
+        {fill(
+          sample.submission_count === 1
+            ? strings.sampleCard.submittedSubmissioncountTimeFirst
+            : strings.sampleCard.submittedSubmissioncountTimesFirst,
+          {
+            submissioncount: sample.submission_count,
+            firstsubmittedat: formatRelative(sample.first_submitted_at),
+            firstsubmittedby: sample.first_submitted_by,
+            lastsubmittedat: formatRelative(sample.last_submitted_at),
+          },
+        )}
       </p>
 
       {!inspection ? (
         <p className="text-sm text-muted">
-          This file was recorded before inspection existed, so it has not been inspected.
+          {strings.sampleCard.thisFileWasRecordedBeforeInspection}
         </p>
       ) : findings.length === 0 ? (
         <p className="text-sm text-muted">
-          No static indicator. That is not a statement that the file is safe: packed,
-          encrypted or compressed content cannot be read here.
+          {strings.sampleCard.noStaticIndicatorThatIsNotAStatement}
         </p>
       ) : (
         <ul className="space-y-1.5">
@@ -121,18 +131,23 @@ export function SampleCard({ sample }: { sample: SampleRecord }) {
       {inspection && inspection.members.length > 0 ? (
         <div className="mt-4">
           <h4 className="mb-1 text-xs uppercase tracking-wide text-muted">
-            Archive contents ({inspection.members.length})
+            {fill(strings.sampleCard.archiveContentsCount, { count: inspection.members.length })}
           </h4>
           <ul className="divide-y divide-border rounded-md border border-border text-sm">
             {inspection.members.map((member, index) => (
-              <li key={`${member.name}-${index}`} className="flex flex-wrap items-center gap-2 px-3 py-1.5">
+              <li
+                key={`${member.name}-${index}`}
+                className="flex flex-wrap items-center gap-2 px-3 py-1.5"
+              >
                 <span className="min-w-0 flex-1 break-all font-mono text-xs">{member.name}</span>
                 {member.kind ? <Badge tone="neutral">{member.kind}</Badge> : null}
                 {typeof member.size === 'number' ? (
                   <span className="text-xs text-muted">{size(member.size)}</span>
                 ) : null}
                 {member.skipped ? (
-                  <span className="text-xs text-muted">not read: {member.skipped}</span>
+                  <span className="text-xs text-muted">
+                    {fill(strings.sampleCard.notReadSkipped, { skipped: member.skipped })}
+                  </span>
                 ) : member.verdict ? (
                   <Badge tone={member.verdict === 'suspicious' ? 'warning' : 'neutral'}>
                     {member.verdict}

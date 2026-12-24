@@ -209,7 +209,8 @@ class JobDetailOut(JobSummaryOut):
     started_at: datetime | None
     sample: SampleOut | None = None
     # Filled only where the job is read for display; None when the score is hidden.
-    xeno_score: XenoScoreOut | None = None
+    # The detail page gets the full breakdown where a list row gets the brief.
+    xeno_score: XenoScoreOut | None = None  # type: ignore[assignment]
     reports: list[PluginReportOut]
 
 

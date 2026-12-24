@@ -10,19 +10,22 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import Select, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.config import get_settings
+from app.core import http_client
+from app.core.config import ConfigurationError, get_settings
 from app.core.crypto import hash_password, new_token, token_fingerprint, verify_password
-from app.core.errors import UnauthorizedError
+from app.core.errors import UnauthorizedError, ValidationFailedError
 from app.core.logging import get_logger
 from app.models.user import ApiKey, AuthSource, MfaRecoveryCode, Role, Session, User
-from app.services import app_settings, audit, group_mapping, settings_store
+from app.services import app_settings, audit, group_mapping, settings_probe
 from app.services.directory import DirectoryError
 from app.services.directory import authenticate as directory_authenticate
+from app.services.password_policy import assert_acceptable
 
 logger = get_logger(__name__)
 
@@ -36,15 +39,14 @@ async def authenticate_local(session: AsyncSession, username: str, password: str
         await session.execute(select(User).where(User.username == username.strip().lower()))
     ).scalar_one_or_none()
 
-    if user is None or not user.password_hash:
-        # Spend comparable time so a missing account is not distinguishable.
+    usable = user is not None and user.is_active and user.auth_source is AuthSource.LOCAL
+    if user is None or not user.password_hash or not usable:
+        # Spend comparable time so a missing or disabled account is not distinguishable.
         verify_password(
             "$argon2id$v=19$m=65536,t=3,p=2$"
             "c29tZXNhbHRzb21lc2FsdA$0000000000000000000000000000000000000000000",
             password,
         )
-        return None
-    if not user.is_active or user.auth_source is not AuthSource.LOCAL:
         return None
     if not verify_password(user.password_hash, password):
         return None
@@ -60,13 +62,14 @@ async def authenticate_directory(
     a directory answer: a directory user named like a local administrator must
     not become that administrator.
     """
-    ldap = await app_settings.load(session, "ldap")
+    ldap = settings_probe.with_environment("ldap", await app_settings.load(session, "ldap"))
     if not (ldap.enabled and ldap.server_url):
         return None
 
     network = await app_settings.load(session, "network")
     try:
-        profile = await directory_authenticate(ldap, network.ca_bundle, username, password)
+        authorities = http_client.trusted_authorities(network)
+        profile = await directory_authenticate(ldap, authorities, username, password)
     except DirectoryError as exc:
         logger.info("directory_sign_in_refused", reason=str(exc))
         return None
@@ -83,6 +86,9 @@ async def authenticate_directory(
     ):
         logger.info("directory_sign_in_refused", reason="account belongs to another source")
         return None
+    if existing is None and not ldap.auto_provision:
+        logger.info("directory_sign_in_refused", reason="no account, and creation is off")
+        return None
 
     return await upsert_federated_user(
         session,
@@ -91,8 +97,28 @@ async def authenticate_directory(
         display_name=profile["display_name"] or None,
         groups=list(profile["groups"]),
         source=AuthSource.LDAP,
+        issuer=AuthSource.LDAP.value,
+        subject=normalised,
         admin_group=ldap.admin_group,
     )
+
+
+def has_password(user: User) -> bool:
+    return user.auth_source is AuthSource.LDAP or (
+        user.auth_source is AuthSource.LOCAL and bool(user.password_hash)
+    )
+
+
+async def check_password(session: AsyncSession, user: User, password: str) -> bool:
+    """Whether a password is this signed-in account's own, wherever it is kept."""
+    if user.auth_source is AuthSource.LDAP:
+        found = await authenticate_directory(session, user.username, password)
+        return found is not None and found.id == user.id
+    return has_password(user) and verify_password(str(user.password_hash), password)
+
+
+# How long a password or a code typed again covers sensitive actions.
+CONFIRMATION_WINDOW = timedelta(minutes=5)
 
 
 async def open_session(
@@ -144,6 +170,14 @@ async def resolve_session(session: AsyncSession, token: str) -> User | None:
     return user
 
 
+async def current_session(session: AsyncSession, token: str) -> Session | None:
+    """The live session behind a token, for what depends on that session only."""
+    record = (
+        await session.execute(select(Session).where(Session.token_hash == token_fingerprint(token)))
+    ).scalar_one_or_none()
+    return record if record is not None and not record.revoked else None
+
+
 async def revoke_session(session: AsyncSession, token: str) -> None:
     record = (
         await session.execute(select(Session).where(Session.token_hash == token_fingerprint(token)))
@@ -153,8 +187,26 @@ async def revoke_session(session: AsyncSession, token: str) -> None:
         await session.flush()
 
 
+async def revoke_sessions(session: AsyncSession, user: User) -> int:
+    """End every open session of an account and say how many there were."""
+    return await _revoke_all(session, select(Session).where(Session.user_id == user.id))
+
+
+async def revoke_api_keys(session: AsyncSession, user: User) -> int:
+    """Revoke every live API key of an account and say how many there were."""
+    return await _revoke_all(session, select(ApiKey).where(ApiKey.user_id == user.id))
+
+
+async def _revoke_all(session: AsyncSession, owned: Select[Any]) -> int:
+    live = [row for row in (await session.execute(owned)).scalars() if not row.revoked]
+    for row in live:
+        row.revoked = True
+    await session.flush()
+    return len(live)
+
+
 async def create_api_key(
-    session: AsyncSession, user: User, *, name: str, days_valid: int | None
+    session: AsyncSession, user: User, *, name: str, days_valid: int, scopes: list[str]
 ) -> tuple[ApiKey, str]:
     """Create a personal API key. The plaintext is returned once and never stored."""
     token = f"{API_KEY_PREFIX}{new_token(32)}"
@@ -163,15 +215,16 @@ async def create_api_key(
         prefix=token[: len(API_KEY_PREFIX) + 6],
         token_hash=token_fingerprint(token),
         user_id=user.id,
-        scopes=["jobs:read", "jobs:write"],
-        expires_at=(datetime.now(UTC) + timedelta(days=days_valid) if days_valid else None),
+        scopes=scopes,
+        expires_at=datetime.now(UTC) + timedelta(days=days_valid),
     )
     session.add(record)
     await session.flush()
     return record, token
 
 
-async def resolve_api_key(session: AsyncSession, token: str) -> User | None:
+async def resolve_api_key(session: AsyncSession, token: str) -> tuple[User, frozenset[str]] | None:
+    """The owner of a live key, with the scopes that key is limited to."""
     record = (
         await session.execute(select(ApiKey).where(ApiKey.token_hash == token_fingerprint(token)))
     ).scalar_one_or_none()
@@ -186,7 +239,25 @@ async def resolve_api_key(session: AsyncSession, token: str) -> User | None:
         return None
     record.last_used_at = datetime.now(UTC)
     await session.flush()
-    return user
+    return user, frozenset(record.scopes or ())
+
+
+async def _user_by_identity(session: AsyncSession, issuer: str, subject: str) -> User | None:
+    return (
+        await session.execute(
+            select(User)
+            .where(User.external_issuer == issuer, User.external_subject == subject)
+            .options(selectinload(User.groups))
+        )
+    ).scalar_one_or_none()
+
+
+async def _user_by_username(session: AsyncSession, username: str) -> User | None:
+    return (
+        await session.execute(
+            select(User).where(User.username == username).options(selectinload(User.groups))
+        )
+    ).scalar_one_or_none()
 
 
 async def upsert_federated_user(
@@ -197,7 +268,10 @@ async def upsert_federated_user(
     display_name: str | None,
     groups: list[str],
     source: AuthSource,
+    issuer: str,
+    subject: str,
     admin_group: str | None = None,
+    provision: bool = True,
 ) -> User:
     """Provision or refresh a user coming from the proxy or the identity provider.
 
@@ -205,17 +279,41 @@ async def upsert_federated_user(
     every sign-in, so the directory stays authoritative: removing somebody from
     a group upstream removes them here the next time they sign in, rather than
     leaving a membership nobody remembers granting.
+
+    The account is found by issuer and subject. A provider that sends the name of
+    an account it does not own is refused: names are not proof of identity. The one
+    exception is an account of the same source that predates the binding, which is
+    bound at its next sign-in.
     """
     settings = get_settings()
     normalised = username.strip().lower()[:128]
     if not normalised:
         raise UnauthorizedError("The identity provider supplied no username.")
+    if not issuer or not subject or len(subject) > 512:
+        raise UnauthorizedError("The identity provider supplied no usable subject.")
 
-    user = (
-        await session.execute(
-            select(User).where(User.username == normalised).options(selectinload(User.groups))
+    user = await _user_by_identity(session, issuer, subject)
+    if user is None:
+        user = await _user_by_username(session, normalised)
+        if user is not None:
+            if user.auth_source is not source or user.external_subject is not None:
+                logger.warning(
+                    "federated_identity_refused", username=normalised, source=source.value
+                )
+                raise UnauthorizedError(
+                    "This name already belongs to another account. Contact an administrator."
+                )
+            user.external_issuer = issuer
+            user.external_subject = subject
+
+    if user is None and not provision:
+        logger.warning("federated_account_unknown", username=normalised, source=source.value)
+        raise UnauthorizedError(
+            "No account exists for this identity. Ask an administrator to create one."
         )
-    ).scalar_one_or_none()
+    if user is not None and not user.is_active:
+        logger.warning("federated_account_disabled", username=normalised, source=source.value)
+        raise UnauthorizedError("This account is disabled. Contact an administrator.")
 
     # The legacy single-group setting still grants administration when it
     # matches, so a deployment configured before the mapping keeps working.
@@ -232,6 +330,8 @@ async def upsert_federated_user(
             display_name=display_name or normalised,
             role=resolution.role,
             auth_source=source,
+            external_issuer=issuer,
+            external_subject=subject,
             is_active=True,
             groups=[],
         )
@@ -239,7 +339,8 @@ async def upsert_federated_user(
     else:
         user.email = email or user.email
         user.display_name = display_name or user.display_name
-        user.auth_source = source
+        if user.role is not resolution.role:
+            await revoke_sessions(session, user)
         user.role = resolution.role
 
     await session.flush()
@@ -251,7 +352,7 @@ async def upsert_federated_user(
 
     logger.info(
         "federated_user_provisioned",
-        username=normalised,
+        username=user.username,
         source=source.value,
         role=user.role.value,
         groups=resolution.group_names(),
@@ -266,6 +367,7 @@ class ResetOutcome:
 
     username: str
     sessions_revoked: int
+    api_keys_revoked: int
     mfa_cleared: bool
     password_change_required: bool
 
@@ -280,14 +382,21 @@ async def ensure_bootstrap_admin(session: AsyncSession) -> None:
     if existing is not None:
         return
 
+    administrator = await session.execute(select(User.id).where(User.role == Role.ADMIN).limit(1))
+    if administrator.scalar_one_or_none() is not None:
+        logger.info("bootstrap_admin_skipped", reason="another administrator exists")
+        return
+
     password = settings.bootstrap_admin_password
     if not password:
-        logger.warning(
-            "bootstrap_admin_skipped",
-            reason="no bootstrap password is configured",
-            username=username,
+        raise ConfigurationError(
+            "No administrator exists and no bootstrap password is configured. Set "
+            "BACKEND_BOOTSTRAP_ADMIN_PASSWORD or BACKEND_BOOTSTRAP_ADMIN_PASSWORD_FILE."
         )
-        return
+    try:
+        assert_acceptable(password, username=username)
+    except ValidationFailedError as exc:
+        raise ConfigurationError(f"The bootstrap password is refused. {exc}") from exc
 
     session.add(
         User(
@@ -297,9 +406,7 @@ async def ensure_bootstrap_admin(session: AsyncSession) -> None:
             role=Role.ADMIN,
             auth_source=AuthSource.LOCAL,
             password_hash=hash_password(password),
-            must_change_password=await settings_store.get(
-                session, "force_password_change_at_first_login"
-            ),
+            must_change_password=True,
             is_active=True,
         )
     )
@@ -326,8 +433,9 @@ async def reset_bootstrap_admin(session: AsyncSession, password: str | None = No
     if not secret:
         raise ValueError(
             "No password is configured. Set XENOPROXY_ADMIN_PASSWORD in docker-compose.yml "
-            "or pass one as an argument."
+            "or pass one with --password-stdin."
         )
+    assert_acceptable(secret, username=username)
 
     user = (
         await session.execute(select(User).where(User.username == username))
@@ -344,9 +452,7 @@ async def reset_bootstrap_admin(session: AsyncSession, password: str | None = No
         session.add(user)
 
     user.password_hash = hash_password(secret)
-    user.must_change_password = await settings_store.get(
-        session, "force_password_change_at_first_login"
-    )
+    user.must_change_password = True
     user.is_active = True
     user.role = Role.ADMIN
     user.auth_source = AuthSource.LOCAL
@@ -362,13 +468,9 @@ async def reset_bootstrap_admin(session: AsyncSession, password: str | None = No
     await session.execute(delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user.id))
     await session.flush()
 
-    # Any session opened with the previous password stops working immediately.
-    sessions = (await session.execute(select(Session).where(Session.user_id == user.id))).scalars()
-    revoked = 0
-    for record in sessions:
-        if not record.revoked:
-            record.revoked = True
-            revoked += 1
+    # Whatever was opened or issued under the lost password stops working too.
+    revoked = await revoke_sessions(session, user)
+    keys_revoked = await revoke_api_keys(session, user)
 
     await audit.record(
         session,
@@ -378,6 +480,7 @@ async def reset_bootstrap_admin(session: AsyncSession, password: str | None = No
         details={
             "method": "reset-admin command",
             "sessions_revoked": revoked,
+            "api_keys_revoked": keys_revoked,
             "mfa_cleared": mfa_was_enabled,
         },
     )
@@ -385,11 +488,13 @@ async def reset_bootstrap_admin(session: AsyncSession, password: str | None = No
         "bootstrap_admin_reset",
         username=username,
         sessions_revoked=revoked,
+        api_keys_revoked=keys_revoked,
         mfa_cleared=mfa_was_enabled,
     )
     return ResetOutcome(
         username=username,
         sessions_revoked=revoked,
+        api_keys_revoked=keys_revoked,
         mfa_cleared=mfa_was_enabled,
         password_change_required=user.must_change_password,
     )

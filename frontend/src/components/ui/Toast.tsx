@@ -1,14 +1,8 @@
 /** Toast notifications: success auto-dismisses, errors stay until dismissed. */
 
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { strings } from '@/lib/i18n';
 
 type ToastTone = 'success' | 'error' | 'info';
 
@@ -35,7 +29,7 @@ const TONE_CLASS: Record<ToastTone, string> = {
 
 const TONE_MARK: Record<ToastTone, string> = {
   success: 'bg-success-soft text-success',
-  error: 'bg-danger-soft text-danger',
+  error: strings.toast.bgDangerSoftTextDanger,
   info: 'bg-info-soft text-info',
 };
 
@@ -99,7 +93,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => dismiss(toast.id)}
-              aria-label="Dismiss notification"
+              aria-label={strings.toast.dismissNotification}
               className="rounded-md p-1 text-muted transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-content"
             >
               <X className="h-3.5 w-3.5" aria-hidden />

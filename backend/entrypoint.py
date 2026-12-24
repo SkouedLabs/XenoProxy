@@ -1,15 +1,21 @@
 """Container entrypoint.
 
-Runs the schema migration, then replaces this process with the API server or the
-worker. Nothing is spawned as a child process: `os.execv` replaces the image of
-the current process, so the container keeps a single PID and no shell is needed.
+Waits for the database, then replaces this process with the API server or the
+worker, or runs one administrative command and exits. Nothing is spawned as a
+child process: `os.execv` replaces the image of the current process, so the
+container keeps a single PID and no shell is needed.
 """
 
 from __future__ import annotations
 
 import os
 import sys
-import time
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from alembic.config import Config
+
+    from app.core.schema_state import SchemaState
 
 _VENV_BIN = "/opt/venv/bin"
 
@@ -52,18 +58,148 @@ def _wait_for_database(attempts: int = 60, delay: float = 1.0) -> None:
     asyncio.run(loop())
 
 
-def _migrate() -> None:
-    from alembic import command
+def _alembic_config() -> Config:
     from alembic.config import Config
 
     config = Config("/app/alembic.ini")
     config.set_main_option("script_location", "/app/migrations")
-    command.upgrade(config, "head")
+    return config
 
 
-def _reset_admin(password: str | None) -> None:
-    """Reset the first administrator so the configured credential works again."""
+def _migrate() -> None:
+    from alembic import command
+
+    command.upgrade(_alembic_config(), "head")
+
+
+def _provision_runtime_role() -> None:
+    """Create the account the API and the worker connect with, when one is configured."""
     import asyncio
+
+    from app.core.config import get_settings
+    from app.core.db import dispose_engine, get_engine
+    from app.core.db_roles import provision_runtime_role
+
+    settings = get_settings()
+    if not settings.db_runtime_user:
+        return
+
+    async def run() -> None:
+        async with get_engine().begin() as connection:
+            await provision_runtime_role(
+                connection, settings.db_runtime_user, settings.db_runtime_password
+            )
+        await dispose_engine()
+
+    try:
+        asyncio.run(run())
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(2) from exc
+    print(f"database role '{settings.db_runtime_user}' is ready")
+
+
+def _read_state() -> SchemaState:
+    import asyncio
+
+    from app.core.db import dispose_engine, get_engine
+    from app.core.schema_state import read_schema_state
+
+    async def run() -> SchemaState:
+        async with get_engine().connect() as connection:
+            state = await read_schema_state(connection, _alembic_config())
+        await dispose_engine()
+        return state
+
+    return asyncio.run(run())
+
+
+def _wait_for_schema(role: str, attempts: int = 60, delay: float = 2.0) -> None:
+    """Hold the server back until the `migrate` service has brought the schema up to date."""
+    import time
+
+    for attempt in range(1, attempts + 1):
+        state = _read_state()
+        if state.status == "current":
+            return
+        if state.status == "ahead":
+            print(
+                "the database was migrated by a newer release than this image; "
+                "start that release, or restore a backup taken before it",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
+        if state.owned and role == "api":
+            # A compose file from before the `migrate` service: only the API
+            # migrates, so concurrent workers never race on it.
+            print(
+                "migrating with the role the API runs as; add the `migrate` service from the "
+                "current docker-compose.yml to run with a restricted one",
+                file=sys.stderr,
+            )
+            _migrate()
+            return
+        if attempt < attempts:
+            time.sleep(delay)
+    print(
+        "the database schema is not up to date; run: docker compose run --rm migrate",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+
+def _check_configuration(role: str) -> None:
+    """Stop before anything starts when the environment holds a value that cannot be honoured."""
+    from app.core.config import ConfigurationError, get_settings
+
+    try:
+        settings = get_settings()
+        if role in {"api", "worker"}:
+            settings.require_server_secrets()
+    except ConfigurationError as exc:
+        print(f"invalid configuration: {exc}", file=sys.stderr)
+        raise SystemExit(2) from exc
+
+
+def _init_secrets() -> None:
+    from pathlib import Path
+
+    from app.core.secret_volumes import Volumes, initialise
+
+    initialise(Volumes(vault=Path("/vault"), outputs=Path("/out"), data=Path("/srv")))
+
+
+def _reset_admin(arguments: list[str]) -> None:
+    """Reset the first administrator so the configured credential works again."""
+    import argparse
+    import asyncio
+    from pathlib import Path
+
+    from app.core.errors import AppError
+
+    parser = argparse.ArgumentParser(
+        prog="reset-admin",
+        description="Reset the first administrator. Without an option, the configured "
+        "password is applied again.",
+    )
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--password-stdin", action="store_true", help="read it from stdin")
+    source.add_argument("--password-file", type=Path, help="read it from this file")
+    options, unexpected = parser.parse_known_args(arguments)
+    if unexpected:
+        # Not echoed back: it is most likely a password.
+        parser.error(
+            "unexpected argument. A password on the command line is visible to every "
+            "process of the host: use --password-stdin or --password-file."
+        )
+
+    password: str | None = None
+    if options.password_stdin:
+        password = sys.stdin.readline().rstrip("\r\n")
+    elif options.password_file:
+        password = options.password_file.read_text(encoding="utf-8").strip()
+    if password == "":
+        parser.error("the password read is empty")
 
     from app.core.db import dispose_engine, get_session_factory
     from app.services.auth import reset_bootstrap_admin
@@ -73,14 +209,15 @@ def _reset_admin(password: str | None) -> None:
         async with factory() as session:
             try:
                 outcome = await reset_bootstrap_admin(session, password)
-            except ValueError as exc:
+            except (ValueError, AppError) as exc:
                 print(str(exc), file=sys.stderr)
                 raise SystemExit(2) from exc
             await session.commit()
         await dispose_engine()
         print(
-            f"The password of '{outcome.username}' has been reset to the configured value. "
-            f"{outcome.sessions_revoked} session(s) were revoked."
+            f"The password of '{outcome.username}' has been reset. "
+            f"{outcome.sessions_revoked} session(s) and "
+            f"{outcome.api_keys_revoked} API key(s) were revoked."
         )
         if outcome.mfa_cleared:
             print("The two-factor enrolment and its recovery codes were removed.")
@@ -147,11 +284,16 @@ def main() -> None:
         _admin_password()
         return
 
-    if role in {"api", "worker", "reset-admin", "prune-plugins"}:
+    if role == "init-secrets":
+        _init_secrets()
+        return
+
+    if role in {"api", "worker", "migrate", "reset-admin", "prune-plugins"}:
+        _check_configuration(role)
         _wait_for_database()
 
     if role == "reset-admin":
-        _reset_admin(sys.argv[2] if len(sys.argv) > 2 else None)
+        _reset_admin(sys.argv[2:])
         return
 
     if role == "prune-plugins":
@@ -159,8 +301,7 @@ def main() -> None:
         return
 
     if role == "api":
-        # Only the API applies migrations, so concurrent workers never race on them.
-        _migrate()
+        _wait_for_schema(role)
         os.execv(
             f"{_VENV_BIN}/uvicorn",
             [
@@ -174,22 +315,35 @@ def main() -> None:
                 "--forwarded-allow-ips",
                 "*",
                 "--no-server-header",
+                "--log-config",
+                "app/core/log_config.json",
+                # The application logs each request itself, without the query string.
+                "--no-access-log",
                 "--timeout-keep-alive",
                 "20",
             ],
         )
 
     if role == "worker":
-        # Give the API a moment to finish the migration on a cold start.
-        time.sleep(3)
-        os.execv(f"{_VENV_BIN}/arq", ["arq", "app.worker.WorkerSettings"])
+        _wait_for_schema(role)
+        os.execv(
+            f"{_VENV_BIN}/arq",
+            [
+                "arq",
+                "app.worker.WorkerSettings",
+                "--custom-log-dict",
+                "app.core.logging.LOG_CONFIG",
+            ],
+        )
 
     if role == "migrate":
         _migrate()
+        _provision_runtime_role()
         return
 
     print(
-        f"unknown command: {role} (expected api, worker, migrate, reset-admin or prune-plugins)",
+        f"unknown command: {role} (expected api, worker, migrate, init-secrets, reset-admin, "
+        "admin-password or prune-plugins)",
         file=sys.stderr,
     )
     raise SystemExit(2)

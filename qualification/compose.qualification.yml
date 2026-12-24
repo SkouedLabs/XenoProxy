@@ -1,0 +1,83 @@
+# Qualification overlay: production images under another project name, with no
+# published port and no route to the Internet. See qualification/README.md.
+services:
+  secrets-init: {container_name: !reset null}
+  database: {container_name: !reset null}
+  queue: {container_name: !reset null}
+  migrate: {container_name: !reset null}
+  api:
+    container_name: !reset null
+    ports: !reset []
+  worker: {container_name: !reset null}
+  screenshot: {container_name: !reset null}
+  frontend:
+    container_name: !reset null
+    ports: !reset []
+  proxy:
+    container_name: !reset null
+    ports: !reset []
+    volumes:
+      # The shipped file with its own TLS block enabled (qualification/prepare.py).
+      - ./qualification/nginx.qa.conf:/etc/nginx/nginx.conf:ro
+      - ./qualification/ca/proxy.crt:/etc/nginx/tls/xenoproxy.crt:ro
+      - ./qualification/ca/proxy.key:/etc/nginx/tls/xenoproxy.key:ro
+
+  qa-runner:
+    build:
+      context: ./qualification/runner
+      args:
+        RUNNER_BASE: ${QA_RUNNER_BASE:?run qualification/prepare.py}
+    image: xenoproxy-qa-runner:local
+    working_dir: /qa
+    environment:
+      QA_RUN_ID: ${QA_RUN_ID:?set QA_RUN_ID}
+      HOME: /tmp
+      PYTHONUNBUFFERED: "1"
+    env_file: qualification/.env
+    volumes:
+      - ./qualification/tests:/qa/tests:ro
+      - ./qualification/datasets:/qa/datasets:ro
+      - ./qualification/reports:/qa/reports
+      - ./qualification/ca/ca.crt:/qa/ca/ca.crt:ro
+      - ./docs/plugin-example:/qa/plugin-example:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 1024
+    mem_limit: 4g
+    shm_size: 1g
+    # outbound: the worker delivers webhooks there, and the runner receives them.
+    networks: [edge, outbound]
+    profiles: ["qa"]
+    command: ["sleep", "infinity"]
+
+# Explicit subnets: Docker's default address pools may already be used up by
+# other projects on the machine. Change QA_SUBNET_PREFIX if 10.217 is taken.
+networks:
+  default:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${QA_SUBNET_PREFIX:-10.217}.0.0/24
+  edge:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${QA_SUBNET_PREFIX:-10.217}.1.0/24
+  outbound:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${QA_SUBNET_PREFIX:-10.217}.2.0/24
+  data:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${QA_SUBNET_PREFIX:-10.217}.3.0/24
+  capture:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${QA_SUBNET_PREFIX:-10.217}.4.0/24

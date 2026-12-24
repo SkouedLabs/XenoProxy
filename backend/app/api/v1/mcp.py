@@ -26,9 +26,10 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
+from app.api.deps import accepted_credentials
 from app.core import provenance
 from app.core.logging import get_logger
 from app.models.job import JobOrigin
@@ -219,9 +220,12 @@ async def _admit(request: Request, *, admin: bool) -> McpCaller:
 
     factory = request.app.state.session_factory
     async with factory() as session:
-        user: User | None = await auth.resolve_api_key(session, token)
-        if user is None:
+        resolved = await auth.resolve_api_key(session, token)
+        if resolved is None:
             raise UnauthorizedError("The API token is not valid.")
+        # The scopes are enforced by the REST API, which every tool calls back
+        # with this same token.
+        user: User = resolved[0]
         settings = await app_settings.reload(session, "mcp")
         groups = [group.name.strip().lower() for group in user.groups]
 
@@ -367,11 +371,23 @@ async def _serve(request: Request, caller: McpCaller) -> Response:
     return JSONResponse(answers if batch else answers[0])
 
 
-@router.post("/mcp/user", summary="MCP server: run and read analyses with your own rights")
+@router.post(
+    "/mcp/user",
+    summary="MCP server: run and read analyses with your own rights",
+    response_class=JSONResponse,
+    responses={202: {"description": "Notifications only: nothing to answer"}},
+    dependencies=[Depends(accepted_credentials)],
+)
 async def mcp_user(request: Request) -> Response:
     return await _serve(request, await _admit(request, admin=False))
 
 
-@router.post("/mcp", summary="MCP server: configure the instance")
+@router.post(
+    "/mcp",
+    summary="MCP server: configure the instance",
+    response_class=JSONResponse,
+    responses={202: {"description": "Notifications only: nothing to answer"}},
+    dependencies=[Depends(accepted_credentials)],
+)
 async def mcp_admin(request: Request) -> Response:
     return await _serve(request, await _admit(request, admin=True))

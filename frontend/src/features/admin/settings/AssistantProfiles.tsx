@@ -27,6 +27,7 @@ import {
 } from '@/components/ui';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError } from '@/lib/api-client';
+import { fill, strings } from '@/lib/i18n';
 import type { AssistantProfile, AssistantProfileWrite } from '@/lib/types';
 import { settingsApi } from './api';
 
@@ -98,7 +99,10 @@ export function AssistantProfiles() {
 
   function fail(title: string) {
     return (error: unknown) =>
-      toast.error(title, error instanceof ApiError ? error.message : 'Unexpected failure.');
+      toast.error(
+        title,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
+      );
   }
 
   const saveMutation = useMutation({
@@ -107,21 +111,21 @@ export function AssistantProfiles() {
         ? settingsApi.updateProfile(editing, payload)
         : settingsApi.createProfile(payload),
     onSuccess: (profile) => {
-      toast.success(`${profile.name} saved`);
+      toast.success(fill(strings.assistantProfiles.nameSaved, { name: profile.name }));
       setEditing(null);
       setProbe(null);
       invalidate();
     },
-    onError: fail('The connection was refused'),
+    onError: fail(strings.assistantProfiles.theConnectionWasRefused),
   });
 
   const activateMutation = useMutation({
     mutationFn: settingsApi.activateProfile,
     onSuccess: (profile) => {
-      toast.success(`${profile.name} is now in use`);
+      toast.success(fill(strings.assistantProfiles.nameIsNowInUse, { name: profile.name }));
       invalidate();
     },
-    onError: fail('The connection could not be activated'),
+    onError: fail(strings.assistantProfiles.theConnectionCouldNotBeActivated),
   });
 
   const deleteMutation = useMutation({
@@ -130,7 +134,7 @@ export function AssistantProfiles() {
       toast.success(result.message);
       invalidate();
     },
-    onError: fail('The connection could not be deleted'),
+    onError: fail(strings.assistantProfiles.theConnectionCouldNotBeDeleted),
   });
 
   const modelsMutation = useMutation({
@@ -148,18 +152,18 @@ export function AssistantProfiles() {
     onSuccess: (result) => {
       setModels(result.models);
       if (!result.ok) {
-        toast.error('The models could not be listed', result.detail);
+        toast.error(strings.assistantProfiles.theModelsCouldNotBeListed, result.detail);
         return;
       }
       if (result.models.length === 0) {
-        toast.error('The server offers no model.');
+        toast.error(strings.assistantProfiles.theServerOffersNoModel);
         return;
       }
       toast.success(result.detail);
       // Nothing chosen yet: start on the first rather than leaving it empty.
       if (!draft.model) setDraft((previous) => ({ ...previous, model: result.models[0] ?? '' }));
     },
-    onError: fail('The models could not be listed'),
+    onError: fail(strings.assistantProfiles.theModelsCouldNotBeListed),
   });
 
   const testMutation = useMutation({
@@ -167,10 +171,10 @@ export function AssistantProfiles() {
     onSuccess: (result) => {
       setProbe({ ok: result.ok, detail: result.detail });
       if (result.ok && !result.model_present) {
-        toast.error('The server answered, but it does not offer the configured model.');
+        toast.error(strings.assistantProfiles.theServerAnsweredButItDoesNotOffer);
       }
     },
-    onError: fail('The connection could not be probed'),
+    onError: fail(strings.assistantProfiles.theConnectionCouldNotBeProbed),
   });
 
   function startEdit(profile: AssistantProfile) {
@@ -222,10 +226,10 @@ export function AssistantProfiles() {
         <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold">
             <Plug className="h-4 w-4 text-primary" aria-hidden />
-            Connections
+            {strings.assistantProfiles.connections}
           </h3>
           <p className="mt-0.5 text-xs text-muted">
-            Where the model lives. The settings below say what the assistant may do with it.
+            {strings.assistantProfiles.whereTheModelLivesTheSettingsBelow}
           </p>
         </div>
         <Button
@@ -234,7 +238,7 @@ export function AssistantProfiles() {
           onClick={startCreate}
           icon={<Plus className="h-3.5 w-3.5" aria-hidden />}
         >
-          Add a connection
+          {strings.assistantProfiles.addAConnection}
         </Button>
       </header>
 
@@ -243,11 +247,11 @@ export function AssistantProfiles() {
       ) : profiles.length === 0 && editing === null ? (
         <EmptyState
           icon={<Plug className="h-5 w-5" aria-hidden />}
-          title="No connection yet"
-          description="Without one, the assistant falls back to the fields stored in this section."
+          title={strings.assistantProfiles.noConnectionYet}
+          description={strings.assistantProfiles.withoutOneTheAssistantFallsBackToThe}
           action={
             <Button type="button" onClick={startCreate}>
-              Add a connection
+              {strings.assistantProfiles.addAConnection}
             </Button>
           }
         />
@@ -261,12 +265,20 @@ export function AssistantProfiles() {
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium">{profile.name}</span>
-                  {profile.is_active ? <Badge tone="success">In use</Badge> : null}
+                  {profile.is_active ? (
+                    <Badge tone="success">{strings.assistantProfiles.inUse}</Badge>
+                  ) : null}
                   <Badge tone="neutral">{profile.provider}</Badge>
-                  {profile.api_key_set ? <Badge tone="info">Key stored</Badge> : null}
+                  {profile.api_key_set ? (
+                    <Badge tone="info">{strings.assistantProfiles.keyStored}</Badge>
+                  ) : null}
                 </span>
-                <span className="mt-0.5 block truncate font-mono text-xs text-muted">
-                  {profile.model || 'no model set'} · {profile.base_url || 'no address set'}
+                <span
+                  className="mt-0.5 block truncate font-mono text-xs text-muted"
+                  title={`${profile.model || strings.assistantProfiles.noModelSet} · ${profile.base_url || strings.assistantProfiles.noAddressSet}`}
+                >
+                  {profile.model || strings.assistantProfiles.noModelSet} ·{' '}
+                  {profile.base_url || strings.assistantProfiles.noAddressSet}
                 </span>
               </span>
               {!profile.is_active ? (
@@ -278,7 +290,7 @@ export function AssistantProfiles() {
                   onClick={() => activateMutation.mutate(profile.id)}
                   icon={<Check className="h-3.5 w-3.5" aria-hidden />}
                 >
-                  Use
+                  {strings.assistantProfiles.use}
                 </Button>
               ) : null}
               <Button
@@ -287,13 +299,13 @@ export function AssistantProfiles() {
                 loading={testMutation.isPending}
                 onClick={() => testMutation.mutate(profile.id)}
               >
-                Test
+                {strings.assistantProfiles.test}
               </Button>
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
-                aria-label={`Edit ${profile.name}`}
+                aria-label={fill(strings.assistantProfiles.editName, { name: profile.name })}
                 onClick={() => startEdit(profile)}
                 icon={<Pencil className="h-3.5 w-3.5" aria-hidden />}
               />
@@ -301,10 +313,16 @@ export function AssistantProfiles() {
                 type="button"
                 size="sm"
                 variant="ghost"
-                aria-label={`Delete ${profile.name}`}
+                aria-label={fill(strings.assistantProfiles.deleteName, { name: profile.name })}
                 loading={deleteMutation.isPending}
                 onClick={() => {
-                  if (window.confirm(`Delete the connection "${profile.name}"?`)) {
+                  if (
+                    window.confirm(
+                      fill(strings.assistantProfiles.deleteTheConnectionName, {
+                        name: profile.name,
+                      }),
+                    )
+                  ) {
                     deleteMutation.mutate(profile.id);
                   }
                 }}
@@ -334,7 +352,7 @@ export function AssistantProfiles() {
           className="mt-4 animate-fade-rise rounded-lg border border-primary-border bg-surface p-4"
         >
           <div className="grid gap-x-5 gap-y-1 sm:grid-cols-2">
-            <Field label="Name" htmlFor="profile-name" required>
+            <Field label={strings.common.name} htmlFor="profile-name" required>
               <Input
                 id="profile-name"
                 required
@@ -343,7 +361,7 @@ export function AssistantProfiles() {
                 onChange={(event) => setDraft({ ...draft, name: event.target.value })}
               />
             </Field>
-            <Field label="API shape" htmlFor="profile-provider">
+            <Field label={strings.assistantProfiles.apiShape} htmlFor="profile-provider">
               <Select
                 id="profile-provider"
                 value={draft.provider}
@@ -351,15 +369,15 @@ export function AssistantProfiles() {
                   setDraft({ ...draft, provider: event.target.value as 'ollama' | 'openai' })
                 }
               >
-                <option value="openai">OpenAI-compatible</option>
-                <option value="ollama">Ollama</option>
+                <option value="openai">{strings.assistantProfiles.openaiCompatible}</option>
+                <option value="ollama">{strings.assistantProfiles.ollama}</option>
               </Select>
             </Field>
             <Field
-              label="Base URL"
+              label={strings.assistantProfiles.baseUrl}
               htmlFor="profile-url"
               className="sm:col-span-2"
-              hint="Without the path: https://openrouter.ai/api, or http://ollama:11434"
+              hint={strings.assistantProfiles.withoutThePathHttpsOpenrouterAiApiOr}
             >
               <Input
                 id="profile-url"
@@ -370,13 +388,15 @@ export function AssistantProfiles() {
               />
             </Field>
             <Field
-              label="Model"
+              label={strings.assistantProfiles.model}
               htmlFor="profile-model"
               className="sm:col-span-2"
               hint={
                 models.length > 0
-                  ? `${models.length} offered by the server.`
-                  : 'Set the address and the key, then list what the server serves.'
+                  ? fill(strings.assistantProfiles.countOfferedByTheServer, {
+                      count: models.length,
+                    })
+                  : strings.assistantProfiles.setTheAddressAndTheKeyThenListWhat
               }
             >
               <div className="flex gap-2">
@@ -390,7 +410,9 @@ export function AssistantProfiles() {
                         keeping it as an option means opening the form does not
                         silently change which model a connection uses. */}
                     {!models.includes(draft.model) && draft.model ? (
-                      <option value={draft.model}>{draft.model} (not offered)</option>
+                      <option value={draft.model}>
+                        {fill(strings.assistantProfiles.modelNotOffered, { model: draft.model })}
+                      </option>
                     ) : null}
                     {models.map((model) => (
                       <option key={model} value={model}>
@@ -403,7 +425,7 @@ export function AssistantProfiles() {
                     id="profile-model"
                     value={draft.model}
                     spellCheck={false}
-                    placeholder="baidu/ernie-5.5-flash-preview:free"
+                    placeholder={strings.assistantProfiles.baiduErnie55FlashPreviewFree}
                     onChange={(event) => setDraft({ ...draft, model: event.target.value })}
                   />
                 )}
@@ -414,41 +436,43 @@ export function AssistantProfiles() {
                   onClick={() => modelsMutation.mutate()}
                   icon={<ListRestart className="h-3.5 w-3.5" aria-hidden />}
                 >
-                  {models.length > 0 ? 'Refresh' : 'List models'}
+                  {models.length > 0
+                    ? strings.common.refresh
+                    : strings.assistantProfiles.listModels}
                 </Button>
               </div>
             </Field>
             <Field
-              label="API key"
+              label={strings.assistantProfiles.apiKey}
               htmlFor="profile-key"
               className="sm:col-span-2"
-              hint="Left empty, the stored key is kept. Most local servers need none."
+              hint={strings.assistantProfiles.leftEmptyTheStoredKeyIsKeptMostLocal}
             >
               <Input
                 id="profile-key"
                 type="password"
                 autoComplete="off"
                 value={draft.api_key}
-                placeholder="sk-…"
+                placeholder={strings.assistantProfiles.sk}
                 onChange={(event) => setDraft({ ...draft, api_key: event.target.value })}
               />
             </Field>
             <Field
-              label="Extra headers"
+              label={strings.assistantProfiles.extraHeaders}
               htmlFor="profile-headers"
               className="sm:col-span-2"
-              hint="One per line, as Name: value. A line left without a value keeps the stored one."
+              hint={strings.assistantProfiles.onePerLineAsNameValueALineLeft}
             >
               <Textarea
                 id="profile-headers"
                 rows={3}
                 spellCheck={false}
                 value={headerText}
-                placeholder={'HTTP-Referer: https://xenoproxy.example\nX-Title: XenoProxy'}
+                placeholder={strings.assistantProfiles.httpRefererHttpsXenoproxyExampleX}
                 onChange={(event) => setHeaderText(event.target.value)}
               />
             </Field>
-            <Field label="Temperature" htmlFor="profile-temperature">
+            <Field label={strings.assistantProfiles.temperature} htmlFor="profile-temperature">
               <Input
                 id="profile-temperature"
                 type="number"
@@ -462,7 +486,7 @@ export function AssistantProfiles() {
                 }
               />
             </Field>
-            <Field label="Top-p" htmlFor="profile-top-p">
+            <Field label={strings.assistantProfiles.topP} htmlFor="profile-top-p">
               <Input
                 id="profile-top-p"
                 type="number"
@@ -474,7 +498,7 @@ export function AssistantProfiles() {
                 onChange={(event) => setDraft({ ...draft, top_p: Number(event.target.value) })}
               />
             </Field>
-            <Field label="Maximum tokens" htmlFor="profile-max-tokens">
+            <Field label={strings.assistantProfiles.maximumTokens} htmlFor="profile-max-tokens">
               <Input
                 id="profile-max-tokens"
                 type="number"
@@ -486,9 +510,9 @@ export function AssistantProfiles() {
               />
             </Field>
             <Field
-              label="Context window"
+              label={strings.assistantProfiles.contextWindow}
               htmlFor="profile-context"
-              hint="0 leaves it to the server."
+              hint={strings.assistantProfiles.n0LeavesItToTheServer}
             >
               <Input
                 id="profile-context"
@@ -501,7 +525,7 @@ export function AssistantProfiles() {
                 }
               />
             </Field>
-            <Field label="Timeout (seconds)" htmlFor="profile-timeout">
+            <Field label={strings.assistantProfiles.timeoutSeconds} htmlFor="profile-timeout">
               <Input
                 id="profile-timeout"
                 type="number"
@@ -516,10 +540,10 @@ export function AssistantProfiles() {
 
           <div className="mt-3 flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
-              Cancel
+              {strings.common.cancel}
             </Button>
             <Button type="submit" variant="primary" loading={saveMutation.isPending}>
-              {editing === 'new' ? 'Add it' : 'Save'}
+              {editing === 'new' ? strings.assistantProfiles.addIt : strings.common.save}
             </Button>
           </div>
         </form>

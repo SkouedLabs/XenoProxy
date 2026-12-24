@@ -1,0 +1,8 @@
+pytest
+httpx
+pyotp
+playwright==1.49.0
+axe-playwright-python
+schemathesis
+sqlmap
+ldap3

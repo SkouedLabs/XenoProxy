@@ -1,6 +1,6 @@
 # Plugins and playbooks
 
-[Documentation](README.md) · [Functional specification](specification.md) · [Writing a plugin](plugin-example/README.md)
+[Documentation](README.md) · [Writing a plugin](plugin-example/README.md)
 
 A plugin's type is declared on its class and decides which phase of a job runs it.
 
@@ -258,7 +258,7 @@ be used to reach an internal address.
 ## Playbooks
 
 A playbook is a preset pipeline for one or more observable types: the analyzers to run,
-and optionally the connectors and pivots. Eight ship with the product, two of them using
+and optionally the connectors and pivots. Nine ship with the product, two of them using
 pivots and shipped disabled.
 
 | Playbook | For | Runs |
@@ -269,6 +269,7 @@ pivots and shipped disabled.
 | URL triage | url | Reputation and page analysis |
 | Hash triage | hash | Known-good filtering first, then malware intelligence |
 | Free sources only | all | Every source that needs no paid quota |
+| Public submission | ip, domain, url, hash | Reputation and threat feeds at TLP:CLEAR, for submissions made without an account |
 | Domain investigation with pivots | domain | Reconnaissance, then down to the hosting addresses |
 | URL investigation with pivots | url | Triage, then to the domain and the hosting address |
 
@@ -280,7 +281,7 @@ Before calling a paid provider, the orchestrator looks for a valid report for th
 `(observable, plugin)` pair inside that plugin's window. A hit costs no external call and
 is marked as served from cache on the report.
 
-The window is per plugin, defaulting to `BACKEND_CACHE_DEFAULT_TTL_SECONDS` (24 hours).
+The window is per plugin, 24 hours unless its manifest says otherwise.
 Set it to zero to disable caching for a source whose answers change by the minute.
 
 An analyst can tick **force a refresh** on a scan to bypass it, which spends the quota of

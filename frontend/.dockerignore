@@ -1,0 +1,31 @@
+# Never let a secret, local data or an AI context file reach a build layer
+.env
+.env.*
+**/*.pem
+**/*.key
+**/*.crt
+**/*.p12
+**/*.pfx
+**/*.log
+**/*.sqlite
+**/*.db
+**/*.dump
+**/CLAUDE.md
+**/CLAUDE.local.md
+**/AGENTS.md
+**/.claude
+**/.cursor
+**/.clauderules
+**/.clinerules
+**/.roomodes
+**/.aider*
+
+# Installed and built inside the image
+node_modules
+dist
+.vite
+e2e
+coverage
+playwright-report
+test-results
+**/*.tsbuildinfo

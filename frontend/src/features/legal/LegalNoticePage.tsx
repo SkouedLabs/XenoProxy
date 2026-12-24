@@ -14,6 +14,7 @@ import { useAuth } from '@/app/auth-context';
 import { Button, Card } from '@/components/ui';
 import { LogoLockup } from '@/components/ui/Logo';
 import { api, ApiError } from '@/lib/api-client';
+import { strings } from '@/lib/i18n';
 import type { LegalNotice } from '@/lib/types';
 
 export function LegalNoticePage() {
@@ -52,9 +53,11 @@ export function LegalNoticePage() {
               <ShieldCheck className="h-5 w-5" aria-hidden />
             </span>
             <div className="min-w-0">
-              <h1 className="text-lg font-semibold">{data?.title || 'Before you continue'}</h1>
+              <h1 className="text-lg font-semibold">
+                {data?.title || strings.legalNoticePage.beforeYouContinue}
+              </h1>
               <p className="mt-1 text-sm text-muted">
-                Read the terms below. You can use XenoProxy once you have accepted them.
+                {strings.legalNoticePage.readTheTermsBelowYouCanUseXenoproxy}
               </p>
             </div>
           </div>
@@ -62,24 +65,28 @@ export function LegalNoticePage() {
           <div className="px-6 py-5">
             {notice.isPending ? (
               <p className="text-sm text-muted" role="status">
-                Loading the terms…
+                {strings.legalNoticePage.loadingTheTerms}
               </p>
             ) : data?.enabled && data.body ? (
               <div
                 tabIndex={0}
                 role="region"
-                aria-label={data.title || 'Terms of use'}
+                aria-label={data.title || strings.legalNoticePage.termsOfUse}
                 className="max-h-[50vh] overflow-y-auto rounded-lg border border-border bg-surface px-4 py-3.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <Markdown source={data.body} />
               </div>
             ) : (
-              <p className="text-sm text-muted">No terms are configured on this instance.</p>
+              <p className="text-sm text-muted">
+                {strings.legalNoticePage.noTermsAreConfiguredOnThisInstance}
+              </p>
             )}
 
             {failure ? (
               <p role="alert" className="mt-4 text-sm text-danger">
-                {failure instanceof ApiError ? failure.message : 'The request could not be completed.'}
+                {failure instanceof ApiError
+                  ? failure.message
+                  : strings.legalNoticePage.theRequestCouldNotBeCompleted}
               </p>
             ) : null}
           </div>
@@ -91,7 +98,7 @@ export function LegalNoticePage() {
               disabled={busy}
               loading={refuse.isPending}
             >
-              Refuse and sign out
+              {strings.legalNoticePage.refuseAndSignOut}
             </Button>
             <Button
               variant="primary"
@@ -99,13 +106,13 @@ export function LegalNoticePage() {
               disabled={busy || notice.isPending}
               loading={accept.isPending}
             >
-              I accept these terms
+              {strings.legalNoticePage.iAcceptTheseTerms}
             </Button>
           </div>
         </Card>
 
         <p className="mt-4 text-center text-xs text-faint">
-          Accepting is remembered for 24 hours on this account.
+          {strings.legalNoticePage.acceptingIsRememberedFor24HoursOn}
         </p>
       </div>
     </div>

@@ -14,7 +14,7 @@ from app.core.http_client import (
     request,
     validate_destination,
 )
-from app.core.logging import _CredentialScrubber, _redact
+from app.core.logging import CredentialScrubber, _redact
 from app.services.password_policy import assert_acceptable
 
 
@@ -165,7 +165,7 @@ def test_a_credential_in_a_logged_url_is_scrubbed() -> None:
         args=(),
         exc_info=None,
     )
-    assert _CredentialScrubber().filter(record) is True
+    assert CredentialScrubber().filter(record) is True
     assert "super-secret-key" not in record.getMessage()
     assert "key=[redacted]" in record.getMessage()
 
@@ -182,5 +182,5 @@ def test_credentials_in_a_url_userinfo_are_scrubbed() -> None:
         args=(),
         exc_info=None,
     )
-    _CredentialScrubber().filter(record)
+    CredentialScrubber().filter(record)
     assert "hunter2hunter2" not in record.getMessage()

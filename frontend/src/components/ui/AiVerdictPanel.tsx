@@ -11,6 +11,7 @@ import { Sparkles } from 'lucide-react';
 
 import { Badge } from '@/components/ui';
 import { VerdictBadge } from '@/components/ui/verdict';
+import { fill, strings } from '@/lib/i18n';
 import type { PluginReport, Verdict } from '@/lib/types';
 
 const VERDICTS: readonly Verdict[] = ['clean', 'suspicious', 'malicious', 'unknown'];
@@ -19,7 +20,7 @@ function asVerdict(value: unknown): Verdict {
   return VERDICTS.includes(value as Verdict) ? (value as Verdict) : 'unknown';
 }
 
-function strings(value: unknown): string[] {
+function textList(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
     : [];
@@ -44,9 +45,9 @@ export function AiVerdictPanel({
   const title = (
     <div className="flex flex-wrap items-center gap-2">
       <Sparkles className="h-4 w-4 text-primary" aria-hidden />
-      <span className="font-medium">AI assessment</span>
-      <Badge tone="primary" title="Written by a language model: check it against the evidence">
-        AI-generated
+      <span className="font-medium">{strings.aiVerdictPanel.aiAssessment}</span>
+      <Badge tone="primary" title={strings.aiVerdictPanel.writtenByALanguageModelCheckIt}>
+        {strings.aiVerdictPanel.aiGenerated}
       </Badge>
     </div>
   );
@@ -55,7 +56,9 @@ export function AiVerdictPanel({
     return (
       <section className={shell} aria-live="polite">
         {title}
-        <p className="mt-2 text-muted">The model is reading the analyzer results…</p>
+        <p className="mt-2 text-muted">
+          {strings.aiVerdictPanel.theModelIsReadingTheAnalyzerResults}
+        </p>
       </section>
     );
   }
@@ -65,7 +68,7 @@ export function AiVerdictPanel({
       <section className={shell}>
         {title}
         <p className="mt-2 text-muted">
-          {report.errors ?? 'No AI assessment was produced for this job.'}
+          {report.errors ?? strings.aiVerdictPanel.noAiAssessmentWasProducedForThisJob}
         </p>
       </section>
     );
@@ -77,19 +80,23 @@ export function AiVerdictPanel({
   const confidence =
     (data.tags ?? []).find((tag) => tag.startsWith('ai-confidence-'))?.slice(14) ?? 'unknown';
   const reasoning = typeof extra.reasoning === 'string' ? extra.reasoning : '';
-  const findings = strings(extra.key_findings);
-  const disagreements = strings(extra.disagreements);
+  const findings = textList(extra.key_findings);
+  const disagreements = textList(extra.disagreements);
   const agrees = verdict === aggregated;
 
   return (
     <section className={shell}>
       {title}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <span className="text-xs text-faint">The model's verdict</span>
+        <span className="text-xs text-faint">{strings.aiVerdictPanel.theModelsVerdict}</span>
         <VerdictBadge verdict={verdict} />
-        <Badge tone={CONFIDENCE_TONE[confidence] ?? 'neutral'}>{confidence} confidence</Badge>
+        <Badge tone={CONFIDENCE_TONE[confidence] ?? 'neutral'}>
+          {fill(strings.aiVerdictPanel.confidenceConfidence, { confidence })}
+        </Badge>
         <Badge tone={agrees ? 'success' : 'warning'}>
-          {agrees ? 'Agrees with the verdict above' : 'Differs from the verdict above'}
+          {agrees
+            ? strings.aiVerdictPanel.agreesWithTheVerdictAbove
+            : strings.aiVerdictPanel.differsFromTheVerdictAbove}
         </Badge>
       </div>
 
@@ -97,7 +104,7 @@ export function AiVerdictPanel({
 
       {findings.length > 0 ? (
         <div className="mt-3">
-          <p className="text-xs font-medium text-faint">Key findings</p>
+          <p className="text-xs font-medium text-faint">{strings.aiVerdictPanel.keyFindings}</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {findings.map((item, index) => (
               <li key={index} className="break-words">
@@ -110,7 +117,9 @@ export function AiVerdictPanel({
 
       {disagreements.length > 0 ? (
         <div className="mt-3">
-          <p className="text-xs font-medium text-faint">Where the analyzers disagree</p>
+          <p className="text-xs font-medium text-faint">
+            {strings.aiVerdictPanel.whereTheAnalyzersDisagree}
+          </p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {disagreements.map((item, index) => (
               <li key={index} className="break-words">
@@ -122,7 +131,7 @@ export function AiVerdictPanel({
       ) : null}
 
       <p className="mt-3 text-xs text-muted">
-        A second opinion from the configured model. The aggregated verdict is unchanged.
+        {strings.aiVerdictPanel.aSecondOpinionFromTheConfiguredModel}
       </p>
     </section>
   );

@@ -1,6 +1,7 @@
 /** Assistant API: status, conversations, one turn. */
 
 import { api, ApiError } from '@/lib/api-client';
+import { fill, strings } from '@/lib/i18n';
 import type { AssistantStatus, ChatMessage, Conversation } from '@/lib/types';
 
 export const assistantApi = {
@@ -54,7 +55,11 @@ export async function streamAnswer(
     signal,
   });
   if (!response.ok || !response.body) {
-    throw new ApiError(response.status, null, `The assistant answered HTTP ${response.status}.`);
+    throw new ApiError(
+      response.status,
+      null,
+      fill(strings.assistantApi.theAssistantAnsweredHttpStatus, { status: response.status }),
+    );
   }
 
   const reader = response.body.getReader();
@@ -66,7 +71,8 @@ export async function streamAnswer(
     if (event === 'token') handlers.onToken(String(payload.text ?? ''));
     else if (event === 'step') handlers.onStep(payload as unknown as StartedStep);
     else if (event === 'step_result') handlers.onStepResult(payload as unknown as FinishedStep);
-    else if (event === 'error') failure = String(payload.message ?? 'the assistant failed');
+    else if (event === 'error')
+      failure = String(payload.message ?? strings.assistantApi.theAssistantFailed);
   };
 
   for (;;) {

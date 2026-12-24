@@ -85,9 +85,9 @@ SPECS: tuple[SettingSpec, ...] = (
         key="force_password_change_at_first_login",
         label="Force a password change at first sign-in",
         help_text=(
-            "Applies to a password the account holder did not choose: the first administrator, "
-            "an account an administrator creates, and an administrator's password reset. Leave "
-            "it off only where those passwords are delivered over a channel you trust."
+            "Applies to the accounts an administrator creates. The first administrator and "
+            "every password reset always require a change. Leave it off only where initial "
+            "passwords are delivered over a channel you trust."
         ),
         type="boolean",
         default=False,
@@ -122,7 +122,7 @@ SPECS: tuple[SettingSpec, ...] = (
         label="Maximum session lifetime (hours)",
         help_text="A session is revoked after this long whatever the activity.",
         type="integer",
-        default=12,
+        default=8,
         minimum=1,
         maximum=168,
         section="security",

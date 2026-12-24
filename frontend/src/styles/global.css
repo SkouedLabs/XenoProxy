@@ -77,6 +77,12 @@
   hr {
     border-color: var(--color-border);
   }
+
+  /* A grid track never shrinks below its widest item unless the item allows
+     it, so one long value would push the whole page past a narrow window. */
+  .grid > * {
+    min-width: 0;
+  }
 }
 
 @layer components {

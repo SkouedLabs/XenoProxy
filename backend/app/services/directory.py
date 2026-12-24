@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import ssl
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.core.logging import get_logger
 
@@ -48,18 +49,18 @@ def escape_dn(value: str) -> str:
     return escaped
 
 
-def _tls_context(ca_bundle: str) -> ssl.SSLContext:
-    """The TLS settings for the directory connection.
+def _authorities(ca_bundle: str) -> str | None:
+    """The authorities the directory certificate is checked against, as PEM.
 
-    There is no switch to disable verification. An internal certificate
-    authority is the supported way to reach a directory with a private PKI, and
-    a directory bind sends a password: an unverified peer is the one case where
-    that password goes to whoever answered.
+    ldap3 trusts either the system store or the authorities it is given, never
+    both, so the internal ones are handed over together with the public ones.
+    There is no switch to disable verification: a bind sends a password, and an
+    unverified peer is the one case where it goes to whoever answered.
     """
-    context = ssl.create_default_context()
-    if ca_bundle:
-        context.load_verify_locations(cadata=ca_bundle)
-    return context
+    if not ca_bundle:
+        return None
+    system = ssl.create_default_context().get_ca_certs(binary_form=True)
+    return "\n".join([*(ssl.DER_cert_to_PEM_cert(cert) for cert in system), ca_bundle])
 
 
 def _server(settings: Any, ca_bundle: str) -> Any:
@@ -68,6 +69,9 @@ def _server(settings: Any, ca_bundle: str) -> Any:
     Every connection goes through here, the user bind included: an ldap3
     server built without its own `Tls` does not verify the peer at all.
     """
+    address = urlsplit(settings.server_url)
+    if address.scheme != "ldaps" and not settings.start_tls:
+        raise DirectoryError("an ldap:// address needs StartTLS: the bind sends a password")
     try:
         import ldap3
         from ldap3.core.tls import Tls
@@ -76,12 +80,12 @@ def _server(settings: Any, ca_bundle: str) -> Any:
 
     tls = Tls(
         validate=ssl.CERT_REQUIRED,
-        version=ssl.PROTOCOL_TLS_CLIENT,
-        ssl_context=_tls_context(ca_bundle),
+        ca_certs_data=_authorities(ca_bundle),
+        sni=address.hostname,
     )
     return ldap3.Server(
         settings.server_url,
-        use_ssl=settings.server_url.lower().startswith("ldaps://"),
+        use_ssl=address.scheme == "ldaps",
         get_info=ldap3.NONE,
         connect_timeout=settings.timeout,
         tls=tls,

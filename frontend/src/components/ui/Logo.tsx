@@ -11,6 +11,7 @@
  */
 
 import { useId } from 'react';
+import { strings } from '@/lib/i18n';
 
 const GRADIENT_FROM = '#1ddf6e';
 const GRADIENT_TO = '#20c6e8';
@@ -42,7 +43,14 @@ export function LogoMark({
     >
       {title ? <title>{title}</title> : null}
       <defs>
-        <linearGradient id={gradientId} x1="9" y1="60" x2="55" y2="4" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={gradientId}
+          x1="9"
+          y1="60"
+          x2="55"
+          y2="4"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor={GRADIENT_FROM} />
           <stop offset="1" stopColor={GRADIENT_TO} />
         </linearGradient>
@@ -103,10 +111,15 @@ export function LogoMark({
 export function LogoLockup({ size = 40, tagline }: { size?: number; tagline?: boolean }) {
   return (
     <span className="flex items-center gap-3">
-      <LogoMark size={size} title="XenoProxy" />
+      <LogoMark size={size} title={strings.common.xenoproxy} />
       <span className="flex flex-col">
         <span
-          style={{ fontSize: size * 0.52, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.1 }}
+          style={{
+            fontSize: size * 0.52,
+            fontWeight: 700,
+            letterSpacing: '-0.02em',
+            lineHeight: 1.1,
+          }}
         >
           {/* Two words, two weights of the brand: the wordmark is split the way
               the shield is, green half and light half. */}
@@ -114,16 +127,16 @@ export function LogoLockup({ size = 40, tagline }: { size?: number; tagline?: bo
             className="bg-clip-text text-transparent"
             style={{ backgroundImage: `linear-gradient(100deg, ${GRADIENT_FROM}, ${GRADIENT_TO})` }}
           >
-            Xeno
+            {strings.logo.xeno}
           </span>
-          <span className="text-content">Proxy</span>
+          <span className="text-content">{strings.logo.proxy}</span>
         </span>
         {tagline ? (
           <span
             className="text-faint"
             style={{ fontSize: size * 0.2, letterSpacing: '0.14em', lineHeight: 1.4 }}
           >
-            SECURE OPEN-SOURCE OSINT PROXY
+            {strings.logo.secureOpenSourceOsintProxy}
           </span>
         ) : null}
       </span>

@@ -106,7 +106,7 @@ def verify_code(user: User, code: str, *, at: float | None = None) -> bool:
 
     for offset in range(-VALID_WINDOW, VALID_WINDOW + 1):
         moment = now + offset * TIME_STEP_SECONDS
-        if not secrets.compare_digest(totp.at(moment), digits):
+        if not secrets.compare_digest(totp.at(int(moment)), digits):
             continue
         counter = int(moment // TIME_STEP_SECONDS)
         if user.mfa_last_counter is not None and counter <= user.mfa_last_counter:

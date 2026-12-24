@@ -24,20 +24,20 @@ made this morning costs nothing when a colleague repeats it this afternoon.
 
 ## What you get
 
-- **[22 analyzers](docs/plugins.md#analyzers)**: Shodan and Shodan InternetDB, Censys,
+- **[56 analyzers](docs/plugins.md#analyzers)**: Shodan and Shodan InternetDB, Censys,
   VirusTotal, AbuseIPDB, URLScan, Onyphe, IPinfo, Joe Sandbox (free cloud and on-premise),
   the abuse.ch feeds, CIRCL hashlookup, crt.sh, RIPEstat, DNS blocklists, the Tor exit
   list, DNS and RDAP.
-- **[Typed observables](docs/specification.md#1-observables)**: IP, domain, URL, hash and
+- **[Typed observables](docs/help/analyst.md#running-a-scan)**: IP, domain, URL, hash and
   generic input, refanged automatically — `1.1.1[.]1` and `hxxps://` are understood.
 - **[Playbooks](docs/plugins.md#playbooks)**: preset pipelines per observable type, so an
-  analyst picks one entry instead of ticking twelve boxes. Eight ship with the product.
+  analyst picks one entry instead of ticking twelve boxes. Nine ship with the product.
 - **[A quota-saving cache](docs/plugins.md#the-cache)**: an identical lookup inside the
   source's window costs no external call, and the window is set per source.
 - **[Pivots](docs/plugins.md#pivots)**: follow a bad verdict from a URL to its domain to
   the address hosting it, each child job bounded by per-pivot, per-job and depth limits.
 - **[Connectors](docs/plugins.md#connectors)**: publish a finished job to OpenCTI or MISP, or have a model you host read every source and give its own assessment.
-- **[Fault isolation](docs/specification.md#6-execution-and-failure)**: a source that
+- **[Fault isolation](docs/operations.md#failure-is-partial-not-total)**: a source that
   fails, times out or hits a quota degrades that one report. The rest of the job finishes.
 
 Access is protected: [local accounts, OpenID Connect or LDAP](docs/users-and-rights.md)
@@ -68,7 +68,7 @@ TLS in front for any other host.
 
 Then configure a first source: **Plugins & keys**, pick a provider, paste its API key. Each
 one tells you where to get the key, what the free tier allows and which endpoint is called.
-Ten analyzers need no key at all and are enabled from the start.
+Ten analyzers that need no key are enabled from the start.
 
 The full procedure — choosing your own administrator password, what to do when it is
 refused, two-factor enrolment — is in [Getting started](docs/install.md).
@@ -82,4 +82,5 @@ Everything is in **[docs/](docs/README.md)**, one page per subject:
 | [Getting started](docs/install.md) | [Analyst guide](docs/help/analyst.md) | [Users, rights and authentication](docs/users-and-rights.md) | [Architecture](docs/architecture.md) |
 | [Configuration](docs/configuration.md) | [Plugins and playbooks](docs/plugins.md) | [Administrator guide](docs/help/administrator.md) | [Writing a plugin](docs/plugin-example/README.md) |
 | [Deployment](docs/deployment.md) | [REST API and MCP](docs/api.md) | [Security](docs/security.md) | [Development](docs/development.md) |
-| [Operations](docs/operations.md) | [Assistant](docs/assistant.md) | [Threat model](docs/threat-model.md) | [Functional specification](docs/specification.md) |
+| [Operations](docs/operations.md) | [Assistant](docs/assistant.md) | [Threat model](docs/threat-model.md) | [Reporting a vulnerability](SECURITY.md) |
+| [Continuity](docs/continuity.md) | | | |

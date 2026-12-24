@@ -9,21 +9,22 @@ import { Copy } from 'lucide-react';
 
 import { Button } from '@/components/ui';
 import { useToast } from '@/components/ui/Toast';
+import { fill, rich, strings } from '@/lib/i18n';
 
 const ENDPOINTS = [
   {
     id: 'user',
-    label: 'User server',
+    label: strings.mcpInfo.userServer,
     path: '/api/v1/mcp/user',
     tools: 16,
-    note: 'Submit and read scans, payloads, playbooks, exports. Acts with the rights of the token’s account.',
+    note: strings.mcpInfo.submitAndReadScansPayloadsPlaybooks,
   },
   {
     id: 'admin',
-    label: 'Admin server',
+    label: strings.mcpInfo.adminServer,
     path: '/api/v1/mcp',
     tools: 29,
-    note: 'The user tools plus settings, plugin configuration, users, groups and audit. The account must be listed in the administrators below.',
+    note: strings.mcpInfo.theUserToolsPlusSettingsPlugin,
   },
 ] as const;
 
@@ -34,20 +35,25 @@ export function McpInfo() {
   function copy(text: string) {
     void navigator.clipboard
       .writeText(text)
-      .then(() => toast.success('Copied'))
-      .catch(() => toast.error('Copy failed'));
+      .then(() => toast.success(strings.common.copied))
+      .catch(() => toast.error(strings.mcpInfo.copyFailed));
   }
 
   return (
     <div className="mb-6 space-y-3 rounded-lg border border-border-subtle bg-surface-sunken p-4 text-sm">
-      <h3 className="text-xs font-medium uppercase tracking-wide text-faint">Endpoints</h3>
+      <h3 className="text-xs font-medium uppercase tracking-wide text-faint">
+        {strings.mcpInfo.endpoints}
+      </h3>
       <ul className="space-y-3">
         {ENDPOINTS.map((endpoint) => {
           const url = `${origin}${endpoint.path}`;
           return (
             <li key={endpoint.id}>
               <p className="font-medium">
-                {endpoint.label} <span className="text-xs text-muted">({endpoint.tools} tools)</span>
+                {endpoint.label}{' '}
+                <span className="text-xs text-muted">
+                  {fill(strings.mcpInfo.toolsTools, { tools: endpoint.tools })}
+                </span>
               </p>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <code className="break-all rounded bg-surface px-2 py-1 text-xs">{url}</code>
@@ -55,7 +61,7 @@ export function McpInfo() {
                   type="button"
                   size="sm"
                   variant="ghost"
-                  aria-label={`Copy the ${endpoint.label} address`}
+                  aria-label={fill(strings.mcpInfo.copyTheLabelAddress, { label: endpoint.label })}
                   onClick={() => copy(url)}
                 >
                   <Copy className="h-4 w-4" aria-hidden />
@@ -67,18 +73,23 @@ export function McpInfo() {
         })}
       </ul>
       <ul className="list-disc space-y-1 pl-5 text-xs text-muted">
-        <li>Transport: Streamable HTTP, JSON-RPC 2.0, one POST per call, no session.</li>
+        <li>{strings.mcpInfo.transportStreamableHttpJsonRpc20One}</li>
         <li>
-          Authentication: header <code>Authorization: Bearer xenoproxy_…</code> with a personal
-          API token (Profile › API tokens).
+          {rich(strings.mcpInfo.authenticationHeaderCodeWithA, {
+            code: <code>Authorization: Bearer xenoproxy_…</code>,
+          })}
         </li>
-        <li>Use the address exactly as shown: a trailing slash on the admin one redirects.</li>
+        <li>{strings.mcpInfo.useTheAddressExactlyAsShownATrailing}</li>
+        <li>{strings.mcpInfo.ifTheInstanceUsesAPrivateCertificate}</li>
         <li>
-          If the instance uses a private certificate authority, the client machine must trust it.
-        </li>
-        <li>
-          Claude Code: <code>claude mcp add --transport http xenoproxy {origin}/api/v1/mcp/user
-          --header &quot;Authorization: Bearer &lt;token&gt;&quot;</code>
+          {rich(strings.mcpInfo.claudeCodeCode, {
+            code: (
+              <code>
+                claude mcp add --transport http xenoproxy {origin}/api/v1/mcp/user --header
+                &quot;Authorization: Bearer &lt;token&gt;&quot;
+              </code>
+            ),
+          })}
         </li>
       </ul>
     </div>

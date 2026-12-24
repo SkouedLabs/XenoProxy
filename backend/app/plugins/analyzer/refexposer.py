@@ -53,9 +53,9 @@ _TRUE = {"true", "yes", "oui", "y", "1"}
 _FALSE = {"false", "no", "non", "n", "0", ""}
 
 
-def parse_watchlist(raw: Any) -> list[dict[str, str]]:
+def parse_watchlist(raw: Any) -> list[dict[str, Any]]:
     """The stored watch list, cleaned: one entry per referential id, a known verdict each."""
-    entries: dict[str, dict[str, str]] = {}
+    entries: dict[str, dict[str, Any]] = {}
     if isinstance(raw, list):
         for item in raw:
             if not isinstance(item, dict):

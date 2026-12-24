@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Request
 from pydantic import Field
 
-from app.api.deps import DbSession, client_ip, require
+from app.api.deps import Confirmed, DbSession, client_ip, require
 from app.core import http_client
 from app.core.errors import ValidationFailedError
 from app.models.job import ScanMode, Tlp
@@ -57,10 +57,15 @@ class SectionProbe(StrictModel):
     target: str | None = None
 
 
+def _effective(name: str, value: Any) -> Any:
+    """What applies for the sign-in sections, where a pinned field always wins."""
+    return settings_probe.with_environment(name, value) if name in {"oidc", "ldap"} else value
+
+
 @router.get("", response_model=dict, summary="Read the instance settings")
 async def read_settings(session: DbSession, _user: SettingsAdmin) -> dict[str, Any]:
     sections = {
-        name: app_settings.public(name, value)
+        name: app_settings.public(name, _effective(name, value))
         for name, value in (await app_settings.load_all(session)).items()
     }
     return {
@@ -167,7 +172,10 @@ async def test_section(
 
     network = await app_settings.load(session, "network")
     result = await settings_probe.run(
-        name, value, target=payload.target, ca_bundle=network.ca_bundle
+        name,
+        _effective(name, value),
+        target=payload.target,
+        ca_bundle=http_client.trusted_authorities(network),
     )
     await audit.record(
         session,
@@ -182,7 +190,12 @@ async def test_section(
     return result
 
 
-@router.get("/export", response_model=dict, summary="Export the instance configuration")
+@router.get(
+    "/export",
+    response_model=dict,
+    summary="Export the instance configuration",
+    dependencies=[Confirmed],
+)
 async def export_configuration(
     request: Request, session: DbSession, user: SettingsAdmin
 ) -> dict[str, Any]:

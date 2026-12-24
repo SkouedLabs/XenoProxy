@@ -150,7 +150,7 @@ _SCRIPT_PATTERNS: tuple[tuple[str, re.Pattern[str], str, str], ...] = (
     ),
 )  # fmt: skip
 
-_BIDI_CONTROLS = ("‮", "‭", "⁦", "⁧", "⁨", "⁩")
+_BIDI_CONTROLS = ("\u202e", "\u202d", "\u2066", "\u2067", "\u2068", "\u2069")
 
 
 @dataclass(frozen=True)

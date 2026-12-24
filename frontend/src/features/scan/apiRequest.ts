@@ -5,6 +5,7 @@
  * written into the page, so a screenshot or a copy-paste cannot leak one.
  */
 
+import { strings } from '@/lib/i18n';
 import type { SubmitPayload } from './api';
 
 export const KEY_PLACEHOLDER = '$XENOPROXY_API_KEY';
@@ -57,19 +58,19 @@ export function resultCommands(origin: string): { title: string; command: string
   const auth = `-H "Authorization: Bearer ${KEY_PLACEHOLDER}"`;
   return [
     {
-      title: '1. Keep the "id" of the response, then poll until "status" is no longer PENDING or RUNNING',
+      title: strings.apiRequest.n1KeepTheIdOfTheResponseThenPollUntil,
       command: `curl -sS ${auth} ${shellQuote(`${base}/<job_id>`)}`,
     },
     {
-      title: '2. The verdict, score and every source are in that same document ("verdict", "reports")',
+      title: strings.apiRequest.n2TheVerdictScoreAndEverySourceAreIn,
       command: `curl -sS ${auth} ${shellQuote(`${base}/<job_id>`)} | jq '{status, verdict, reports: [.reports[] | {plugin_name, status}]}'`,
     },
     {
-      title: '3. The raw output of one source',
+      title: strings.apiRequest.n3TheRawOutputOfOneSource,
       command: `curl -sS ${auth} ${shellQuote(`${base}/<job_id>/reports/<plugin_name>/raw`)}`,
     },
     {
-      title: '4. A full export (format: json, markdown or html)',
+      title: strings.apiRequest.n4AFullExportFormatJsonMarkdownOrHtml,
       command: `curl -sS ${auth} ${shellQuote(`${base}/<job_id>/export?format=markdown`)}`,
     },
   ];

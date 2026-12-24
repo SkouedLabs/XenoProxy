@@ -36,6 +36,19 @@ export interface CurrentUser {
   default_playbook: string | null;
   /** True while the sign-in legal notice has to be accepted before anything else. */
   legal_notice_pending: boolean;
+  /** When the session ends whatever the activity; null for an API key. */
+  session_expires_at: string | null;
+  /** How long the session survives without a request; null for an API key. */
+  session_idle_seconds: number | null;
+  /** The last sign-in from an address or browser not seen before, administrators only. */
+  new_sign_in: NewSignIn | null;
+}
+
+export interface NewSignIn {
+  id: number;
+  occurred_at: string;
+  ip_address: string | null;
+  user_agent: string | null;
 }
 
 export type LegalTone = 'info' | 'warning' | 'danger';
@@ -471,6 +484,13 @@ export interface Plugin {
   documentation_url: string;
   free_tier: boolean;
   requires_network: boolean;
+  /** How the Investigations graph can use it (experimental). */
+  investigation?: {
+    role: 'scanner' | 'connector' | 'pivot' | 'file_only';
+    interaction: 'passive' | 'active' | 'local' | null;
+    reason: string;
+    conditional: boolean;
+  };
   /** "alpha": verified against mocks only, not yet against the live provider. */
   maturity?: 'stable' | 'alpha';
   provider: ProviderInfo;
@@ -610,10 +630,21 @@ export interface ApiKey {
   id: string;
   name: string;
   prefix: string;
+  scopes: string[];
   created_at: string;
   expires_at: string | null;
   last_used_at: string | null;
   revoked: boolean;
+}
+
+export interface UserSession {
+  id: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  ip_address: string | null;
+  user_agent: string | null;
+  current: boolean;
 }
 
 export interface ApiKeyCreated extends ApiKey {

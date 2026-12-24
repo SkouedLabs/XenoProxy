@@ -18,8 +18,9 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import socket
-from urllib.parse import urlsplit
+from typing import Any
 
+from app.core.http_client import url_host
 from app.models.job import Tlp
 
 # Ascending restriction: a job may use an analyzer whose maximum is at least as
@@ -69,7 +70,7 @@ TRUSTED_OPTION = "trusted_internal"
 
 def _addresses(host: str) -> list[str]:
     try:
-        return sorted({info[4][0] for info in socket.getaddrinfo(host, None)})
+        return sorted({str(info[4][0]) for info in socket.getaddrinfo(host, None)})
     except (socket.gaierror, UnicodeError):
         return []
 
@@ -89,7 +90,7 @@ async def endpoint_is_internal(url: str) -> bool:
     that does not resolve, or that resolves to a mix, is treated as not internal:
     the question is whether data may leave, and doubt answers no.
     """
-    host = urlsplit(url).hostname
+    host = url_host(url)
     if not host:
         return False
     found = await asyncio.to_thread(_addresses, host)
@@ -99,7 +100,7 @@ async def endpoint_is_internal(url: str) -> bool:
 def effective_cap(
     declared: Tlp,
     trusted_max: Tlp | None,
-    options: dict,
+    options: dict[str, Any],
     override: Tlp | None = None,
 ) -> Tlp:
     """The cap a plugin runs under, once an administrator's trust choice is applied.

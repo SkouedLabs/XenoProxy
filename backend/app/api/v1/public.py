@@ -32,7 +32,7 @@ from app.schemas.public import (
     PublicSubmissionIn,
     PublicSubmissionOut,
 )
-from app.services import app_settings, audit, orchestrator, settings_store
+from app.services import app_settings, audit, dispatch, orchestrator, settings_store
 
 router = APIRouter(prefix="/public", tags=["public"])
 
@@ -139,7 +139,7 @@ async def submit(
     )
     await session.commit()
 
-    await request.app.state.queue.enqueue_job("run_job", str(job.id))
+    await dispatch.run_job(session, request.app.state.queue, job.id)
     await session.refresh(job, ["reports"])
     return _public_view(job)
 
@@ -178,7 +178,7 @@ async def legal_banners(session: DbSession) -> LegalBanners:
     def banner(enabled: bool, tone: str, text: str) -> Banner:
         if not enabled:
             return Banner(enabled=False, tone="info", text="")
-        return Banner(enabled=True, tone=tone, text=text.strip())  # type: ignore[arg-type]
+        return Banner(enabled=True, tone=tone, text=text.strip())
 
     return LegalBanners(
         scan_banner=banner(

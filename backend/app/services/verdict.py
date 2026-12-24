@@ -57,7 +57,7 @@ def aggregate_verdict(reports: Sequence[PluginReport]) -> Verdict:
             whitelisted = True
         raw = summary.get("verdict")
         try:
-            candidate = Verdict(raw)
+            candidate = Verdict(str(raw))
         except ValueError:
             continue
         if _SEVERITY[candidate] > _SEVERITY[worst]:

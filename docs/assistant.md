@@ -62,6 +62,9 @@ open themselves.
 The system prompt is visible and editable in the same section, with a reset to the
 shipped default that does not delete conversations.
 
+Conversations not used for the number of days set as **Retention** there, 30 by default,
+are deleted by the daily [retention run](configuration.md#retention).
+
 ## Agent mode
 
 Off by default. When enabled, the assistant may chain tool calls — looking up a job,

@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, Table, func
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, String, Table, func
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 user_groups = Table(
     "user_groups",
@@ -36,6 +40,7 @@ user_groups = Table(
 
 class Group(Base):
     __tablename__ = "groups"
+    __table_args__ = (Index("ix_groups_external_names", "external_names", postgresql_using="gin"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
@@ -68,6 +73,6 @@ class Group(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
-    members: Mapped[list[User]] = relationship(  # noqa: F821
+    members: Mapped[list[User]] = relationship(
         secondary=user_groups, back_populates="groups", lazy="selectin"
     )

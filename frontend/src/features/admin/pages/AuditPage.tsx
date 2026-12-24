@@ -9,6 +9,7 @@ import { Badge, Button, Card, ErrorBanner, Input, TableSkeleton } from '@/compon
 import { useToast } from '@/components/ui/Toast';
 import { ApiError } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
+import { fill, strings } from '@/lib/i18n';
 import { adminApi } from '../api';
 
 export function AuditPage() {
@@ -34,15 +35,18 @@ export function AuditPage() {
     mutationFn: adminApi.verifyAudit,
     onSuccess: (result) => {
       if (result.details.valid) {
-        toast.success(result.message, `${result.details.checked} entries checked.`);
+        toast.success(
+          result.message,
+          fill(strings.auditPage.checkedEntriesChecked, { checked: result.details.checked }),
+        );
       } else {
-        toast.error(result.message, 'The trail has been altered; investigate immediately.');
+        toast.error(result.message, strings.auditPage.theTrailHasBeenAlteredInvestigate);
       }
     },
     onError: (error) => {
       toast.error(
-        'The verification failed',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.auditPage.theVerificationFailed,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -52,9 +56,9 @@ export function AuditPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Home', 'Admin', 'Audit']}
-        title="Audit trail"
-        description="Append-only record of sign-ins, credential changes, configuration changes and exports. Each entry is chained to the previous one."
+        breadcrumb={[strings.common.home, strings.common.admin, strings.auditPage.audit]}
+        title={strings.auditPage.auditTrail}
+        description={strings.auditPage.appendOnlyRecordOfSignInsCredential}
         actions={
           <Button
             variant="primary"
@@ -62,7 +66,7 @@ export function AuditPage() {
             onClick={() => verifyMutation.mutate()}
             icon={<ShieldCheck className="h-4 w-4" aria-hidden />}
           >
-            Verify the chain
+            {strings.auditPage.verifyTheChain}
           </Button>
         }
       />
@@ -70,12 +74,12 @@ export function AuditPage() {
       <Card className="mb-4">
         <div className="p-4 sm:max-w-xs">
           <label className="field-label" htmlFor="audit-action">
-            Action
+            {strings.auditPage.action}
           </label>
           <Input
             id="audit-action"
             defaultValue={action}
-            placeholder="analyzer.secret_set"
+            placeholder={strings.auditPage.analyzerSecretSet}
             onBlur={(event) => setParam('action', event.currentTarget.value.trim())}
           />
         </div>
@@ -90,38 +94,43 @@ export function AuditPage() {
               message={
                 query.error instanceof ApiError
                   ? query.error.message
-                  : 'The audit trail could not be loaded.'
+                  : strings.auditPage.theAuditTrailCouldNotBeLoaded
               }
               onRetry={() => void query.refetch()}
             />
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div
+              className="overflow-x-auto"
+              role="region"
+              aria-label={strings.auditPage.auditTable}
+              tabIndex={0}
+            >
               <table className="w-full text-sm">
-                <caption className="sr-only">Audit events</caption>
+                <caption className="sr-only">{strings.auditPage.auditEvents}</caption>
                 <thead>
                   <tr className="border-b border-border text-xs font-medium text-faint">
                     <th scope="col" className="table-cell">
                       #
                     </th>
                     <th scope="col" className="table-cell">
-                      When
+                      {strings.auditPage.when}
                     </th>
                     <th scope="col" className="table-cell">
-                      Action
+                      {strings.auditPage.action}
                     </th>
                     <th scope="col" className="table-cell">
-                      Actor
+                      {strings.auditPage.actor}
                     </th>
                     <th scope="col" className="table-cell">
-                      Target
+                      {strings.auditPage.target}
                     </th>
                     <th scope="col" className="table-cell">
-                      Source IP
+                      {strings.auditPage.sourceIp}
                     </th>
                     <th scope="col" className="table-cell">
-                      Outcome
+                      {strings.auditPage.outcome}
                     </th>
                   </tr>
                 </thead>
@@ -151,17 +160,21 @@ export function AuditPage() {
 
             <div className="flex items-center justify-between gap-3 border-t border-border p-3">
               <p className="text-xs text-muted">
-                {query.data?.total ?? 0} event(s) — page {page} of {totalPages}
+                {fill(strings.auditPage.totalEventSPagePageOfTotalpages, {
+                  total: query.data?.total ?? 0,
+                  page,
+                  totalPages,
+                })}
               </p>
               <div className="flex gap-2">
                 <Button disabled={page <= 1} onClick={() => setParam('page', String(page - 1))}>
-                  Previous
+                  {strings.auditPage.previous}
                 </Button>
                 <Button
                   disabled={page >= totalPages}
                   onClick={() => setParam('page', String(page + 1))}
                 >
-                  Next
+                  {strings.auditPage.next}
                 </Button>
               </div>
             </div>

@@ -44,9 +44,12 @@ PUBLIC_ROUTES: dict[tuple[str, str], str] = {
 SELF_SERVICE_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/api/v1/auth/me"),
+        ("GET", "/api/v1/auth/me/export"),
         ("POST", "/api/v1/auth/password"),
+        ("POST", "/api/v1/auth/confirm"),
+        ("GET", "/api/v1/auth/sessions"),
+        ("DELETE", "/api/v1/auth/sessions/{session_id}"),
         ("GET", "/api/v1/auth/api-keys"),
-        ("POST", "/api/v1/auth/api-keys"),
         ("DELETE", "/api/v1/auth/api-keys/{key_id}"),
         ("GET", "/api/v1/auth/mfa"),
         ("POST", "/api/v1/auth/mfa/enrol"),

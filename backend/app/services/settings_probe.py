@@ -16,6 +16,7 @@ and that the router would otherwise carry itself:
 from __future__ import annotations
 
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,6 +45,27 @@ ENVIRONMENT_PINS: dict[str, dict[str, str]] = {
         "client_secret": "oidc_client_secret",
         "scopes": "oidc_scopes",
         "admin_group": "oidc_admin_group",
+        "auto_provision": "oidc_auto_provision",
+    },
+    "ldap": {
+        "enabled": "ldap_enabled",
+        "label": "ldap_label",
+        "server_url": "ldap_server_url",
+        "start_tls": "ldap_start_tls",
+        "timeout": "ldap_timeout",
+        "bind_dn": "ldap_bind_dn",
+        "bind_password": "ldap_bind_password",
+        "user_base_dn": "ldap_user_base_dn",
+        "user_filter": "ldap_user_filter",
+        "username_attr": "ldap_username_attr",
+        "display_name_attr": "ldap_display_name_attr",
+        "email_attr": "ldap_email_attr",
+        "group_mode": "ldap_group_mode",
+        "group_base_dn": "ldap_group_base_dn",
+        "group_filter": "ldap_group_filter",
+        "group_name_attr": "ldap_group_name_attr",
+        "admin_group": "ldap_admin_group",
+        "auto_provision": "ldap_auto_provision",
     },
 }
 
@@ -61,6 +83,20 @@ def environment_overrides() -> dict[str, list[str]]:
         if held:
             pinned[section] = sorted(held)
     return pinned
+
+
+def with_environment(name: str, section: Any) -> Any:
+    """The section as it applies: the stored values under the pinned ones."""
+    settings = get_settings()
+    pinned = {
+        field: value
+        for field, attribute in ENVIRONMENT_PINS.get(name, {}).items()
+        if settings.managed_by_environment(attribute)
+        and (value := getattr(settings, attribute)) is not None
+    }
+    if not pinned:
+        return section
+    return type(section).model_validate({**section.model_dump(), **pinned})
 
 
 def assert_not_managed(section: str, submitted: dict[str, Any]) -> None:
@@ -245,7 +281,7 @@ async def _probe_notifications(value: Any, _target: str | None) -> dict[str, Any
     return _outcome(result.ok, f"HTTP {result.status_code}", started, status=result.status_code)
 
 
-_PROBES = {
+_PROBES: dict[str, Callable[..., Awaitable[dict[str, Any]]]] = {
     "network": _probe_network,
     "assistant": _probe_assistant,
     "oidc": _probe_oidc,

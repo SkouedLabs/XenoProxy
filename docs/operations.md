@@ -10,16 +10,20 @@
 | `docker compose down` | Stop it, keeping the data |
 | `docker compose logs -f` | Follow the logs |
 | `docker compose ps` | Service health |
-| `docker compose run --rm api migrate` | Apply the database migrations |
+| `docker compose run --rm migrate` | Apply the database migrations |
 | `docker compose run --rm api admin-password` | Read the generated administrator password |
 | `docker compose run --rm api reset-admin` | Reset the first administrator: password, two-factor enrolment, open sessions |
 | `docker compose run --rm api prune-plugins` | Delete configuration and credentials of plugins that no longer exist |
-| `python scripts/backup.py` | Dump the database into `./backups` |
-| `python scripts/restore_test.py` | Prove the newest dump restores |
+| `python scripts/backup.py` | Write an encrypted dump into `./backups` |
+| `python scripts/restore_test.py --key PATH` | Prove the newest dump restores |
 | `python scripts/clean_prod.py` | Pre-production cleanup and secret scan |
 
 The scripts are plain Python and need no `make`, so they behave the same on Windows and
 Linux.
+
+The API reports itself healthy only while it reaches the database. With the queue down, a submission
+is refused with `503` and its job is closed as failed, so nothing waits for a worker that will never
+see it.
 
 ## Stopping and retrying work
 
@@ -51,9 +55,14 @@ page walks the chain and reports where it breaks.
 ## Backups
 
 ```bash
-python scripts/backup.py          # dump into ./backups
-python scripts/restore_test.py    # restore the newest dump into a scratch database
+python scripts/backup.py --new-key /media/usb/xenoproxy-backup.key   # once
+python scripts/backup.py                                             # encrypted dump into ./backups
+python scripts/restore_test.py --key /media/usb/xenoproxy-backup.key # restore the newest one into a scratch database
 ```
+
+Backups are encrypted for a public key, kept in `backups/recipient.pub`. The private key is
+the only way to read them: keep it off the server, in two copies. Without a key pair the
+command writes nothing; `--plaintext` asks for a clear dump explicitly.
 
 Back up three things, and not all in the same place:
 
@@ -61,6 +70,9 @@ Back up three things, and not all in the same place:
 2. **The master key** — without it the sealed credentials in that dump are unreadable.
    Keep it somewhere the database backup is not.
 3. **The plugins volume**, if you installed plugin packages.
+
+The order to restore in, the exact commands and the contacts to prepare are in
+[Continuity](continuity.md).
 
 A restore drill that has never been run is not a backup. `restore_test.py` exists so the
 drill is one command.

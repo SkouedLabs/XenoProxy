@@ -7,39 +7,56 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-def _read_secret_file(path: str | None) -> str | None:
-    if not path:
-        return None
+class ConfigurationError(RuntimeError):
+    """The environment asks for something the application cannot honour."""
+
+
+def _read_secret_file(variable: str, path: str) -> str:
     candidate = Path(path)
     if not candidate.is_file():
-        return None
-    return candidate.read_text(encoding="utf-8").strip()
+        raise ValueError(f"{variable} names a file that does not exist: {path}")
+    try:
+        value = candidate.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise ValueError(f"{variable} names a file that cannot be read: {path}") from exc
+    if not value:
+        raise ValueError(f"{variable} names an empty file: {path}")
+    return value
 
 
 class Settings(BaseSettings):
     """Backend settings. Every value comes from a BACKEND_ prefixed variable."""
 
-    model_config = SettingsConfigDict(env_prefix="BACKEND_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="BACKEND_", extra="ignore", hide_input_in_errors=True
+    )
 
     environment: Literal["development", "production"] = "production"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
-    public_url: str = "http://localhost:8080"
+    public_url: str = "http://localhost:8099"
     docs_enabled: bool = True
 
     db_host: str = "database"
-    db_port: int = 5432
+    db_port: int = Field(5432, ge=1, le=65535)
     db_name: str = "xenoproxy"
     db_user: str = "xenoproxy_app"
     db_password: str = ""
     db_password_file: str | None = None
+    # Set, the connection uses TLS and verifies the server against this bundle.
+    db_ssl_ca_file: str | None = None
+    # The account the application runs as, created by the `migrate` command. Only
+    # that command reads these two.
+    db_runtime_user: str = ""
+    db_runtime_password: str = ""
+    db_runtime_password_file: str | None = None
 
     redis_host: str = "queue"
-    redis_port: int = 6379
-    redis_db: int = 0
+    redis_port: int = Field(6379, ge=1, le=65535)
+    redis_db: int = Field(0, ge=0)
     redis_password: str = ""
     redis_password_file: str | None = None
 
@@ -53,12 +70,8 @@ class Settings(BaseSettings):
     require_mfa_for_all: bool = False
     require_mfa_for_admins: bool = True
 
-    # Lets anyone, without an account, submit an observable for the public
-    # playbook. Off unless the deployment asks for it: every such submission
-    # spends the instance's API quotas and is shared with the sources at TLP:CLEAR.
-
-    session_idle_minutes: int = 60
-    session_absolute_hours: int = 12
+    session_idle_minutes: int = Field(60, ge=1)
+    session_absolute_hours: int = Field(8, ge=1)
 
     bootstrap_admin_username: str = "admin"
     # Generated into the secrets volume on first boot and read through the
@@ -68,7 +81,7 @@ class Settings(BaseSettings):
     bootstrap_admin_password: str = ""
     bootstrap_admin_password_file: str | None = None
 
-    trusted_proxy_count: int = 1
+    trusted_proxy_count: int = Field(1, ge=0)
     proxy_auth_enabled: bool = False
     proxy_auth_user_header: str = "X-Remote-User"
     proxy_auth_email_header: str = "X-Remote-Email"
@@ -81,6 +94,29 @@ class Settings(BaseSettings):
     oidc_client_secret_file: str | None = None
     oidc_scopes: str = "openid profile email"
     oidc_admin_group: str = "xenoproxy-admins"
+    oidc_auto_provision: bool = True
+
+    # Unset means the settings page decides; `LdapSettings` holds the defaults
+    # and the rules, so both sources are validated the same way.
+    ldap_enabled: bool | None = None
+    ldap_label: str | None = None
+    ldap_server_url: str | None = None
+    ldap_start_tls: bool | None = None
+    ldap_timeout: int | None = None
+    ldap_bind_dn: str | None = None
+    ldap_bind_password: str | None = None
+    ldap_bind_password_file: str | None = None
+    ldap_user_base_dn: str | None = None
+    ldap_user_filter: str | None = None
+    ldap_username_attr: str | None = None
+    ldap_display_name_attr: str | None = None
+    ldap_email_attr: str | None = None
+    ldap_group_mode: str | None = None
+    ldap_group_base_dn: str | None = None
+    ldap_group_filter: str | None = None
+    ldap_group_name_attr: str | None = None
+    ldap_admin_group: str | None = None
+    ldap_auto_provision: bool | None = None
 
     # Analyzer plugins are loaded from this directory, which is a mounted volume.
     # A plugin runs with the backend's privileges, so installing one is an
@@ -106,9 +142,8 @@ class Settings(BaseSettings):
     # Local sanctions designations for crypto addresses (plain lists or OFAC SDN XML).
     crypto_intel_dir: str = "/app/crypto_intel"
 
-    cache_default_ttl_seconds: int = 86400
-    analyzer_default_timeout_seconds: int = 60
-    analyzer_max_concurrency: int = 8
+    analyzer_default_timeout_seconds: int = Field(60, ge=1)
+    analyzer_max_concurrency: int = Field(8, ge=1)
     allow_private_targets: bool = False
 
     outbound_proxy_url: str | None = None
@@ -122,30 +157,110 @@ class Settings(BaseSettings):
     capture_token_file: str | None = None
 
     cors_origins: str = ""
-    max_body_bytes: int = 2097152
-    max_upload_bytes: int = 20 * 1024 * 1024
-    max_page_size: int = 100
+    max_body_bytes: int = Field(2097152, ge=1)
+    max_upload_bytes: int = Field(20 * 1024 * 1024, ge=1)
 
     @field_validator("public_url")
     @classmethod
     def _strip_slash(cls, value: str) -> str:
         return value.rstrip("/")
 
-    def model_post_init(self, _context: object) -> None:
+    @field_validator("oidc_issuer")
+    @classmethod
+    def _https_issuer(cls, value: str | None) -> str | None:
+        # The same rule as the settings page: keys fetched over plain HTTP
+        # authenticate nobody.
+        if value and not value.strip().startswith("https://"):
+            raise ValueError("the issuer must be an https:// address")
+        return value
+
+    @field_validator("db_ssl_ca_file", "custom_ca_file")
+    @classmethod
+    def _existing_file(cls, value: str | None) -> str | None:
+        if value and not Path(value).is_file():
+            raise ValueError(f"this file does not exist: {value}")
+        return value
+
+    @model_validator(mode="after")
+    def _load_secret_files(self) -> Settings:
         pairs = (
             ("db_password", "db_password_file"),
+            ("db_runtime_password", "db_runtime_password_file"),
             ("secret_key", "secret_key_file"),
             ("master_key", "master_key_file"),
             ("bootstrap_admin_password", "bootstrap_admin_password_file"),
             ("redis_password", "redis_password_file"),
             ("oidc_client_secret", "oidc_client_secret_file"),
+            ("ldap_bind_password", "ldap_bind_password_file"),
             ("capture_token", "capture_token_file"),
         )
         for field, file_field in pairs:
-            if not getattr(self, field):
-                value = _read_secret_file(getattr(self, file_field))
-                if value:
-                    object.__setattr__(self, field, value)
+            path = getattr(self, file_field)
+            if path and not getattr(self, field):
+                # Operators are told to delete this one after the first sign-in.
+                if field == "bootstrap_admin_password" and not Path(path).is_file():
+                    continue
+                variable = f"BACKEND_{file_field.upper()}"
+                object.__setattr__(self, field, _read_secret_file(variable, path))
+        return self
+
+    @model_validator(mode="after")
+    def _complete_oidc(self) -> Settings:
+        """Refuse single sign-on switched on here with a part pinned to nothing.
+
+        A part that is not set here at all may still come from the settings page.
+        """
+        if not self.oidc_enabled:
+            return self
+        for name in ("oidc_issuer", "oidc_client_id", "oidc_client_secret"):
+            if self.managed_by_environment(name) and not getattr(self, name):
+                raise ValueError(
+                    f"BACKEND_OIDC_ENABLED is true but BACKEND_{name.upper()} is empty"
+                )
+        return self
+
+    @model_validator(mode="after")
+    def _complete_ldap(self) -> Settings:
+        """Hold the directory variables to the rules of the settings page."""
+        from app.services.settings_sections import LdapSettings
+
+        pinned = {
+            field: value
+            for field in LdapSettings.model_fields
+            if (value := getattr(self, f"ldap_{field}")) is not None
+        }
+        # Encryption depends on both, so one source has to decide them together.
+        if "start_tls" in pinned and "server_url" not in pinned:
+            raise ValueError("BACKEND_LDAP_START_TLS needs BACKEND_LDAP_SERVER_URL beside it")
+        if pinned.get("enabled"):
+            for field in ("server_url", "user_base_dn"):
+                if pinned.get(field) == "":
+                    raise ValueError(
+                        f"BACKEND_LDAP_ENABLED is true but BACKEND_LDAP_{field.upper()} is empty"
+                    )
+        try:
+            LdapSettings.model_validate(pinned)
+        except ValidationError as exc:
+            # The rejected input may be the bind password: only the reason is kept.
+            raise ValueError(
+                "; ".join(
+                    f"BACKEND_LDAP_{str((*error['loc'], 'server_url')[0]).upper()}: "
+                    f"{error['msg'].removeprefix('Value error, ')}"
+                    for error in exc.errors(include_input=False, include_url=False)
+                )
+            ) from None
+        return self
+
+    def require_server_secrets(self) -> None:
+        """Refuse to serve without the keys that sign and seal.
+
+        An empty key is still a valid HMAC key, one that anybody can use. The
+        one-shot commands run without them, so this is not a field constraint.
+        """
+        for name in ("secret_key", "master_key"):
+            if not getattr(self, name):
+                variable = f"BACKEND_{name.upper()}"
+                raise ConfigurationError(f"set {variable} or {variable}_FILE")
 
     @property
     def database_url(self) -> str:
@@ -175,4 +290,12 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    return Settings()
+    try:
+        return Settings()
+    except ValidationError as exc:
+        problems = []
+        for error in exc.errors(include_input=False, include_url=False, include_context=False):
+            name = "_".join(str(part) for part in error["loc"]).upper()
+            message = error["msg"].removeprefix("Value error, ")
+            problems.append(f"BACKEND_{name}: {message}" if name else message)
+        raise ConfigurationError("; ".join(problems)) from None

@@ -40,6 +40,9 @@ class AuthSource(StrEnum):
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        Index("uq_users_external_identity", "external_issuer", "external_subject", unique=True),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     username: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
@@ -49,6 +52,10 @@ class User(Base):
     auth_source: Mapped[AuthSource] = mapped_column(
         Enum(AuthSource, name="auth_source"), default=AuthSource.LOCAL
     )
+    # Who the account is at its provider. The pair identifies a federated account;
+    # the username is only a label the provider may change or reuse.
+    external_issuer: Mapped[str | None] = mapped_column(String(512))
+    external_subject: Mapped[str | None] = mapped_column(String(512))
     password_hash: Mapped[str | None] = mapped_column(String(256))
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -123,6 +130,8 @@ class Session(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ip_address: Mapped[str | None] = mapped_column(String(64))
     user_agent: Mapped[str | None] = mapped_column(String(512))
+    # When the owner last typed a password or a code again in this session.
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
 
     user: Mapped[User] = relationship(back_populates="sessions")

@@ -3,6 +3,7 @@
 import { CircleCheck, CircleSlash, Clock, Loader2, ShieldX, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { strings } from '@/lib/i18n';
 import type { JobStatus, ReportStatus, Verdict } from '@/lib/types';
 import { Badge } from './index';
 
@@ -12,22 +13,22 @@ const VERDICT_META: Record<
 > = {
   unknown: {
     tone: 'neutral',
-    label: 'Unknown',
+    label: strings.verdict.unknown,
     icon: <CircleSlash className="h-3.5 w-3.5" aria-hidden />,
   },
   clean: {
     tone: 'success',
-    label: 'Clean',
+    label: strings.verdict.clean,
     icon: <CircleCheck className="h-3.5 w-3.5" aria-hidden />,
   },
   suspicious: {
     tone: 'warning',
-    label: 'Suspicious',
+    label: strings.verdict.suspicious,
     icon: <TriangleAlert className="h-3.5 w-3.5" aria-hidden />,
   },
   malicious: {
     tone: 'danger',
-    label: 'Malicious',
+    label: strings.verdict.malicious,
     icon: <ShieldX className="h-3.5 w-3.5" aria-hidden />,
   },
 };
@@ -125,7 +126,9 @@ export function VerdictBanner({ verdict, children }: { verdict: Verdict; childre
           {HERO_ICON[meta.tone]}
         </span>
         <div>
-          <p className="text-xs font-medium uppercase tracking-[0.1em] text-faint">Aggregated verdict</p>
+          <p className="text-xs font-medium uppercase tracking-[0.1em] text-faint">
+            {strings.verdict.aggregatedVerdict}
+          </p>
           <p className={`text-2xl font-semibold ${accent}`}>{meta.label}</p>
         </div>
       </div>
@@ -134,13 +137,16 @@ export function VerdictBanner({ verdict, children }: { verdict: Verdict; childre
   );
 }
 
-const JOB_STATUS_META: Record<JobStatus, { tone: 'neutral' | 'primary' | 'success' | 'warning' | 'danger'; label: string }> = {
-  PENDING: { tone: 'neutral', label: 'Pending' },
-  RUNNING: { tone: 'primary', label: 'Running' },
-  SUCCESS: { tone: 'success', label: 'Success' },
-  PARTIAL_FAILURE: { tone: 'warning', label: 'Partial' },
-  FAILED: { tone: 'danger', label: 'Failed' },
-  KILLED: { tone: 'warning', label: 'Stopped' },
+const JOB_STATUS_META: Record<
+  JobStatus,
+  { tone: 'neutral' | 'primary' | 'success' | 'warning' | 'danger'; label: string }
+> = {
+  PENDING: { tone: 'neutral', label: strings.verdict.pending },
+  RUNNING: { tone: 'primary', label: strings.common.running },
+  SUCCESS: { tone: 'success', label: strings.verdict.success },
+  PARTIAL_FAILURE: { tone: 'warning', label: strings.verdict.partial },
+  FAILED: { tone: 'danger', label: strings.verdict.failed },
+  KILLED: { tone: 'warning', label: strings.verdict.stopped },
 };
 
 export function JobStatusBadge({ status }: { status: JobStatus }) {
@@ -157,12 +163,12 @@ const REPORT_STATUS_META: Record<
   ReportStatus,
   { tone: 'neutral' | 'primary' | 'success' | 'danger' | 'warning'; label: string }
 > = {
-  PENDING: { tone: 'neutral', label: 'Queued' },
-  RUNNING: { tone: 'primary', label: 'Running' },
-  SUCCESS: { tone: 'success', label: 'Success' },
-  FAILED: { tone: 'danger', label: 'Failed' },
-  SKIPPED: { tone: 'neutral', label: 'Skipped' },
-  KILLED: { tone: 'warning', label: 'Stopped' },
+  PENDING: { tone: 'neutral', label: strings.verdict.queued },
+  RUNNING: { tone: 'primary', label: strings.common.running },
+  SUCCESS: { tone: 'success', label: strings.verdict.success },
+  FAILED: { tone: 'danger', label: strings.verdict.failed },
+  SKIPPED: { tone: 'neutral', label: strings.verdict.skipped },
+  KILLED: { tone: 'warning', label: strings.verdict.stopped },
 };
 
 export function ReportStatusBadge({ status }: { status: ReportStatus }) {
@@ -178,11 +184,11 @@ export function ReportStatusBadge({ status }: { status: ReportStatus }) {
 
 const TYPE_LABEL: Record<string, string> = {
   ip: 'IP',
-  domain: 'Domain',
+  domain: strings.verdict.domain,
   url: 'URL',
-  hash: 'Hash',
-  file: 'File',
-  generic: 'Generic',
+  hash: strings.verdict.hash,
+  file: strings.verdict.file,
+  generic: strings.verdict.generic,
 };
 
 export function ObservableTypeBadge({ type }: { type: string }) {

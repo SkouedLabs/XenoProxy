@@ -30,6 +30,7 @@ import { Author } from '../components/Author';
 import { ApiError } from '@/lib/api-client';
 import { formatRelative } from '@/lib/format';
 import { XenoScoreChip } from '@/components/ui/XenoScoreBadge';
+import { fill, rich, strings } from '@/lib/i18n';
 import type { JobStatus, ObservableType, Verdict } from '@/lib/types';
 import { jobsApi } from '../api';
 
@@ -38,11 +39,11 @@ const PAGE_SIZES = [25, 50, 100];
 const FILTER_KEYS = ['search', 'status', 'verdict', 'observable_type', 'tag'] as const;
 
 const FILTER_LABELS: Record<(typeof FILTER_KEYS)[number], string> = {
-  search: 'Observable',
-  status: 'Status',
-  verdict: 'Verdict',
-  observable_type: 'Type',
-  tag: 'Tag',
+  search: strings.common.observable,
+  status: strings.jobsPage.status,
+  verdict: strings.common.verdict,
+  observable_type: strings.common.type,
+  tag: strings.jobsPage.tag,
 };
 
 export function JobsPage() {
@@ -98,16 +99,16 @@ export function JobsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Home', 'Jobs']}
-        title="Jobs"
-        description="Every analysis run by the team, with its cached and live results."
+        breadcrumb={[strings.common.home, strings.common.jobs]}
+        title={strings.common.jobs}
+        description={strings.jobsPage.everyAnalysisRunByTheTeamWithIts}
         actions={
           <Button
             variant="primary"
             onClick={() => navigate('/scan')}
             icon={<Radar className="h-4 w-4" aria-hidden />}
           >
-            New scan
+            {strings.common.newScan}
           </Button>
         }
       />
@@ -122,9 +123,9 @@ export function JobsPage() {
           />
           <Input
             id="filter-search"
-            aria-label="Search by observable"
+            aria-label={strings.jobsPage.searchByObservable}
             defaultValue={search}
-            placeholder="Search an observable…"
+            placeholder={strings.jobsPage.searchAnObservable}
             className="rounded-pill pl-9"
             onKeyDown={(event) => {
               if (event.key === 'Enter') setParam('search', event.currentTarget.value.trim());
@@ -134,12 +135,12 @@ export function JobsPage() {
         </div>
 
         <Select
-          aria-label="Filter by observable type"
+          aria-label={strings.jobsPage.filterByObservableType}
           value={observableType}
           onChange={(event) => setParam('observable_type', event.target.value)}
           className="w-auto min-w-32"
         >
-          <option value="">All types</option>
+          <option value="">{strings.jobsPage.allTypes}</option>
           {(
             ['ip', 'domain', 'url', 'hash', 'phone', 'crypto', 'generic'] satisfies ObservableType[]
           ).map((value) => (
@@ -150,12 +151,12 @@ export function JobsPage() {
         </Select>
 
         <Select
-          aria-label="Filter by verdict"
+          aria-label={strings.jobsPage.filterByVerdict}
           value={verdict}
           onChange={(event) => setParam('verdict', event.target.value)}
           className="w-auto min-w-36"
         >
-          <option value="">All verdicts</option>
+          <option value="">{strings.jobsPage.allVerdicts}</option>
           {(['clean', 'suspicious', 'malicious', 'unknown'] satisfies Verdict[]).map((value) => (
             <option key={value} value={value}>
               {value}
@@ -164,12 +165,12 @@ export function JobsPage() {
         </Select>
 
         <Select
-          aria-label="Filter by status"
+          aria-label={strings.jobsPage.filterByStatus}
           value={status}
           onChange={(event) => setParam('status', event.target.value)}
           className="w-auto min-w-36"
         >
-          <option value="">All statuses</option>
+          <option value="">{strings.jobsPage.allStatuses}</option>
           {(
             ['PENDING', 'RUNNING', 'SUCCESS', 'PARTIAL_FAILURE', 'FAILED'] satisfies JobStatus[]
           ).map((value) => (
@@ -180,9 +181,9 @@ export function JobsPage() {
         </Select>
 
         <Input
-          aria-label="Filter by tag"
+          aria-label={strings.jobsPage.filterByTag}
           defaultValue={tag}
-          placeholder="Tag"
+          placeholder={strings.jobsPage.tag}
           className="w-auto min-w-28 rounded-pill"
           onKeyDown={(event) => {
             if (event.key === 'Enter') setParam('tag', event.currentTarget.value.trim());
@@ -204,11 +205,11 @@ export function JobsPage() {
               <span className="text-faint">{FILTER_LABELS[entry.key]}</span>
               {entry.value}
               <X className="h-3 w-3" aria-hidden />
-              <span className="sr-only">Remove this filter</span>
+              <span className="sr-only">{strings.jobsPage.removeThisFilter}</span>
             </button>
           ))}
           <Button variant="ghost" size="sm" onClick={clearFilters}>
-            Clear all
+            {strings.jobsPage.clearAll}
           </Button>
         </div>
       ) : null}
@@ -222,7 +223,7 @@ export function JobsPage() {
               message={
                 query.error instanceof ApiError
                   ? query.error.message
-                  : 'The jobs could not be loaded.'
+                  : strings.jobsPage.theJobsCouldNotBeLoaded
               }
               requestId={query.error instanceof ApiError ? query.error.requestId : undefined}
               onRetry={() => void query.refetch()}
@@ -231,49 +232,58 @@ export function JobsPage() {
         ) : !query.data || query.data.items.length === 0 ? (
           <EmptyState
             icon={<Radar className="h-5 w-5" aria-hidden />}
-            title={active.length > 0 ? 'No job matches these filters' : 'No job yet'}
+            title={
+              active.length > 0
+                ? strings.jobsPage.noJobMatchesTheseFilters
+                : strings.jobsPage.noJobYet
+            }
             description={
               active.length > 0
-                ? 'Try removing a filter, or widen the observable search.'
-                : 'Submit an observable to start building the team history.'
+                ? strings.jobsPage.tryRemovingAFilterOrWidenThe
+                : strings.jobsPage.submitAnObservableToStartBuildingThe
             }
             action={
               active.length > 0 ? (
-                <Button onClick={clearFilters}>Clear the filters</Button>
+                <Button onClick={clearFilters}>{strings.jobsPage.clearTheFilters}</Button>
               ) : (
                 <Button variant="primary" onClick={() => navigate('/scan')}>
-                  New scan
+                  {strings.common.newScan}
                 </Button>
               )
             }
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full table-fixed text-sm">
-                <caption className="sr-only">Team analysis jobs</caption>
+            <div
+              className="relative overflow-x-auto"
+              role="region"
+              aria-label={strings.jobsPage.jobsTable}
+              tabIndex={0}
+            >
+              <table className="w-full min-w-[62rem] table-fixed text-sm">
+                <caption className="sr-only">{strings.jobsPage.teamAnalysisJobs}</caption>
                 <thead>
                   <tr className="border-b border-border text-xs font-medium text-faint">
                     <th scope="col" className="px-4 py-2.5 text-left">
-                      Observable
+                      {strings.common.observable}
                     </th>
                     <th scope="col" className="w-24 px-3 py-2.5 text-left">
-                      Type
+                      {strings.common.type}
                     </th>
                     <th scope="col" className="w-60 px-3 py-2.5 text-left">
-                      Verdict
+                      {strings.common.verdict}
                     </th>
                     <th scope="col" className="w-28 px-3 py-2.5 text-left">
-                      Status
+                      {strings.jobsPage.status}
                     </th>
                     <th scope="col" className="w-20 px-3 py-2.5 text-left">
-                      Sources
+                      {strings.jobsPage.sources}
                     </th>
                     <th scope="col" className="w-40 px-3 py-2.5 text-left">
-                      Requested by
+                      {strings.jobsPage.requestedBy}
                     </th>
-                    <th scope="col" className="w-28 px-4 py-2.5 text-left">
-                      Created
+                    <th scope="col" className="w-36 px-4 py-2.5 text-left">
+                      {strings.jobsPage.created}
                     </th>
                   </tr>
                 </thead>
@@ -289,16 +299,25 @@ export function JobsPage() {
                           className={`absolute inset-y-0 left-0 w-[3px] ${VERDICT_RAIL[job.verdict]}`}
                           aria-hidden
                         />
-                        <span className="block truncate font-mono text-xs text-content group-hover:text-primary">
+                        <span
+                          className="block truncate font-mono text-xs text-content group-hover:text-primary"
+                          title={job.observable_value}
+                        >
                           {job.observable_value}
                         </span>
                         {job.file_name ? (
-                          <span className="block truncate text-xs text-muted">{job.file_name}</span>
+                          <span className="block truncate text-xs text-muted" title={job.file_name}>
+                            {job.file_name}
+                          </span>
                         ) : null}
                         {job.tags.length > 0 ? (
                           <span className="mt-1.5 flex flex-wrap gap-1">
                             {job.tags.slice(0, 4).map((entry) => (
-                              <Badge key={entry}>{entry}</Badge>
+                              <Badge key={entry} className="max-w-full">
+                                <span className="truncate" title={entry}>
+                                  {entry}
+                                </span>
+                              </Badge>
                             ))}
                           </span>
                         ) : null}
@@ -334,27 +353,31 @@ export function JobsPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
               <p className="text-xs text-muted">
-                <span className="font-medium text-content">
-                  {first}–{last}
-                </span>{' '}
-                of {query.data.total}
+                {rich(strings.jobsPage.spanOfTotal, {
+                  span: (
+                    <span className="font-medium text-content">
+                      {first}–{last}
+                    </span>
+                  ),
+                  total: query.data.total,
+                })}
               </p>
               <div className="flex items-center gap-2">
                 <Select
-                  aria-label="Jobs per page"
+                  aria-label={strings.jobsPage.jobsPerPage}
                   value={String(pageSize)}
                   onChange={(event) => setParam('page_size', event.target.value)}
                   className="w-auto"
                 >
                   {PAGE_SIZES.map((size) => (
                     <option key={size} value={size}>
-                      {size} per page
+                      {fill(strings.jobsPage.sizePerPage, { size })}
                     </option>
                   ))}
                 </Select>
                 <Button
                   size="sm"
-                  aria-label="Previous page"
+                  aria-label={strings.jobsPage.previousPage}
                   disabled={page <= 1}
                   onClick={() => setParam('page', String(page - 1))}
                   icon={<ChevronLeft className="h-4 w-4" aria-hidden />}
@@ -364,7 +387,7 @@ export function JobsPage() {
                 </span>
                 <Button
                   size="sm"
-                  aria-label="Next page"
+                  aria-label={strings.jobsPage.nextPage}
                   disabled={page >= totalPages}
                   onClick={() => setParam('page', String(page + 1))}
                   icon={<ChevronRight className="h-4 w-4" aria-hidden />}

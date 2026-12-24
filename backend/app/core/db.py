@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ssl
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -13,7 +14,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 
 
 class Base(DeclarativeBase):
@@ -24,11 +25,20 @@ _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
 
 
+def connect_arguments(settings: Settings) -> dict[str, Any]:
+    """Driver options shared by the application and the migrations."""
+    arguments: dict[str, Any] = {"server_settings": {"application_name": "xenoproxy"}}
+    if settings.db_ssl_ca_file:
+        context = ssl.create_default_context(cafile=settings.db_ssl_ca_file)
+        context.minimum_version = ssl.TLSVersion.TLSv1_3
+        arguments["ssl"] = context
+    return arguments
+
+
 def get_engine() -> AsyncEngine:
     global _engine
     if _engine is None:
         settings = get_settings()
-        connect_args: dict[str, Any] = {"server_settings": {"application_name": "xenoproxy"}}
         _engine = create_async_engine(
             settings.database_url,
             pool_size=10,
@@ -36,7 +46,7 @@ def get_engine() -> AsyncEngine:
             pool_pre_ping=True,
             pool_recycle=1800,
             echo=False,
-            connect_args=connect_args,
+            connect_args=connect_arguments(settings),
         )
     return _engine
 

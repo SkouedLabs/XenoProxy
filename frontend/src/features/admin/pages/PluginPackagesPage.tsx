@@ -6,20 +6,14 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  CircleAlert,
-  ExternalLink,
-  Puzzle,
-  RefreshCw,
-  Trash2,
-  Upload,
-} from 'lucide-react';
+import { CircleAlert, ExternalLink, Puzzle, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { PageHeader } from '@/app/AppShell';
 import { Badge, Button, Card, EmptyState, ErrorBanner, Skeleton } from '@/components/ui';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError, api } from '@/lib/api-client';
+import { fill, rich, strings } from '@/lib/i18n';
 import type { PluginState } from '@/lib/types';
 
 function formatBytes(bytes: number): string {
@@ -59,21 +53,25 @@ export function PluginPackagesPage() {
       const text = await response.text();
       const payload = text ? JSON.parse(text) : null;
       if (!response.ok) {
-        throw new ApiError(response.status, payload, 'The plugin could not be installed.');
+        throw new ApiError(
+          response.status,
+          payload,
+          strings.pluginPackagesPage.thePluginCouldNotBeInstalled,
+        );
       }
       return payload as PluginState;
     },
     onSuccess: () => {
       toast.success(
-        'The plugin has been installed.',
-        'Configure its credentials and enable it in Plugins & keys.',
+        strings.pluginPackagesPage.thePluginHasBeenInstalled,
+        strings.pluginPackagesPage.configureItsCredentialsAndEnableItIn,
       );
       refresh();
     },
     onError: (error) => {
       toast.error(
-        'The plugin was rejected',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.pluginPackagesPage.thePluginWasRejected,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -81,13 +79,17 @@ export function PluginPackagesPage() {
   const reloadMutation = useMutation({
     mutationFn: () => api.post<PluginState>('/admin/plugin-packages/reload'),
     onSuccess: (state) => {
-      toast.success(`Rescan complete: ${state.plugins.length} plugin(s) found.`);
+      toast.success(
+        fill(strings.pluginPackagesPage.rescanCompleteCountPluginSFound, {
+          count: state.plugins.length,
+        }),
+      );
       refresh();
     },
     onError: (error) => {
       toast.error(
-        'The rescan failed',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.pluginPackagesPage.theRescanFailed,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -100,8 +102,8 @@ export function PluginPackagesPage() {
     },
     onError: (error) => {
       toast.error(
-        'The plugin could not be removed',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.pluginPackagesPage.thePluginCouldNotBeRemoved,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -109,41 +111,39 @@ export function PluginPackagesPage() {
   function submitFile(file: File | undefined) {
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.zip')) {
-      toast.error('Only a .zip archive can be installed.');
+      toast.error(strings.pluginPackagesPage.onlyAZipArchiveCanBeInstalled);
       return;
     }
     installMutation.mutate(file);
   }
 
   const state = query.data;
-  const uploadDisabled =
-    !state?.enabled || !state?.upload_enabled || installMutation.isPending;
+  const uploadDisabled = !state?.enabled || !state?.upload_enabled || installMutation.isPending;
 
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader
-        breadcrumb={['Home', 'Admin', 'Plugin packages']}
-        title="Plugin packages"
-        description="Add an analyzer, a connector or a pivot without rebuilding the image: upload a zip, or drop a folder into the plugins volume and rescan."
+        breadcrumb={[
+          strings.common.home,
+          strings.common.admin,
+          strings.pluginPackagesPage.pluginPackages,
+        ]}
+        title={strings.pluginPackagesPage.pluginPackages}
+        description={strings.pluginPackagesPage.addAnAnalyzerAConnectorOrAPivot}
         actions={
           <Button
             loading={reloadMutation.isPending}
             onClick={() => reloadMutation.mutate()}
             icon={<RefreshCw className="h-4 w-4" aria-hidden />}
           >
-            Rescan the volume
+            {strings.pluginPackagesPage.rescanTheVolume}
           </Button>
         }
       />
 
       <div className="mb-4 flex items-start gap-2 rounded-lg border border-warning-border bg-warning-soft p-3">
         <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
-        <p className="text-xs">
-          A plugin runs inside the backend with its privileges, so installing one is as
-          consequential as installing a Python package. Read the code first and accept plugins
-          only from a source you trust. Every installation is written to the audit trail with
-          the archive digest.
-        </p>
+        <p className="text-xs">{strings.pluginPackagesPage.aPluginRunsInsideTheBackendWithIts}</p>
       </div>
 
       {query.isLoading ? (
@@ -153,18 +153,20 @@ export function PluginPackagesPage() {
           message={
             query.error instanceof ApiError
               ? query.error.message
-              : 'The plugins could not be loaded.'
+              : strings.pluginPackagesPage.thePluginsCouldNotBeLoaded
           }
           onRetry={() => void query.refetch()}
         />
       ) : (
         <>
           <Card
-            title="Install from an archive"
+            title={strings.pluginPackagesPage.installFromAnArchive}
             description={
               state?.enabled
-                ? `Zip archive holding plugin.json, up to ${formatBytes(state.max_archive_bytes)}.`
-                : 'Plugins are disabled on this instance.'
+                ? fill(strings.pluginPackagesPage.zipArchiveHoldingPluginJsonUpTo, {
+                    maxarchivebytes: formatBytes(state.max_archive_bytes),
+                  })
+                : strings.pluginPackagesPage.pluginsAreDisabledOnThisInstance
             }
             className="mb-4"
           >
@@ -184,11 +186,14 @@ export function PluginPackagesPage() {
               } ${uploadDisabled ? 'opacity-60' : ''}`}
             >
               <Upload className="h-6 w-6 text-muted" aria-hidden />
-              <p className="text-sm">Drop a plugin archive here, or choose a file.</p>
+              <p className="text-sm">
+                {strings.pluginPackagesPage.dropAPluginArchiveHereOrChooseAFile}
+              </p>
               <input
                 ref={fileInput}
                 type="file"
                 accept=".zip,application/zip"
+                aria-label={strings.pluginPackagesPage.pluginArchive}
                 className="sr-only"
                 onChange={(event) => {
                   submitFile(event.target.files?.[0]);
@@ -201,21 +206,27 @@ export function PluginPackagesPage() {
                 loading={installMutation.isPending}
                 onClick={() => fileInput.current?.click()}
               >
-                Choose an archive
+                {strings.pluginPackagesPage.chooseAnArchive}
               </Button>
               {state?.directory ? (
                 <p className="text-xs text-muted">
-                  Plugins directory in the container: <code>{state.directory}</code>
+                  {rich(strings.pluginPackagesPage.pluginsDirectoryInTheContainer, {
+                    directory: <code>{state.directory}</code>,
+                  })}
                 </p>
               ) : null}
             </div>
           </Card>
 
-          <Card title={`Installed plugins (${state?.plugins.length ?? 0})`}>
+          <Card
+            title={fill(strings.pluginPackagesPage.installedPluginsCount, {
+              count: state?.plugins.length ?? 0,
+            })}
+          >
             {!state || state.plugins.length === 0 ? (
               <EmptyState
-                title="No plugin installed"
-                description="Upload an archive above, or copy a plugin folder into the plugins volume and rescan."
+                title={strings.pluginPackagesPage.noPluginInstalled}
+                description={strings.pluginPackagesPage.uploadAnArchiveAboveOrCopyAPlugin}
               />
             ) : (
               <ul className="divide-y divide-border">
@@ -228,12 +239,16 @@ export function PluginPackagesPage() {
                           {plugin.manifest?.label ?? plugin.name}
                           <code className="text-xs text-muted">{plugin.name}</code>
                           {plugin.manifest?.version ? (
-                            <Badge>v{plugin.manifest.version}</Badge>
+                            <Badge>
+                              {fill(strings.pluginPackagesPage.vVersion, {
+                                version: plugin.manifest.version,
+                              })}
+                            </Badge>
                           ) : null}
                           {plugin.loaded ? (
-                            <Badge tone="success">Loaded</Badge>
+                            <Badge tone="success">{strings.pluginPackagesPage.loaded}</Badge>
                           ) : (
-                            <Badge tone="danger">Not loaded</Badge>
+                            <Badge tone="danger">{strings.pluginPackagesPage.notLoaded}</Badge>
                           )}
                         </p>
                         {plugin.manifest?.description ? (
@@ -241,20 +256,31 @@ export function PluginPackagesPage() {
                         ) : null}
                         {plugin.plugin ? (
                           <p className="mt-1 text-xs text-muted">
-                            Registered as a {plugin.plugin.plugin_type}
-                            {plugin.plugin.supported_types.length > 0
-                              ? ` · supports: ${plugin.plugin.supported_types.join(', ')}`
-                              : ' · applies to every observable type'}
-                            {plugin.plugin.secrets.length > 0
-                              ? ` · credentials: ${plugin.plugin.secrets
-                                  .map((secret) => secret.name)
-                                  .join(', ')}`
-                              : ' · no credential needed'}
+                            {fill(strings.pluginPackagesPage.registeredAsAPlugintype, {
+                              plugintype: plugin.plugin.plugin_type,
+                              supportedtypes:
+                                plugin.plugin.supported_types.length > 0
+                                  ? fill(strings.pluginPackagesPage.supportsSupportedtypes, {
+                                      supportedtypes: plugin.plugin.supported_types.join(', '),
+                                    })
+                                  : strings.pluginPackagesPage.appliesToEveryObservableType,
+                              secrets:
+                                plugin.plugin.secrets.length > 0
+                                  ? fill(strings.pluginPackagesPage.credentialsSecrets, {
+                                      secrets: plugin.plugin.secrets
+                                        .map((secret) => secret.name)
+                                        .join(', '),
+                                    })
+                                  : strings.pluginPackagesPage.noCredentialNeeded,
+                            })}
                           </p>
                         ) : null}
                         {plugin.manifest?.author ? (
                           <p className="mt-1 text-xs text-muted">
-                            By {plugin.manifest.author}
+                            {fill(strings.pluginPackagesPage.byAuthor, {
+                              author: plugin.manifest.author,
+                            })}
+
                             {plugin.manifest.homepage ? (
                               <>
                                 {' · '}
@@ -264,7 +290,7 @@ export function PluginPackagesPage() {
                                   rel="noreferrer noopener"
                                   className="inline-flex items-center gap-1 text-primary hover:underline"
                                 >
-                                  Homepage
+                                  {strings.pluginPackagesPage.homepage}
                                   <ExternalLink className="h-3 w-3" aria-hidden />
                                 </a>
                               </>
@@ -279,12 +305,16 @@ export function PluginPackagesPage() {
                       </div>
                       <Button
                         variant="danger"
-                        aria-label={`Remove the plugin ${plugin.name}`}
+                        aria-label={fill(strings.pluginPackagesPage.removeThePluginName, {
+                          name: plugin.name,
+                        })}
                         loading={deleteMutation.isPending}
                         onClick={() => {
                           if (
                             window.confirm(
-                              `Remove the plugin "${plugin.name}"? Its stored credentials are kept.`,
+                              fill(strings.pluginPackagesPage.removeThePluginNameItsStored, {
+                                name: plugin.name,
+                              }),
                             )
                           ) {
                             deleteMutation.mutate(plugin.name);
@@ -298,8 +328,7 @@ export function PluginPackagesPage() {
               </ul>
             )}
             <p className="mt-4 text-xs text-muted">
-              A new plugin is picked up immediately. Replacing one that is already loaded needs a
-              backend restart, because the previous module stays imported.
+              {strings.pluginPackagesPage.aNewPluginIsPickedUpImmediately}
             </p>
           </Card>
         </>

@@ -232,6 +232,7 @@ async def agent_events(
     conversation: Conversation,
     settings: Any,
     queue: Any | None = None,
+    scopes: frozenset[str] | None = None,
 ) -> AsyncIterator[tuple[str, dict[str, Any]]]:
     """Run the agent loop and yield what it does, as it does it.
 
@@ -249,7 +250,7 @@ async def agent_events(
         session, user, conversation, settings, withhold_red=withhold_red
     )
     context = tool_registry.ToolContext(
-        session=session, user=user, queue=queue, withhold_red=withhold_red
+        session=session, user=user, queue=queue, withhold_red=withhold_red, scopes=scopes
     )
     offered = tool_registry.catalogue(allow_writes=bool(settings.allow_writes))
     schemas = [tool.schema() for tool in offered]
@@ -358,6 +359,7 @@ async def run_turn(
     conversation: Conversation,
     settings: Any,
     queue: Any | None = None,
+    scopes: frozenset[str] | None = None,
 ) -> TurnResult:
     """Answer once, running tools in between when agent mode is on.
 
@@ -365,7 +367,7 @@ async def run_turn(
     submitted job is written and never runs.
     """
     if settings.agent_enabled:
-        async for kind, data in agent_events(session, user, conversation, settings, queue):
+        async for kind, data in agent_events(session, user, conversation, settings, queue, scopes):
             if kind == "answer":
                 return TurnResult(content=data["content"], steps=data["steps"])
         raise ProviderError("The agent ended without an answer.")

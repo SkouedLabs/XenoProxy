@@ -19,6 +19,8 @@ paths from drifting.
 
 from __future__ import annotations
 
+from typing import Any
+
 import sqlalchemy as sa
 from alembic import op
 
@@ -81,7 +83,7 @@ def create_table(name: str, *columns: sa.schema.SchemaItem) -> None:
         op.create_table(name, *columns)
 
 
-def add_column(table: str, column: sa.Column) -> None:
+def add_column(table: str, column: sa.Column[Any]) -> None:
     """Add a column unless the baseline already produced it."""
     if has_table(table) and not has_column(table, column.name):
         op.add_column(table, column)

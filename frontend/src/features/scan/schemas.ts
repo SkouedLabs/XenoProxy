@@ -7,6 +7,7 @@
  */
 
 import { z } from 'zod';
+import { fill, strings } from '@/lib/i18n';
 
 export const MAX_OBSERVABLE_LENGTH = 2048;
 export const MAX_ANALYZERS = 30;
@@ -18,10 +19,12 @@ export const scanFormSchema = z
   .object({
     observable: z
       .string()
-      .min(1, 'An observable is required.')
+      .min(1, strings.scanSchemas.anObservableIsRequired)
       .max(
         MAX_OBSERVABLE_LENGTH,
-        `The observable cannot exceed ${MAX_OBSERVABLE_LENGTH} characters.`,
+        fill(strings.scanSchemas.theObservableCannotExceed, {
+          maxobservablelength: MAX_OBSERVABLE_LENGTH,
+        }),
       )
       .refine(
         // The rule exists to catch a control character written into a pattern
@@ -29,28 +32,44 @@ export const scanFormSchema = z
         // observable that carries one, so it has to name the range.
         // eslint-disable-next-line no-control-regex
         (value) => !/[\u0000-\u001f]/.test(value),
-        'The observable contains control characters.',
+        strings.scanSchemas.theObservableContainsControl,
       ),
     analyzers: z
       .array(z.string().min(1).max(64))
-      .max(MAX_ANALYZERS, `A job cannot run more than ${MAX_ANALYZERS} analyzers.`),
+      .max(
+        MAX_ANALYZERS,
+        fill(strings.scanSchemas.aJobCannotRunMoreThanMaxanalyzers, {
+          maxanalyzers: MAX_ANALYZERS,
+        }),
+      ),
     connectors: z
       .array(z.string().min(1).max(64))
-      .max(MAX_CONNECTORS, `A job cannot run more than ${MAX_CONNECTORS} connectors.`),
+      .max(
+        MAX_CONNECTORS,
+        fill(strings.scanSchemas.aJobCannotRunMoreThanMaxconnectors, {
+          maxconnectors: MAX_CONNECTORS,
+        }),
+      ),
     pivots: z
       .array(z.string().min(1).max(64))
-      .max(MAX_PIVOTS, `A job cannot run more than ${MAX_PIVOTS} pivots.`),
+      .max(
+        MAX_PIVOTS,
+        fill(strings.scanSchemas.aJobCannotRunMoreThanMaxpivotsPivots, { maxpivots: MAX_PIVOTS }),
+      ),
     playbook: z.string().min(1).max(128).nullable(),
     tags: z
       .array(z.string().min(1).max(64))
-      .max(MAX_TAGS, `A job cannot carry more than ${MAX_TAGS} tags.`),
+      .max(
+        MAX_TAGS,
+        fill(strings.scanSchemas.aJobCannotCarryMoreThanMaxtagsTags, { maxtags: MAX_TAGS }),
+      ),
     force_rescan: z.boolean(),
     through_proxy: z.boolean(),
     proxy_profiles: z.array(z.string().min(1).max(64)).max(20),
     tlp: z.enum(['clear', 'green', 'amber', 'red']).optional(),
   })
   .refine((value) => value.analyzers.length > 0 || value.playbook !== null, {
-    message: 'Select at least one analyzer or a playbook.',
+    message: strings.scanSchemas.selectAtLeastOneAnalyzerOrAPlaybook,
     path: ['analyzers'],
   })
   .refine(
@@ -62,7 +81,7 @@ export const scanFormSchema = z
       value.playbook !== null ||
       (value.connectors.length === 0 && value.pivots.length === 0),
     {
-      message: 'Connectors and pivots act on an analysis: add at least one analyzer.',
+      message: strings.scanSchemas.connectorsAndPivotsActOnAnAnalysis,
       path: ['analyzers'],
     },
   );
@@ -70,9 +89,7 @@ export const scanFormSchema = z
 export type ScanFormValues = z.infer<typeof scanFormSchema>;
 
 /** Return the first message per field, ready to render under the input. */
-export function fieldErrors(
-  result: z.ZodSafeParseResult<ScanFormValues>,
-): Record<string, string> {
+export function fieldErrors(result: z.ZodSafeParseResult<ScanFormValues>): Record<string, string> {
   if (result.success) return {};
   const errors: Record<string, string> = {};
   for (const issue of result.error.issues) {

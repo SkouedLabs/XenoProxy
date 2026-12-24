@@ -18,6 +18,7 @@ import { Badge, Button, Card, ErrorBanner, Field, Input, Select, Skeleton } from
 import { useToast } from '@/components/ui/Toast';
 import { ApiError } from '@/lib/api-client';
 import { formatDateTime, formatRelative } from '@/lib/format';
+import { fill, rich, strings } from '@/lib/i18n';
 import type { GroupRecord, Role, UserCreated, UserDetail } from '@/lib/types';
 import { adminApi, type UserPayload } from '../api';
 
@@ -29,11 +30,12 @@ function CredentialOnce({ account, onDismiss }: { account: UserCreated; onDismis
     <Card className="mb-4">
       <div className="rounded-lg border border-warning-border bg-warning-soft p-3">
         <p className="text-sm font-medium">
-          The password of <strong>{account.username}</strong>
+          {rich(strings.usersPage.thePasswordOfUsername, {
+            username: <strong>{account.username}</strong>,
+          })}
         </p>
         <p className="mt-1 text-xs text-muted">
-          Shown once: it is stored hashed and cannot be displayed again. Hand it over through a
-          channel you trust, not by e-mail alongside the username.
+          {strings.usersPage.shownOnceItIsStoredHashedAndCannotBe}
         </p>
         <p className="mt-2 break-all font-mono text-sm">{account.initial_password}</p>
         <div className="mt-3 flex gap-2">
@@ -41,19 +43,24 @@ function CredentialOnce({ account, onDismiss }: { account: UserCreated; onDismis
             onClick={() =>
               void navigator.clipboard
                 .writeText(account.initial_password)
-                .then(() => toast.success('Password copied'))
-                .catch(() => toast.error('Could not copy', 'Select it and copy it by hand.'))
+                .then(() => toast.success(strings.usersPage.passwordCopied))
+                .catch(() =>
+                  toast.error(
+                    strings.usersPage.couldNotCopy,
+                    strings.usersPage.selectItAndCopyItByHand,
+                  ),
+                )
             }
             icon={<Copy className="h-4 w-4" aria-hidden />}
           >
-            Copy
+            {strings.common.copy}
           </Button>
           <Button
             variant="primary"
             onClick={onDismiss}
             icon={<Check className="h-4 w-4" aria-hidden />}
           >
-            I handed it over
+            {strings.usersPage.iHandedItOver}
           </Button>
         </div>
       </div>
@@ -82,8 +89,8 @@ function CreateForm({
 
   return (
     <Card
-      title="New account"
-      description="A local account. Identities from single sign-on or the directory are created on their first sign-in instead."
+      title={strings.usersPage.newAccount}
+      description={strings.usersPage.aLocalAccountIdentitiesFromSingle}
       className="mb-4"
     >
       <form
@@ -101,10 +108,10 @@ function CreateForm({
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
-            label="Username"
+            label={strings.usersPage.username}
             htmlFor="new-username"
             required
-            hint="Letters, digits and . _ @ + -"
+            hint={strings.usersPage.lettersDigitsAnd}
           >
             <Input
               id="new-username"
@@ -116,7 +123,7 @@ function CreateForm({
               onChange={(event) => setUsername(event.target.value)}
             />
           </Field>
-          <Field label="Display name" htmlFor="new-display">
+          <Field label={strings.usersPage.displayName} htmlFor="new-display">
             <Input
               id="new-display"
               maxLength={256}
@@ -124,7 +131,7 @@ function CreateForm({
               onChange={(event) => setDisplayName(event.target.value)}
             />
           </Field>
-          <Field label="E-mail" htmlFor="new-email">
+          <Field label={strings.usersPage.eMail} htmlFor="new-email">
             <Input
               id="new-email"
               type="email"
@@ -133,7 +140,7 @@ function CreateForm({
               onChange={(event) => setEmail(event.target.value)}
             />
           </Field>
-          <Field label="Role" htmlFor="new-role">
+          <Field label={strings.usersPage.role} htmlFor="new-role">
             <Select
               id="new-role"
               value={role}
@@ -149,9 +156,9 @@ function CreateForm({
         </div>
 
         <Field
-          label="Password"
+          label={strings.common.password}
           htmlFor="new-password"
-          hint="Leave it empty and a strong one is generated and shown once. At least 12 characters otherwise."
+          hint={strings.usersPage.leaveItEmptyAndAStrongOneIsGenerated}
         >
           <Input
             id="new-password"
@@ -159,20 +166,21 @@ function CreateForm({
             autoComplete="new-password"
             minLength={12}
             maxLength={128}
-            placeholder="Generated if left empty"
+            placeholder={strings.usersPage.generatedIfLeftEmpty}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
         </Field>
 
         <fieldset className="mb-4">
-          <legend className="field-label">Groups ({chosen.length} selected)</legend>
+          <legend className="field-label">
+            {fill(strings.usersPage.groupsCountSelected, { count: chosen.length })}
+          </legend>
           <p className="mb-2 text-xs text-muted">
-            Membership decides which jobs the account sees from AMBER upwards, and can demand
-            two-factor.
+            {strings.usersPage.membershipDecidesWhichJobsTheAccount}
           </p>
           {groups.length === 0 ? (
-            <p className="text-xs text-muted">No group exists yet.</p>
+            <p className="text-xs text-muted">{strings.usersPage.noGroupExistsYet}</p>
           ) : (
             <div className="grid gap-2 sm:grid-cols-3">
               {groups.map((group) => (
@@ -190,7 +198,9 @@ function CreateForm({
                     }
                   />
                   {group.name}
-                  {group.grants_admin ? <Badge tone="warning">admin</Badge> : null}
+                  {group.grants_admin ? (
+                    <Badge tone="warning">{strings.usersPage.admin}</Badge>
+                  ) : null}
                 </label>
               ))}
             </div>
@@ -199,7 +209,7 @@ function CreateForm({
 
         <div className="flex justify-end gap-2">
           <Button type="button" onClick={onCancel}>
-            Cancel
+            {strings.common.cancel}
           </Button>
           <Button
             type="submit"
@@ -208,7 +218,7 @@ function CreateForm({
             disabled={!username.trim()}
             icon={<UserPlus className="h-4 w-4" aria-hidden />}
           >
-            Create
+            {strings.common.create}
           </Button>
         </div>
       </form>
@@ -234,7 +244,7 @@ function GroupPicker({
 
   return (
     <div className="mt-2 rounded-lg border border-border p-3">
-      <p className="field-label">Groups</p>
+      <p className="field-label">{strings.common.groups}</p>
       <div className="grid gap-2 sm:grid-cols-3">
         {groups.map((group) => (
           <label key={group.id} className="flex items-center gap-1.5 text-sm">
@@ -256,7 +266,7 @@ function GroupPicker({
       </div>
       <div className="mt-3 flex justify-end">
         <Button variant="primary" loading={saving} disabled={!dirty} onClick={() => onSave(chosen)}>
-          Save the membership
+          {strings.usersPage.saveTheMembership}
         </Button>
       </div>
     </div>
@@ -290,7 +300,10 @@ export function UsersPage() {
 
   function reportError(title: string) {
     return (error: unknown) =>
-      toast.error(title, error instanceof ApiError ? error.message : 'Unexpected failure.');
+      toast.error(
+        title,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
+      );
   }
 
   const createMutation = useMutation({
@@ -298,58 +311,60 @@ export function UsersPage() {
     onSuccess: (account) => {
       setCreated(account);
       setParam('new', '');
-      toast.success(`${account.username} created`);
+      toast.success(fill(strings.usersPage.usernameCreated, { username: account.username }));
       invalidate();
     },
-    onError: reportError('The account could not be created'),
+    onError: reportError(strings.usersPage.theAccountCouldNotBeCreated),
   });
 
   const updateMutation = useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: Parameters<typeof adminApi.updateUser>[1] }) =>
       adminApi.updateUser(id, patch),
     onSuccess: () => {
-      toast.success('Account updated');
+      toast.success(strings.usersPage.accountUpdated);
       invalidate();
     },
-    onError: reportError('The account could not be updated'),
+    onError: reportError(strings.usersPage.theAccountCouldNotBeUpdated),
   });
 
   const groupsMutation = useMutation({
     mutationFn: ({ id, groupIds }: { id: string; groupIds: string[] }) =>
       adminApi.setUserGroups(id, groupIds),
     onSuccess: () => {
-      toast.success('Membership saved');
+      toast.success(strings.usersPage.membershipSaved);
       invalidate();
     },
-    onError: reportError('The membership could not be saved'),
+    onError: reportError(strings.usersPage.theMembershipCouldNotBeSaved),
   });
 
   const resetMutation = useMutation({
     mutationFn: (id: string) => adminApi.resetUserPassword(id),
     onSuccess: (account) => {
       setCreated(account);
-      toast.success(`The password of ${account.username} was reset`);
+      toast.success(
+        fill(strings.usersPage.thePasswordOfUsernameWasReset, { username: account.username }),
+      );
       invalidate();
     },
-    onError: reportError('The password could not be reset'),
+    onError: reportError(strings.usersPage.thePasswordCouldNotBeReset),
   });
 
   const clearMfaMutation = useMutation({
     mutationFn: (id: string) => adminApi.clearUserMfa(id),
     onSuccess: (response) => {
-      toast.success('Two-factor cleared', response.message);
+      toast.success(strings.usersPage.twoFactorCleared, response.message);
       invalidate();
     },
-    onError: reportError('The enrolment could not be cleared'),
+    onError: reportError(strings.usersPage.theEnrolmentCouldNotBeCleared),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => adminApi.deleteUser(id),
     onSuccess: () => {
-      toast.success('Account deleted');
+      toast.success(strings.usersPage.accountDeleted);
       invalidate();
     },
-    onError: reportError('The account could not be deleted'),
+    onError: reportError(strings.usersPage.theAccountCouldNotBeDeleted),
   });
 
   const groups = groupsQuery.data ?? [];
@@ -359,18 +374,18 @@ export function UsersPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader
-        breadcrumb={['Home', 'Admin', 'Users']}
-        title="Accounts"
-        description="Local accounts are created here. An identity from single sign-on or the directory is created on its first sign-in, and its role and groups come from the mapping."
+        breadcrumb={[strings.common.home, strings.common.admin, strings.usersPage.users]}
+        title={strings.usersPage.accounts}
+        description={strings.usersPage.localAccountsAreCreatedHereAn}
         actions={
           <>
-            <Badge>{users.length} account(s)</Badge>
+            <Badge>{fill(strings.usersPage.countAccountS, { count: users.length })}</Badge>
             <Button
               variant="primary"
               onClick={() => setParam('new', creating ? '' : '1')}
               icon={<Plus className="h-4 w-4" aria-hidden />}
             >
-              New account
+              {strings.usersPage.newAccount}
             </Button>
           </>
         }
@@ -394,7 +409,7 @@ export function UsersPage() {
           message={
             usersQuery.error instanceof ApiError
               ? usersQuery.error.message
-              : 'The accounts could not be loaded.'
+              : strings.usersPage.theAccountsCouldNotBeLoaded
           }
           onRetry={() => void usersQuery.refetch()}
         />
@@ -417,36 +432,44 @@ export function UsersPage() {
                       {account.role}
                     </Badge>
                     <Badge tone="info">{account.auth_source}</Badge>
-                    {account.is_active ? null : <Badge tone="danger">Disabled</Badge>}
-                    {account.mfa_enabled ? <Badge tone="success">2FA</Badge> : null}
-                    {account.must_change_password ? (
-                      <Badge tone="warning">Password change due</Badge>
+                    {account.is_active ? null : (
+                      <Badge tone="danger">{strings.common.disabled}</Badge>
+                    )}
+                    {account.mfa_enabled ? (
+                      <Badge tone="success">{strings.usersPage.n2fa}</Badge>
                     ) : null}
-                    {isSelf ? <Badge tone="primary">You</Badge> : null}
+                    {account.must_change_password ? (
+                      <Badge tone="warning">{strings.usersPage.passwordChangeDue}</Badge>
+                    ) : null}
+                    {isSelf ? <Badge tone="primary">{strings.usersPage.you}</Badge> : null}
                   </span>
                 }
                 description={
                   [
                     account.display_name,
                     account.email,
-                    account.groups.length ? `Groups: ${account.groups.join(', ')}` : 'No group',
+                    account.groups.length
+                      ? fill(strings.usersPage.groupsGroups, { groups: account.groups.join(', ') })
+                      : strings.usersPage.noGroup,
                     account.last_login_at
-                      ? `Last sign-in ${formatRelative(account.last_login_at)}`
-                      : 'Never signed in',
+                      ? fill(strings.usersPage.lastSignInLastloginat, {
+                          lastloginat: formatRelative(account.last_login_at),
+                        })
+                      : strings.usersPage.neverSignedIn,
                   ]
                     .filter(Boolean)
                     .join(' · ') || undefined
                 }
                 actions={
                   <Button onClick={() => setParam('open', open ? '' : account.id)}>
-                    {open ? 'Close' : 'Manage'}
+                    {open ? strings.common.close : strings.usersPage.manage}
                   </Button>
                 }
               >
                 {open ? (
                   <div className="space-y-3">
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <Field label="Role" htmlFor={`role-${account.id}`}>
+                      <Field label={strings.usersPage.role} htmlFor={`role-${account.id}`}>
                         <Select
                           id={`role-${account.id}`}
                           value={account.role}
@@ -465,7 +488,7 @@ export function UsersPage() {
                           ))}
                         </Select>
                       </Field>
-                      <Field label="State" htmlFor={`active-${account.id}`}>
+                      <Field label={strings.common.state} htmlFor={`active-${account.id}`}>
                         <label className="flex items-center gap-2 text-sm">
                           <input
                             id={`active-${account.id}`}
@@ -480,15 +503,14 @@ export function UsersPage() {
                               })
                             }
                           />
-                          {account.is_active ? 'Active' : 'Disabled'}
+                          {account.is_active ? strings.usersPage.active : strings.common.disabled}
                         </label>
                       </Field>
                     </div>
 
                     {lastAdmin ? (
                       <p className="text-xs text-muted">
-                        This is the only active administrator, so its role and state are locked:
-                        changing either would leave the instance without one.
+                        {strings.usersPage.thisIsTheOnlyActiveAdministratorSo}
                       </p>
                     ) : null}
 
@@ -500,9 +522,9 @@ export function UsersPage() {
                     />
                     {account.auth_source !== 'local' ? (
                       <p className="text-xs text-muted">
-                        This identity comes from {account.auth_source}: when the provider reports a
-                        group that is mapped in Admin, Groups, its membership and role are
-                        recomputed at the next sign-in and replace what is set here.
+                        {fill(strings.usersPage.thisIdentityComesFromAuthsourceWhen, {
+                          authsource: account.auth_source,
+                        })}
                       </p>
                     ) : null}
 
@@ -511,13 +533,19 @@ export function UsersPage() {
                         <Button
                           loading={resetMutation.isPending}
                           onClick={() => {
-                            if (window.confirm(`Reset the password of ${account.username}?`)) {
+                            if (
+                              window.confirm(
+                                fill(strings.usersPage.resetThePasswordOfUsername, {
+                                  username: account.username,
+                                }),
+                              )
+                            ) {
                               resetMutation.mutate(account.id);
                             }
                           }}
                           icon={<KeyRound className="h-4 w-4" aria-hidden />}
                         >
-                          Reset the password
+                          {strings.usersPage.resetThePassword}
                         </Button>
                       ) : null}
                       {account.mfa_enabled ? (
@@ -526,7 +554,9 @@ export function UsersPage() {
                           onClick={() => {
                             if (
                               window.confirm(
-                                `Clear the authenticator of ${account.username}? They will enrol a new one at their next sign-in.`,
+                                fill(strings.usersPage.clearTheAuthenticatorOfUsernameThey, {
+                                  username: account.username,
+                                }),
                               )
                             ) {
                               clearMfaMutation.mutate(account.id);
@@ -534,7 +564,7 @@ export function UsersPage() {
                           }}
                           icon={<ShieldOff className="h-4 w-4" aria-hidden />}
                         >
-                          Clear two-factor
+                          {strings.usersPage.clearTwoFactor}
                         </Button>
                       ) : null}
                       <Button
@@ -544,7 +574,9 @@ export function UsersPage() {
                         onClick={() => {
                           if (
                             window.confirm(
-                              `Delete ${account.username}? Their jobs stay in the history, attributed to their name.`,
+                              fill(strings.usersPage.deleteUsernameTheirJobsStayInThe, {
+                                username: account.username,
+                              }),
                             )
                           ) {
                             deleteMutation.mutate(account.id);
@@ -552,12 +584,14 @@ export function UsersPage() {
                         }}
                         icon={<Trash2 className="h-4 w-4" aria-hidden />}
                       >
-                        Delete
+                        {strings.common.delete}
                       </Button>
                     </div>
 
                     <p className="text-xs text-muted">
-                      Created {formatDateTime(account.created_at)}
+                      {fill(strings.usersPage.createdCreatedat, {
+                        createdat: formatDateTime(account.created_at),
+                      })}
                     </p>
                   </div>
                 ) : null}

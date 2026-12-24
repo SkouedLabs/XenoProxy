@@ -19,6 +19,7 @@ import { TLP_LEVELS, TlpBadge } from '@/components/ui/TlpBadge';
 import { useToast } from '@/components/ui/Toast';
 import { ApiError } from '@/lib/api-client';
 import { formatDateTime } from '@/lib/format';
+import { fill, strings } from '@/lib/i18n';
 import type { Plugin, PluginType, ProviderInfo, Tlp } from '@/lib/types';
 import { adminApi } from '../api';
 
@@ -29,11 +30,9 @@ const TYPE_TONE: Record<PluginType, 'neutral' | 'info' | 'warning'> = {
 };
 
 const TYPE_EXPLANATION: Record<PluginType, string> = {
-  analyzer: 'Runs during the analysis phase and reports on the observable.',
-  connector:
-    'Runs after the analysis and publishes the finished job to an external platform. Enabling it lets job data leave this instance.',
-  pivot:
-    'Runs after the connectors and derives the next observable from the finished job. Enabling it lets a job create further jobs.',
+  analyzer: strings.pluginCard.runsDuringTheAnalysisPhaseAndReports,
+  connector: strings.pluginCard.runsAfterTheAnalysisAndPublishesThe,
+  pivot: strings.pluginCard.runsAfterTheConnectorsAndDerivesThe,
 };
 
 function invalidatePluginQueries(queryClient: ReturnType<typeof useQueryClient>) {
@@ -49,17 +48,25 @@ function invalidatePluginQueries(queryClient: ReturnType<typeof useQueryClient>)
  * what does the free tier allow — are the ones that otherwise leave the plugin
  * half configured while somebody reads a web page.
  */
-function ProviderBlock({ provider, documentationUrl }: { provider: ProviderInfo; documentationUrl: string }) {
+function ProviderBlock({
+  provider,
+  documentationUrl,
+}: {
+  provider: ProviderInfo;
+  documentationUrl: string;
+}) {
   if (!provider?.name) return null;
 
   const facts: { label: string; value: string }[] = [
     {
-      label: provider.self_hosted ? 'Address you provide' : 'Endpoint called',
+      label: provider.self_hosted
+        ? strings.pluginCard.addressYouProvide
+        : strings.pluginCard.endpointCalled,
       value: provider.api_base_url,
     },
-    { label: 'Free tier', value: provider.free_tier },
-    { label: 'Published limits', value: provider.rate_limit },
-    { label: 'Worth knowing', value: provider.notes },
+    { label: strings.pluginCard.freeTier, value: provider.free_tier },
+    { label: strings.pluginCard.publishedLimits, value: provider.rate_limit },
+    { label: strings.pluginCard.worthKnowing, value: provider.notes },
   ].filter((fact) => fact.value);
 
   return (
@@ -67,7 +74,7 @@ function ProviderBlock({ provider, documentationUrl }: { provider: ProviderInfo;
       <h4 className="flex flex-wrap items-center gap-2 text-sm font-medium">
         <BookOpen className="h-3.5 w-3.5 text-muted" aria-hidden />
         {provider.name}
-        {provider.self_hosted ? <Badge tone="info">You host it</Badge> : null}
+        {provider.self_hosted ? <Badge tone="info">{strings.pluginCard.youHostIt}</Badge> : null}
       </h4>
 
       <dl className="mt-2 grid gap-2">
@@ -95,7 +102,7 @@ function ProviderBlock({ provider, documentationUrl }: { provider: ProviderInfo;
               className="inline-flex items-center gap-1 text-primary hover:underline"
             >
               <KeyRound className="h-3 w-3" aria-hidden />
-              Get a credential
+              {strings.pluginCard.getACredential}
               <ExternalLink className="h-3 w-3" aria-hidden />
             </a>
           ) : (
@@ -116,7 +123,7 @@ function ProviderBlock({ provider, documentationUrl }: { provider: ProviderInfo;
             className="inline-flex items-center gap-1 text-primary hover:underline"
           >
             <Link2 className="h-3 w-3" aria-hidden />
-            The service
+            {strings.pluginCard.theService}
             <ExternalLink className="h-3 w-3" aria-hidden />
           </a>
         ) : null}
@@ -128,7 +135,7 @@ function ProviderBlock({ provider, documentationUrl }: { provider: ProviderInfo;
             className="inline-flex items-center gap-1 text-primary hover:underline"
           >
             <BookOpen className="h-3 w-3" aria-hidden />
-            API documentation
+            {strings.pluginCard.apiDocumentation}
             <ExternalLink className="h-3 w-3" aria-hidden />
           </a>
         ) : null}
@@ -149,15 +156,17 @@ function SecretRow({ plugin, secretName }: { plugin: Plugin; secretName: string 
     onSuccess: (response) => {
       setValue('');
       toast.success(
-        `${spec?.label ?? secretName} saved`,
-        response.details?.hint ? `Ends with ${response.details.hint}` : undefined,
+        fill(strings.pluginCard.labelSaved, { label: spec?.label ?? secretName }),
+        response.details?.hint
+          ? fill(strings.pluginCard.endsWithHint, { hint: response.details.hint })
+          : undefined,
       );
       invalidatePluginQueries(queryClient);
     },
     onError: (error) => {
       toast.error(
-        'The credential was refused',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.pluginCard.theCredentialWasRefused,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -165,13 +174,13 @@ function SecretRow({ plugin, secretName }: { plugin: Plugin; secretName: string 
   const deleteMutation = useMutation({
     mutationFn: () => adminApi.deleteSecret(plugin.name, secretName),
     onSuccess: () => {
-      toast.success(`${spec?.label ?? secretName} deleted`);
+      toast.success(fill(strings.pluginCard.labelDeleted, { label: spec?.label ?? secretName }));
       invalidatePluginQueries(queryClient);
     },
     onError: (error) => {
       toast.error(
-        'The credential could not be deleted',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.pluginCard.theCredentialCouldNotBeDeleted,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -182,19 +191,23 @@ function SecretRow({ plugin, secretName }: { plugin: Plugin; secretName: string 
         <span className="flex items-center gap-2 text-sm font-medium">
           <KeyRound className="h-3.5 w-3.5 text-muted" aria-hidden />
           {spec?.label ?? secretName}
-          {spec?.required ? <Badge tone="warning">Required</Badge> : <Badge>Optional</Badge>}
+          {spec?.required ? (
+            <Badge tone="warning">{strings.pluginCard.required}</Badge>
+          ) : (
+            <Badge>{strings.pluginCard.optional}</Badge>
+          )}
           {spec?.user_overridable ? (
-            <Badge tone="info" title="An analyst may replace this with their own, in Settings">
-              Analysts may override
+            <Badge tone="info" title={strings.pluginCard.anAnalystMayReplaceThisWithTheirOwn}>
+              {strings.pluginCard.analystsMayOverride}
             </Badge>
           ) : null}
         </span>
         {hint ? (
-          <Badge tone="success" title="Only the last four characters are ever returned">
-            Configured ••••{hint}
+          <Badge tone="success" title={strings.pluginCard.onlyTheLastFourCharactersAreEver}>
+            {fill(strings.pluginCard.configuredHint, { hint })}
           </Badge>
         ) : (
-          <Badge tone="neutral">Not configured</Badge>
+          <Badge tone="neutral">{strings.pluginCard.notConfigured}</Badge>
         )}
       </div>
 
@@ -212,8 +225,8 @@ function SecretRow({ plugin, secretName }: { plugin: Plugin; secretName: string 
             spellCheck={false}
             placeholder={
               hint
-                ? 'Enter a new value to replace it'
-                : spec?.placeholder || 'Paste the credential'
+                ? strings.pluginCard.enterANewValueToReplaceIt
+                : spec?.placeholder || strings.pluginCard.pasteTheCredential
             }
             value={value}
             onChange={(event) => setValue(event.target.value)}
@@ -227,7 +240,7 @@ function SecretRow({ plugin, secretName }: { plugin: Plugin; secretName: string 
           onClick={() => saveMutation.mutate()}
           icon={<Save className="h-4 w-4" aria-hidden />}
         >
-          Save
+          {strings.common.save}
         </Button>
         {hint ? (
           <Button
@@ -236,14 +249,20 @@ function SecretRow({ plugin, secretName }: { plugin: Plugin; secretName: string 
             onClick={() => {
               if (
                 window.confirm(
-                  `Delete the ${spec?.label ?? secretName} of ${plugin.label}? The plugin will be disabled if this credential is required.`,
+                  fill(strings.pluginCard.deleteTheLabelOfLabel2ThePluginWill, {
+                    label: spec?.label ?? secretName,
+                    label2: plugin.label,
+                  }),
                 )
               ) {
                 deleteMutation.mutate();
               }
             }}
             icon={<Trash2 className="h-4 w-4" aria-hidden />}
-            aria-label={`Delete the ${spec?.label ?? secretName} of ${plugin.label}`}
+            aria-label={fill(strings.pluginCard.deleteTheLabelOfLabel2, {
+              label: spec?.label ?? secretName,
+              label2: plugin.label,
+            })}
           />
         ) : null}
       </div>
@@ -263,13 +282,13 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
     mutationFn: (patch: Parameters<typeof adminApi.patchPlugin>[1]) =>
       adminApi.patchPlugin(plugin.name, patch),
     onSuccess: () => {
-      toast.success(`${plugin.label} updated`);
+      toast.success(fill(strings.pluginCard.labelUpdated, { label: plugin.label }));
       invalidatePluginQueries(queryClient);
     },
     onError: (error) => {
       toast.error(
-        `${plugin.label} could not be updated`,
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        fill(strings.pluginCard.labelCouldNotBeUpdated, { label: plugin.label }),
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -277,14 +296,22 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
   const healthMutation = useMutation({
     mutationFn: () => adminApi.healthcheck(plugin.name),
     onSuccess: (result) => {
-      if (result.healthy) toast.success(`${plugin.label} is reachable`, result.detail);
-      else toast.error(`${plugin.label} is not reachable`, result.detail);
+      if (result.healthy)
+        toast.success(
+          fill(strings.pluginCard.labelIsReachable, { label: plugin.label }),
+          result.detail,
+        );
+      else
+        toast.error(
+          fill(strings.pluginCard.labelIsNotReachable, { label: plugin.label }),
+          result.detail,
+        );
       invalidatePluginQueries(queryClient);
     },
     onError: (error) => {
       toast.error(
-        'The health probe failed',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.pluginCard.theHealthProbeFailed,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       );
     },
   });
@@ -302,39 +329,71 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold">{plugin.label}</h3>
-            <Badge tone={TYPE_TONE[plugin.plugin_type]} title={TYPE_EXPLANATION[plugin.plugin_type]}>
+            <Badge
+              tone={TYPE_TONE[plugin.plugin_type]}
+              title={TYPE_EXPLANATION[plugin.plugin_type]}
+            >
               {plugin.plugin_type}
             </Badge>
             {plugin.maturity === 'alpha' ? (
-              <Badge tone="warning" title="Alpha: tested against mocks only, not yet against the live provider">
-                Alpha
+              <Badge tone="warning" title={strings.pluginCard.alphaTestedAgainstMocksOnlyNotYet}>
+                {strings.pluginCard.alpha}
               </Badge>
             ) : null}
-            {plugin.free_tier ? <Badge tone="success">Free tier</Badge> : null}
-            {plugin.tlp_override && TLP_LEVELS.indexOf(plugin.tlp_override) > TLP_LEVELS.indexOf(plugin.max_tlp) ? (
+            {plugin.free_tier ? <Badge tone="success">{strings.pluginCard.freeTier}</Badge> : null}
+            {plugin.investigation?.interaction ? (
+              <Badge
+                tone={plugin.investigation.interaction === 'active' ? 'danger' : 'neutral'}
+                title={fill(strings.pluginCard.investigationsGraphScanner, {
+                  interaction: plugin.investigation.interaction,
+                  reason: plugin.investigation.reason,
+                })}
+              >
+                {fill(
+                  plugin.investigation.conditional
+                    ? strings.pluginCard.graphInteractionOption
+                    : strings.pluginCard.graphInteraction,
+                  { interaction: plugin.investigation.interaction },
+                )}
+              </Badge>
+            ) : plugin.investigation ? (
+              <Badge tone="neutral" title={plugin.investigation.reason}>
+                {strings.pluginCard.notAGraphScanner}
+              </Badge>
+            ) : null}
+            {plugin.tlp_override &&
+            TLP_LEVELS.indexOf(plugin.tlp_override) > TLP_LEVELS.indexOf(plugin.max_tlp) ? (
               <Badge
                 tone="warning"
-                title={`Raised above what the plugin declares (TLP:${plugin.max_tlp.toUpperCase()}): more sensitive jobs may reach its provider.`}
+                title={fill(strings.pluginCard.raisedAboveWhatThePluginDeclaresTlp, {
+                  maxtlp: plugin.max_tlp.toUpperCase(),
+                })}
               >
-                Raised above its declared level
+                {strings.pluginCard.raisedAboveItsDeclaredLevel}
               </Badge>
             ) : null}
             {plugin.is_custom ? (
-              <Badge tone="primary" title="Provided by an installed plugin package">
-                custom v{plugin.plugin_version}
+              <Badge tone="primary" title={strings.pluginCard.providedByAnInstalledPluginPackage}>
+                {fill(strings.pluginCard.customVPluginversion, {
+                  pluginversion: plugin.plugin_version,
+                })}
               </Badge>
             ) : null}
             {plugin.enabled ? (
-              <Badge tone="success">Enabled</Badge>
+              <Badge tone="success">{strings.common.enabled}</Badge>
             ) : (
-              <Badge tone="neutral">Disabled</Badge>
+              <Badge tone="neutral">{strings.common.disabled}</Badge>
             )}
             {plugin.missing_secrets.length > 0 ? (
-              <Badge tone="warning">Missing: {plugin.missing_secrets.join(', ')}</Badge>
+              <Badge tone="warning">
+                {fill(strings.pluginCard.missingMissingsecrets, {
+                  missingsecrets: plugin.missing_secrets.join(', '),
+                })}
+              </Badge>
             ) : null}
             {plugin.health_ok === false ? (
               <Badge tone="danger" title={plugin.health_detail ?? undefined}>
-                Unreachable
+                {strings.pluginCard.unreachable}
               </Badge>
             ) : null}
           </div>
@@ -344,25 +403,41 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
 
           <p className="mt-1 break-words text-xs text-muted">
             {plugin.supported_types.length > 0
-              ? `Supports: ${plugin.supported_types.join(', ')}`
-              : 'Applies to every observable type'}
-            {` · Declared up to TLP:${plugin.max_tlp.toUpperCase()}`}
+              ? fill(strings.pluginCard.supportsSupportedtypes, {
+                  supportedtypes: plugin.supported_types.join(', '),
+                })
+              : strings.pluginCard.appliesToEveryObservableType}
+            {fill(strings.pluginCard.declaredUpToTlpMaxtlp, {
+              maxtlp: plugin.max_tlp.toUpperCase(),
+            })}
             {plugin.run_on_verdicts && plugin.run_on_verdicts.length > 0
-              ? ` · Only on: ${plugin.run_on_verdicts.join(', ')}`
+              ? fill(strings.pluginCard.onlyOnRunonverdicts, {
+                  runonverdicts: plugin.run_on_verdicts.join(', '),
+                })
               : null}
-            {plugin.child_playbook ? ` · Children run “${plugin.child_playbook}”` : null}
+            {plugin.child_playbook
+              ? fill(strings.pluginCard.childrenRunChildplaybook, {
+                  childplaybook: plugin.child_playbook,
+                })
+              : null}
             {plugin.provider?.name ? ` · ${plugin.provider.name}` : null}
           </p>
 
           {plugin.health_checked_at ? (
             <p className="mt-1 break-words text-xs text-muted">
-              Last probe {formatDateTime(plugin.health_checked_at)}
+              {fill(strings.pluginCard.lastProbeHealthcheckedat, {
+                healthcheckedat: formatDateTime(plugin.health_checked_at),
+              })}
+
               {plugin.health_detail ? `: ${plugin.health_detail}` : null}
             </p>
           ) : null}
           {plugin.updated_by ? (
             <p className="mt-1 break-words text-xs text-muted">
-              Last change by {plugin.updated_by} on {formatDateTime(plugin.updated_at)}
+              {fill(strings.pluginCard.lastChangeByUpdatedbyOnUpdatedat, {
+                updatedby: plugin.updated_by,
+                updatedat: formatDateTime(plugin.updated_at),
+              })}
             </p>
           ) : null}
         </div>
@@ -376,7 +451,7 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
               disabled={patchMutation.isPending || plugin.missing_secrets.length > 0}
               onChange={(event) => patchMutation.mutate({ enabled: event.target.checked })}
             />
-            Enabled
+            {strings.common.enabled}
           </label>
           <Button
             variant="ghost"
@@ -384,12 +459,18 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
             loading={healthMutation.isPending}
             onClick={() => healthMutation.mutate()}
             icon={<HeartPulse className="h-4 w-4" aria-hidden />}
-            aria-label={`Probe whether ${plugin.label} is reachable`}
+            aria-label={fill(strings.pluginCard.probeWhetherLabelIsReachable, {
+              label: plugin.label,
+            })}
           >
-            Probe
+            {strings.pluginCard.probe}
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => setExpanded((previous) => !previous)}>
-            {expanded ? 'Hide settings' : 'Settings'}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setExpanded((previous) => !previous)}
+          >
+            {expanded ? strings.pluginCard.hideSettings : strings.common.settings}
           </Button>
         </div>
       </header>
@@ -398,20 +479,21 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
         <div className="p-4">
           <ProviderBlock provider={plugin.provider} documentationUrl={plugin.documentation_url} />
 
-          <h4 className="field-label">Sharing level (TLP)</h4>
+          <h4 className="field-label">{strings.pluginCard.sharingLevelTlp}</h4>
           <div className="mb-4 flex flex-col gap-2 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <p className="text-sm">
-                This plugin runs on jobs up to{' '}
+                {strings.pluginCard.thisPluginRunsOnJobsUpTo}{' '}
                 <TlpBadge tlp={plugin.effective_tlp} className="px-2 py-0.5 text-xs" />
               </p>
               <p className="mt-1 text-xs text-muted">
-                Its declared maximum is TLP:{plugin.max_tlp.toUpperCase()}. A higher level sends
-                more sensitive jobs to its provider.
+                {fill(strings.pluginCard.itsDeclaredMaximumIsTlpMaxtlpAHigher, {
+                  maxtlp: plugin.max_tlp.toUpperCase(),
+                })}
               </p>
             </div>
             <Select
-              aria-label={`TLP level of ${plugin.label}`}
+              aria-label={fill(strings.pluginCard.tlpLevelOfLabel, { label: plugin.label })}
               className="h-9 w-full text-sm sm:w-56"
               value={plugin.tlp_override ?? 'default'}
               disabled={patchMutation.isPending}
@@ -419,10 +501,14 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
                 patchMutation.mutate({ tlp: event.target.value as Tlp | 'default' })
               }
             >
-              <option value="default">Default (TLP:{plugin.max_tlp.toUpperCase()})</option>
+              <option value="default">
+                {fill(strings.pluginCard.defaultTlpMaxtlp, {
+                  maxtlp: plugin.max_tlp.toUpperCase(),
+                })}
+              </option>
               {TLP_LEVELS.map((level) => (
                 <option key={level} value={level}>
-                  TLP:{level.toUpperCase()}
+                  {fill(strings.pluginCard.tlpLevel, { level: level.toUpperCase() })}
                 </option>
               ))}
             </Select>
@@ -430,20 +516,20 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
 
           {plugin.secrets.length > 0 ? (
             <>
-              <h4 className="field-label">Credentials</h4>
+              <h4 className="field-label">{strings.pluginCard.credentials}</h4>
               {plugin.secrets.map((spec) => (
                 <SecretRow key={spec.name} plugin={plugin} secretName={spec.name} />
               ))}
             </>
           ) : (
             <p className="mb-4 text-xs text-muted">
-              This plugin needs no credential; enabling it is enough.
+              {strings.pluginCard.thisPluginNeedsNoCredentialEnabling}
             </p>
           )}
 
-          <h4 className="field-label mt-4">Limits</h4>
+          <h4 className="field-label mt-4">{strings.pluginCard.limits}</h4>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Timeout (seconds)" htmlFor={`${plugin.name}-timeout`}>
+            <Field label={strings.pluginCard.timeoutSeconds} htmlFor={`${plugin.name}-timeout`}>
               <Input
                 id={`${plugin.name}-timeout`}
                 type="number"
@@ -455,9 +541,9 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
             </Field>
             {showsCache ? (
               <Field
-                label="Cache lifetime (seconds)"
+                label={strings.pluginCard.cacheLifetimeSeconds}
                 htmlFor={`${plugin.name}-cache`}
-                hint="0 disables the cache for this source and spends a quota on every job."
+                hint={strings.pluginCard.n0DisablesTheCacheForThisSourceAnd}
               >
                 <Input
                   id={`${plugin.name}-cache`}
@@ -473,12 +559,12 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
 
           {optionEntries.length > 0 ? (
             <>
-              <h4 className="field-label mt-2">Options</h4>
+              <h4 className="field-label mt-2">{strings.pluginCard.options}</h4>
               {optionEntries.map(([key, spec]) => {
                 const current = options[key] ?? spec.default;
                 const inputId = `${plugin.name}-option-${key}`;
                 const label = spec.user_overridable
-                  ? `${spec.label ?? key} (analysts may override)`
+                  ? fill(strings.pluginCard.labelAnalystsMayOverride, { label: spec.label ?? key })
                   : (spec.label ?? key);
                 if (spec.type === 'boolean') {
                   return (
@@ -550,7 +636,7 @@ export function PluginCard({ plugin }: { plugin: Plugin }) {
               }
               icon={<Save className="h-4 w-4" aria-hidden />}
             >
-              Save settings
+              {strings.pluginCard.saveSettings}
             </Button>
           </div>
         </div>

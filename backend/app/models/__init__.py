@@ -1,9 +1,21 @@
 """ORM models for XenoProxy."""
 
-from app.models.audit import AuditEvent
+from app.models.audit import AuditEvent, AuditHead
 from app.models.capture import Capture
 from app.models.conversation import Conversation, Message
 from app.models.group import Group, user_groups
+from app.models.investigation import (
+    Investigation,
+    InvestigationEdge,
+    InvestigationFlow,
+    InvestigationFlowRun,
+    InvestigationKind,
+    InvestigationNode,
+    InvestigationNote,
+    InvestigationScan,
+    InvestigationTask,
+    InvestigationTemplate,
+)
 from app.models.job import Job, PluginReport
 from app.models.playbook import Playbook
 from app.models.plugin_config import (
@@ -20,10 +32,21 @@ from app.models.user import ApiKey, MfaRecoveryCode, Session, User
 __all__ = [
     "ApiKey",
     "AuditEvent",
+    "AuditHead",
     "Capture",
     "Conversation",
     "Group",
     "InstanceSetting",
+    "Investigation",
+    "InvestigationEdge",
+    "InvestigationFlow",
+    "InvestigationFlowRun",
+    "InvestigationKind",
+    "InvestigationNode",
+    "InvestigationNote",
+    "InvestigationScan",
+    "InvestigationTask",
+    "InvestigationTemplate",
     "Job",
     "Message",
     "MfaRecoveryCode",

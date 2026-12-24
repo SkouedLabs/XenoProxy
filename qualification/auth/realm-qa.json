@@ -1,0 +1,183 @@
+{
+  "realm": "qa",
+  "enabled": true,
+  "sslRequired": "all",
+  "accessTokenLifespan": 120,
+  "bruteForceProtected": false,
+  "groups": [
+    {
+      "name": "qa-admins"
+    },
+    {
+      "name": "qa-users"
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "qa-app",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${QA_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "https://proxy:8443/api/v1/auth/oidc/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "qa-other",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${QA_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "https://proxy:8443/api/v1/auth/oidc/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "qa.admin",
+      "enabled": true,
+      "email": "qa.admin@qa.example.com",
+      "emailVerified": true,
+      "firstName": "QA",
+      "lastName": "qa.admin",
+      "groups": [
+        "/qa-admins"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${QA_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "qa.user1",
+      "enabled": true,
+      "email": "qa.user1@qa.example.com",
+      "emailVerified": true,
+      "firstName": "QA",
+      "lastName": "qa.user1",
+      "groups": [
+        "/qa-users"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${QA_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "qa.user2",
+      "enabled": true,
+      "email": "qa.user2@qa.example.com",
+      "emailVerified": true,
+      "firstName": "QA",
+      "lastName": "qa.user2",
+      "groups": [
+        "/qa-users"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${QA_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "qa.nogroup",
+      "enabled": true,
+      "email": "qa.nogroup@qa.example.com",
+      "emailVerified": true,
+      "firstName": "QA",
+      "lastName": "qa.nogroup",
+      "groups": [],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${QA_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "qa.disabled",
+      "enabled": false,
+      "email": "qa.disabled@qa.example.com",
+      "emailVerified": true,
+      "firstName": "QA",
+      "lastName": "qa.disabled",
+      "groups": [
+        "/qa-users"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${QA_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@qa.example.com",
+      "emailVerified": true,
+      "firstName": "QA",
+      "lastName": "admin",
+      "groups": [
+        "/qa-users"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${QA_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

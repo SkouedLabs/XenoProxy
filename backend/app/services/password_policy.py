@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from app.core.errors import ValidationFailedError
 
 MIN_LENGTH = 12
 MAX_LENGTH = 128
+
+# "password123456" is on no list, yet it is among the first guesses made from one.
+MAX_PADDING = 8
+_PADDING = re.compile(r"^[\W\d_]+|[\W\d_]+$")
 
 _BREACHED_LIST = Path(__file__).with_name("breached_passwords.txt")
 _cache: frozenset[str] | None = None
@@ -29,6 +34,12 @@ def _breached() -> frozenset[str]:
     return _cache
 
 
+def _is_padded_common(lowered: str) -> bool:
+    """Whether a common word carries only a short run of digits and symbols around it."""
+    core = _PADDING.sub("", lowered)
+    return core in _breached() and len(lowered) - len(core) <= MAX_PADDING
+
+
 def assert_acceptable(password: str, *, username: str | None = None) -> None:
     """Raise ValidationFailedError when a password must be refused."""
     if len(password) < MIN_LENGTH:
@@ -36,7 +47,7 @@ def assert_acceptable(password: str, *, username: str | None = None) -> None:
     if len(password) > MAX_LENGTH:
         raise ValidationFailedError(f"The password must be at most {MAX_LENGTH} characters long.")
     lowered = password.lower()
-    if lowered in _breached():
+    if lowered in _breached() or _is_padded_common(lowered):
         raise ValidationFailedError(
             "This password appears in public breach and common-password lists."
         )

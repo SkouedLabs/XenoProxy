@@ -128,7 +128,9 @@ def image_metadata(payload: bytes) -> dict[str, bool]:
     }
 
 
-def _indicators(kind: str, payload: bytes, pe: dict[str, Any] | None, pdf: dict[str, Any] | None):
+def _indicators(
+    kind: str, payload: bytes, pe: dict[str, Any] | None, pdf: dict[str, Any] | None
+) -> list[str]:
     found: list[str] = []
     if kind in _BINARY_KINDS and shannon_entropy(payload) > _PACKED_FILE_ENTROPY:
         found.append("high-entropy")

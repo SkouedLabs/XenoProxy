@@ -6,6 +6,7 @@
  */
 
 import { ChevronDown } from 'lucide-react';
+import { fill, rich, strings } from '@/lib/i18n';
 
 interface Endpoint {
   method: 'GET' | 'POST';
@@ -34,7 +35,7 @@ const ENDPOINTS: Endpoint[] = [
   {
     method: 'GET',
     path: '/api/v1/public/quota',
-    summary: 'Submissions left for your address in the current window. Spends nothing.',
+    summary: strings.publicApiDoc.submissionsLeftForYourAddressInThe,
     response: `{
   "limit": 10,
   "remaining": 9,
@@ -42,49 +43,42 @@ const ENDPOINTS: Endpoint[] = [
   "reset_seconds": 3412
 }`,
     codes: [
-      ['200', 'The allowance of the calling address.'],
-      ['403', 'Your address is not allowed to use public submission.'],
-      ['404', 'Public submission is turned off on this instance.'],
+      ['200', strings.publicApiDoc.theAllowanceOfTheCallingAddress],
+      ['403', strings.publicApiDoc.yourAddressIsNotAllowedToUsePublic],
+      ['404', strings.publicApiDoc.publicSubmissionIsTurnedOffOnThis],
     ],
   },
   {
     method: 'POST',
     path: '/api/v1/public/submissions',
-    summary:
-      'Submit an IP address, a domain, a URL or a file hash. The analysis runs in the background.',
+    summary: strings.publicApiDoc.submitAnIpAddressADomainAUrlOrAFile,
     request: `{ "value": "example.com" }`,
     response: SUBMISSION,
     codes: [
-      ['201', 'Accepted. Keep the id: it is the only key to the result.'],
-      ['403', 'Your address is not allowed to use public submission.'],
-      ['404', 'Public submission is turned off on this instance.'],
-      ['422', 'Empty value, more than 2048 characters, or a private address.'],
-      ['429', 'The hourly allowance is used. Retry after the Retry-After delay.'],
+      ['201', strings.publicApiDoc.acceptedKeepTheIdItIsTheOnlyKeyToThe],
+      ['403', strings.publicApiDoc.yourAddressIsNotAllowedToUsePublic],
+      ['404', strings.publicApiDoc.publicSubmissionIsTurnedOffOnThis],
+      ['422', strings.publicApiDoc.emptyValueMoreThan2048CharactersOrA],
+      ['429', strings.publicApiDoc.theHourlyAllowanceIsUsedRetryAfter],
     ],
   },
   {
     method: 'GET',
     path: '/api/v1/public/submissions/{id}',
-    summary: 'Read the result. Poll it until status is no longer PENDING or RUNNING.',
+    summary: strings.publicApiDoc.readTheResultPollItUntilStatusIsNo,
     response: SUBMISSION,
     codes: [
-      ['200', 'The current view of the submission.'],
-      ['404', 'Unknown id, or not a public submission.'],
+      ['200', strings.publicApiDoc.theCurrentViewOfTheSubmission],
+      ['404', strings.publicApiDoc.unknownIdOrNotAPublicSubmission],
     ],
   },
 ];
 
 const FIELDS: Array<[string, string]> = [
-  [
-    'status',
-    'PENDING, RUNNING, SUCCESS, PARTIAL_FAILURE, FAILED or KILLED. Final once it is none of the first two.',
-  ],
-  [
-    'verdict',
-    'clean, suspicious, malicious or unknown. unknown means no source gave an opinion, not that it is safe.',
-  ],
-  ['type', 'ip, domain, url, hash, phone, crypto or generic, detected from the value.'],
-  ['sources', 'One entry per analyzer: its own status and verdict.'],
+  ['status', strings.publicApiDoc.pendingRunningSuccessPartialFailure],
+  ['verdict', strings.publicApiDoc.cleanSuspiciousMaliciousOrUnknown],
+  ['type', strings.publicApiDoc.ipDomainUrlHashPhoneCryptoOrGeneric],
+  ['sources', strings.publicApiDoc.oneEntryPerAnalyzerItsOwnStatusAnd],
 ];
 
 function curlExample(origin: string): string {
@@ -142,10 +136,10 @@ export function PublicApiDoc({ limit, windowSeconds }: { limit?: number; windowS
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 focus-visible:shadow-focus focus-visible:outline-none">
           <span>
             <h2 id="public-api" className="text-sm font-medium">
-              Use it from a script
+              {strings.publicApiDoc.useItFromAScript}
             </h2>
             <span className="text-xs text-muted">
-              Public API: no account, no token, three routes.
+              {strings.publicApiDoc.publicApiNoAccountNoTokenThreeRoutes}
             </span>
           </span>
           <ChevronDown
@@ -156,32 +150,31 @@ export function PublicApiDoc({ limit, windowSeconds }: { limit?: number; windowS
 
         <div className="space-y-6 border-t border-border px-4 py-4 text-sm">
           <div className="space-y-2">
-            <p className="text-muted">
-              The page above uses the same API. Nothing needs signing in. Send JSON, read JSON.
-            </p>
+            <p className="text-muted">{strings.publicApiDoc.thePageAboveUsesTheSameApiNothing}</p>
             <ul className="list-disc space-y-1 pl-5 text-muted">
               <li>
-                Base URL: <code className="font-mono text-text">{origin}/api/v1/public</code>
+                {rich(strings.publicApiDoc.baseUrlCode, {
+                  code: <code className="font-mono text-text">{origin}/api/v1/public</code>,
+                })}
               </li>
               <li>
-                Allowance:{' '}
+                {strings.publicApiDoc.allowance}{' '}
                 {limit && hours ? (
                   <>
-                    {limit} submissions per {hours === 1 ? 'hour' : `${hours} hours`} for each
-                    address. Reads and the quota route are free.
+                    {fill(strings.publicApiDoc.limitSubmissionsPerValueForEach, {
+                      limit,
+                      value:
+                        hours === 1
+                          ? strings.publicApiDoc.hour
+                          : fill(strings.publicApiDoc.hoursHours, { hours }),
+                    })}
                   </>
                 ) : (
-                  <>per address and per hour. Reads and the quota route are free.</>
+                  <>{strings.publicApiDoc.perAddressAndPerHourReadsAndTheQuota}</>
                 )}
               </li>
-              <li>
-                Every submission runs the same fixed set of public sources at TLP:CLEAR. You cannot
-                pick sources, a playbook or a TLP level, and private addresses are refused.
-              </li>
-              <li>
-                Files are not accepted here: submit the hash. The id is random and is the only key
-                to a result, so share it only with whoever should see it.
-              </li>
+              <li>{strings.publicApiDoc.everySubmissionRunsTheSameFixedSetOf}</li>
+              <li>{strings.publicApiDoc.filesAreNotAcceptedHereSubmitTheHash}</li>
             </ul>
           </div>
 
@@ -194,11 +187,13 @@ export function PublicApiDoc({ limit, windowSeconds }: { limit?: number; windowS
               <p className="text-muted">{endpoint.summary}</p>
               {endpoint.request ? (
                 <>
-                  <p className="text-xs font-medium text-muted">Request body</p>
+                  <p className="text-xs font-medium text-muted">
+                    {strings.publicApiDoc.requestBody}
+                  </p>
                   <Code>{endpoint.request}</Code>
                 </>
               ) : null}
-              <p className="text-xs font-medium text-muted">Response</p>
+              <p className="text-xs font-medium text-muted">{strings.publicApiDoc.response}</p>
               <Code>{endpoint.response}</Code>
               <table className="w-full text-xs">
                 <tbody className="divide-y divide-border">
@@ -214,7 +209,7 @@ export function PublicApiDoc({ limit, windowSeconds }: { limit?: number; windowS
           ))}
 
           <div className="space-y-2">
-            <p className="text-xs font-medium text-muted">Result fields</p>
+            <p className="text-xs font-medium text-muted">{strings.publicApiDoc.resultFields}</p>
             <dl className="space-y-1.5 text-xs">
               {FIELDS.map(([name, meaning]) => (
                 <div key={name} className="flex gap-3">
@@ -226,9 +221,11 @@ export function PublicApiDoc({ limit, windowSeconds }: { limit?: number; windowS
           </div>
 
           <div className="space-y-2">
-            <p className="text-xs font-medium text-muted">Example with curl</p>
+            <p className="text-xs font-medium text-muted">{strings.publicApiDoc.exampleWithCurl}</p>
             <Code>{curlExample(origin)}</Code>
-            <p className="text-xs font-medium text-muted">Example with Python</p>
+            <p className="text-xs font-medium text-muted">
+              {strings.publicApiDoc.exampleWithPython}
+            </p>
             <Code>{pythonExample(origin)}</Code>
           </div>
         </div>

@@ -15,7 +15,9 @@ import { PageHeader } from '@/app/AppShell';
 import { Badge, Button, Card, ErrorBanner, Input, Select, Skeleton, Toggle } from '@/components/ui';
 import { VERDICT_FILL } from '@/components/ui/verdict';
 import { useToast } from '@/components/ui/Toast';
+import { useUnsavedChanges } from '@/lib/useUnsavedChanges';
 import { ApiError } from '@/lib/api-client';
+import { fill, rich, strings } from '@/lib/i18n';
 import type {
   Verdict,
   XenoReferenceList,
@@ -62,10 +64,10 @@ const DEFAULTS: XenoScoreSettings = {
 };
 
 const BAND_LABEL: Record<Verdict, string> = {
-  unknown: 'Unknown',
-  clean: 'Clean',
-  suspicious: 'Suspicious',
-  malicious: 'Malicious',
+  unknown: strings.common.unknown,
+  clean: strings.common.clean,
+  suspicious: strings.common.suspicious,
+  malicious: strings.common.malicious,
 };
 const BAND_TEXT: Record<Verdict, string> = {
   unknown: 'text-muted',
@@ -102,17 +104,18 @@ function clamp(value: number, min: number, max: number): number {
 function problems(cfg: XenoScoreSettings): string[] {
   const found: string[] = [];
   if (cfg.strength_suspicious > cfg.strength_malicious) {
-    found.push('A Suspicious verdict cannot be stronger than a Malicious one.');
+    found.push(strings.xenoScorePage.aSuspiciousVerdictCannotBeStronger);
   }
   if (cfg.suspicious_from > cfg.malicious_from) {
-    found.push('The Suspicious band must start at or below the Malicious band.');
+    found.push(strings.xenoScorePage.theSuspiciousBandMustStartAtOrBelow);
   }
   for (const name of Object.keys(cfg.reliability)) {
-    if (!NAME.test(name)) found.push(`"${name}" is not a valid analyzer name.`);
+    if (!NAME.test(name))
+      found.push(fill(strings.xenoScorePage.nameIsNotAValidAnalyzerName, { name }));
   }
   for (const [kind, days] of Object.entries(cfg.half_life_days)) {
     if (days !== null && !(days > 0 && days <= 36500)) {
-      found.push(`The half-life of ${kind} must be between 0 and 36500 days.`);
+      found.push(fill(strings.xenoScorePage.theHalfLifeOfKindMustBeBetween0And, { kind }));
     }
   }
   for (const [label, list] of [
@@ -121,7 +124,7 @@ function problems(cfg: XenoScoreSettings): string[] {
   ] as const) {
     for (const entry of list) {
       if (!entry.value.trim() || /\s/.test(entry.value.trim())) {
-        found.push(`An entry of the ${label} must be one observable without spaces.`);
+        found.push(fill(strings.xenoScorePage.anEntryOfTheLabelMustBeOneObservable, { label }));
         break;
       }
     }
@@ -242,7 +245,10 @@ function BandBar({ cfg }: { cfg: XenoScoreSettings }) {
       <div
         className="flex h-3 w-full overflow-hidden rounded-pill border border-border"
         role="img"
-        aria-label={`Clean below ${suspicious}, Suspicious from ${suspicious}, Malicious from ${malicious}`}
+        aria-label={fill(strings.xenoScorePage.cleanBelowSuspiciousSuspiciousFrom, {
+          suspicious,
+          malicious,
+        })}
       >
         {segments.map((segment) => (
           <span
@@ -313,9 +319,9 @@ function ListEditor({
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-faint">
-                <th className="py-1.5 pr-3 font-medium">Observable</th>
-                <th className="w-32 py-1.5 pr-3 font-medium">Match</th>
-                <th className="w-28 py-1.5 pr-3 font-medium">Source</th>
+                <th className="py-1.5 pr-3 font-medium">{strings.common.observable}</th>
+                <th className="w-32 py-1.5 pr-3 font-medium">{strings.xenoScorePage.match}</th>
+                <th className="w-28 py-1.5 pr-3 font-medium">{strings.common.source}</th>
                 <th className="w-8" />
               </tr>
             </thead>
@@ -325,20 +331,22 @@ function ListEditor({
                   <td className="py-2 pr-3 font-mono text-xs">{entry.value}</td>
                   <td className="py-2 pr-3">
                     <Select
-                      aria-label={`Match mode of ${entry.value}`}
+                      aria-label={fill(strings.xenoScorePage.matchModeOfValue, {
+                        value: entry.value,
+                      })}
                       value={entry.match}
                       onChange={(event) =>
                         update(index, { match: event.target.value as 'exact' | 'subdomains' })
                       }
                       className="h-8"
                     >
-                      <option value="exact">Exact</option>
-                      <option value="subdomains">+ subdomains</option>
+                      <option value="exact">{strings.xenoScorePage.exact}</option>
+                      <option value="subdomains">{strings.xenoScorePage.subdomains}</option>
                     </Select>
                   </td>
                   <td className="py-2 pr-3">
                     <Input
-                      aria-label={`Source of ${entry.value}`}
+                      aria-label={fill(strings.xenoScorePage.sourceOfValue, { value: entry.value })}
                       value={entry.label}
                       maxLength={40}
                       onChange={(event) => update(index, { label: event.target.value })}
@@ -349,7 +357,7 @@ function ListEditor({
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label={`Remove ${entry.value}`}
+                      aria-label={fill(strings.xenoScorePage.removeValue, { value: entry.value })}
                       icon={<X className="h-3.5 w-3.5" aria-hidden />}
                       onClick={() => onChange(entries.filter((_, i) => i !== index))}
                     />
@@ -361,7 +369,7 @@ function ListEditor({
         </div>
       ) : (
         <p className="mb-4 rounded-lg border border-border px-4 py-5 text-center text-sm text-muted">
-          Nothing listed.
+          {strings.xenoScorePage.nothingListed}
         </p>
       )}
       <div className="flex gap-2">
@@ -371,8 +379,8 @@ function ListEditor({
           onKeyDown={(event) => {
             if (event.key === 'Enter') add();
           }}
-          placeholder="example.com, 198.51.100.7 or a hash"
-          aria-label={`Add to the ${title.toLowerCase()}`}
+          placeholder={strings.xenoScorePage.exampleCom198511007OrAHash}
+          aria-label={fill(strings.xenoScorePage.addToTheTitle, { title: title.toLowerCase() })}
           className="font-mono"
         />
         <Button
@@ -381,16 +389,18 @@ function ListEditor({
           onClick={add}
           disabled={value.trim() === ''}
         >
-          Add
+          {strings.common.add}
         </Button>
       </div>
       <details className="mt-3">
-        <summary className="cursor-pointer text-xs text-muted">Paste a list (one per line)</summary>
+        <summary className="cursor-pointer text-xs text-muted">
+          {strings.xenoScorePage.pasteAListOnePerLine}
+        </summary>
         <textarea
           value={bulk}
           onChange={(event) => setBulk(event.target.value)}
           rows={4}
-          aria-label={`Bulk add to the ${title.toLowerCase()}`}
+          aria-label={fill(strings.xenoScorePage.bulkAddToTheTitle, { title: title.toLowerCase() })}
           className="mt-2 w-full rounded-lg border border-border bg-surface p-2 font-mono text-xs"
         />
         <Button
@@ -400,7 +410,7 @@ function ListEditor({
           onClick={addBulk}
           disabled={bulk.trim() === ''}
         >
-          Add the lines
+          {strings.xenoScorePage.addTheLines}
         </Button>
       </details>
     </Card>
@@ -448,11 +458,18 @@ function ReferenceListsCard() {
       if (list.importing) {
         running.current.add(list.id);
       } else if (running.current.delete(list.id)) {
-        if (list.last_error) toast.error(`${list.label}: import failed`, list.last_error);
+        if (list.last_error)
+          toast.error(
+            fill(strings.xenoScorePage.labelImportFailed, { label: list.label }),
+            list.last_error,
+          );
         else
           toast.success(
-            'Reference list imported',
-            `${list.entries.toLocaleString()} entries in ${list.label}.`,
+            strings.xenoScorePage.referenceListImported,
+            fill(strings.xenoScorePage.entriesEntriesInLabel, {
+              entries: list.entries.toLocaleString(),
+              label: list.label,
+            }),
           );
         // The preview's matches may have changed with the new list.
         void queryClient.invalidateQueries({ queryKey: MATCH_KEY });
@@ -468,12 +485,15 @@ function ReferenceListsCard() {
       adminApi.importXenoScoreList(id, { file, top_n: top }),
     onSuccess: (data, vars) => {
       refresh(data);
-      toast.success('Import started', `Reading ${vars.file}; this page updates when it is done.`);
+      toast.success(
+        strings.xenoScorePage.importStarted,
+        fill(strings.xenoScorePage.readingFileThisPageUpdatesWhenItIs, { file: vars.file }),
+      );
     },
     onError: (error) =>
       toast.error(
-        'The import failed',
-        error instanceof ApiError ? error.message : 'Check the file and try again.',
+        strings.xenoScorePage.theImportFailed,
+        error instanceof ApiError ? error.message : strings.xenoScorePage.checkTheFileAndTryAgain,
       ),
   });
 
@@ -482,25 +502,30 @@ function ReferenceListsCard() {
     onSuccess: (data) => {
       refresh(data);
       void queryClient.invalidateQueries({ queryKey: MATCH_KEY });
-      toast.success('Reference list cleared', 'Its veto no longer applies.');
+      toast.success(
+        strings.xenoScorePage.referenceListCleared,
+        strings.xenoScorePage.itsVetoNoLongerApplies,
+      );
     },
     onError: (error) =>
       toast.error(
-        'The list could not be cleared',
+        strings.xenoScorePage.theListCouldNotBeCleared,
         error instanceof ApiError ? error.message : undefined,
       ),
   });
 
   return (
     <Card
-      title="Reference lists"
-      description="Trusted lists read from files on the server: place the vendor file in the import folder of the score lists volume, then import it here. The API downloads nothing. A list only vetoes when its switch above is on."
+      title={strings.xenoScorePage.referenceLists}
+      description={strings.xenoScorePage.trustedListsReadFromFilesOnTheServer}
     >
       {lists.isLoading && <Skeleton className="h-24" />}
       {lists.error && (
         <ErrorBanner
           message={
-            lists.error instanceof ApiError ? lists.error.message : 'The lists could not be read.'
+            lists.error instanceof ApiError
+              ? lists.error.message
+              : strings.xenoScorePage.theListsCouldNotBeRead
           }
           onRetry={() => void lists.refetch()}
         />
@@ -508,7 +533,9 @@ function ReferenceListsCard() {
       {lists.data && (
         <div className="space-y-4">
           {lists.data.import_files.length === 0 && (
-            <p className="text-sm text-muted">No file waiting in the import folder yet.</p>
+            <p className="text-sm text-muted">
+              {strings.xenoScorePage.noFileWaitingInTheImportFolderYet}
+            </p>
           )}
           {lists.data.lists.map((list) => {
             const file = files[list.id] ?? lists.data.import_files[0] ?? '';
@@ -517,9 +544,13 @@ function ReferenceListsCard() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{list.label}</span>
                   <Badge>
-                    {list.loaded ? `${list.entries.toLocaleString()} entries` : 'Not imported'}
+                    {list.loaded
+                      ? fill(strings.xenoScorePage.entriesEntries, {
+                          entries: list.entries.toLocaleString(),
+                        })
+                      : strings.xenoScorePage.notImported}
                   </Badge>
-                  {list.importing && <Badge>Importing…</Badge>}
+                  {list.importing && <Badge>{strings.xenoScorePage.importing}</Badge>}
                 </div>
                 <p className="mt-1 text-xs text-muted">{list.note}</p>
                 {list.last_error && !list.importing && (
@@ -529,13 +560,21 @@ function ReferenceListsCard() {
                 )}
                 {list.loaded && (
                   <p className="mt-1 text-xs text-muted">
-                    From {list.source}, imported {new Date(list.imported_at ?? '').toLocaleString()}
-                    {list.top_n !== null ? `, top ${list.top_n.toLocaleString()} ranks` : ''}.
+                    {strings.common.from} {list.source}
+                    {fill(strings.xenoScorePage.importedValueTopn, {
+                      value: new Date(list.imported_at ?? '').toLocaleString(),
+                      topn:
+                        list.top_n !== null
+                          ? fill(strings.xenoScorePage.topTopnRanks, {
+                              topn: list.top_n.toLocaleString(),
+                            })
+                          : '',
+                    })}
                   </p>
                 )}
                 <div className="mt-3 flex flex-wrap items-end gap-2">
                   <Select
-                    aria-label={`File for ${list.label}`}
+                    aria-label={fill(strings.xenoScorePage.fileForLabel, { label: list.label })}
                     value={file}
                     onChange={(event) => setFiles({ ...files, [list.id]: event.target.value })}
                     disabled={lists.data.import_files.length === 0}
@@ -548,7 +587,7 @@ function ReferenceListsCard() {
                   </Select>
                   {list.id === 'tranco' && (
                     <Input
-                      aria-label="Keep the top ranks"
+                      aria-label={strings.xenoScorePage.keepTheTopRanks}
                       type="number"
                       min={1}
                       max={1000000}
@@ -568,7 +607,7 @@ function ReferenceListsCard() {
                       })
                     }
                   >
-                    {list.loaded ? 'Re-import' : 'Import'}
+                    {list.loaded ? strings.xenoScorePage.reImport : strings.common.import}
                   </Button>
                   {list.loaded && (
                     <Button
@@ -576,7 +615,7 @@ function ReferenceListsCard() {
                       disabled={clear.isPending || list.importing}
                       onClick={() => clear.mutate(list.id)}
                     >
-                      Clear
+                      {strings.common.clear}
                     </Button>
                   )}
                 </div>
@@ -622,17 +661,21 @@ export function XenoScorePage() {
       settingsApi.saveSection(SECTION, values as unknown as Record<string, unknown>),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
-      toast.success('Xeno-Score settings saved', 'New results use them at once.');
+      toast.success(
+        strings.xenoScorePage.xenoScoreSettingsSaved,
+        strings.xenoScorePage.newResultsUseThemAtOnce,
+      );
     },
     onError: (error) =>
       toast.error(
-        'The Xeno-Score settings could not be saved',
-        error instanceof ApiError ? error.message : 'Unexpected failure.',
+        strings.xenoScorePage.theXenoScoreSettingsCouldNotBeSaved,
+        error instanceof ApiError ? error.message : strings.common.unexpectedFailure,
       ),
   });
 
   const cfg = draft ?? stored;
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(stored);
+  useUnsavedChanges(dirty);
   const issues = useMemo(() => problems(cfg), [cfg]);
 
   const rows = useMemo(() => {
@@ -663,7 +706,12 @@ export function XenoScorePage() {
   });
   const reference =
     referenceId !== null && typed !== '' && referenceMatch.data?.matched
-      ? `reference list (${referenceId === 'tranco' ? 'Tranco' : 'NSRL'}: ${referenceMatch.data.matched})`
+      ? fill(
+          referenceId === 'tranco'
+            ? strings.xenoScorePage.referenceListTrancoMatched
+            : strings.xenoScorePage.referenceListNsrlMatched,
+          { matched: referenceMatch.data.matched },
+        )
       : null;
 
   const preview = useMemo(() => simulate(cfg, sample, reference), [cfg, sample, reference]);
@@ -671,7 +719,10 @@ export function XenoScorePage() {
   if (settings.isLoading) {
     return (
       <div className="mx-auto max-w-5xl">
-        <PageHeader breadcrumb={['Home', 'Admin', 'Xeno-Score']} title="Xeno-Score" />
+        <PageHeader
+          breadcrumb={[strings.common.home, strings.common.admin, strings.common.xenoScore]}
+          title={strings.common.xenoScore}
+        />
         <Skeleton className="h-40" />
       </div>
     );
@@ -679,12 +730,15 @@ export function XenoScorePage() {
   if (settings.error || !settings.data) {
     return (
       <div className="mx-auto max-w-5xl">
-        <PageHeader breadcrumb={['Home', 'Admin', 'Xeno-Score']} title="Xeno-Score" />
+        <PageHeader
+          breadcrumb={[strings.common.home, strings.common.admin, strings.common.xenoScore]}
+          title={strings.common.xenoScore}
+        />
         <ErrorBanner
           message={
             settings.error instanceof ApiError
               ? settings.error.message
-              : 'The settings could not be loaded.'
+              : strings.xenoScorePage.theSettingsCouldNotBeLoaded
           }
           onRetry={() => void settings.refetch()}
         />
@@ -716,7 +770,10 @@ export function XenoScorePage() {
   const addSource = () => {
     const name = added.trim().toLowerCase();
     if (!NAME.test(name)) {
-      toast.error('Not a valid analyzer name', 'Use lowercase letters, digits, "_", "-" or ".".');
+      toast.error(
+        strings.xenoScorePage.notAValidAnalyzerName,
+        strings.xenoScorePage.useLowercaseLettersDigitsOr,
+      );
       return;
     }
     if (editing) {
@@ -741,16 +798,16 @@ export function XenoScorePage() {
   return (
     <div className="mx-auto max-w-5xl pb-24">
       <PageHeader
-        breadcrumb={['Home', 'Admin', 'Xeno-Score']}
-        title="Xeno-Score"
-        description="A malicious score (0-100, Noisy-OR over the analyzers that answered) and a confidence (how much of the expected coverage answered), with a full explanation. The job verdict itself stays the worst one any source reported; the score never changes it."
+        breadcrumb={[strings.common.home, strings.common.admin, strings.common.xenoScore]}
+        title={strings.common.xenoScore}
+        description={strings.xenoScorePage.aMaliciousScore0100NoisyOrOverThe}
         actions={
           <Button
             variant="secondary"
             icon={<RotateCcw className="h-4 w-4" aria-hidden />}
             onClick={() => setDraft(normalise(undefined))}
           >
-            Reset to defaults
+            {strings.xenoScorePage.resetToDefaults}
           </Button>
         }
       />
@@ -758,47 +815,50 @@ export function XenoScorePage() {
       {!cfg.enabled ? (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <p>The score is switched off: it is not computed or shown anywhere.</p>
+          <p>{strings.xenoScorePage.theScoreIsSwitchedOffItIsNotComputed}</p>
         </div>
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
-          <Card title="Display" description="Where an analyst sees the score.">
+          <Card
+            title={strings.xenoScorePage.display}
+            description={strings.xenoScorePage.whereAnAnalystSeesTheScore}
+          >
             <div className="space-y-4">
               <Toggle
                 checked={cfg.enabled}
                 onChange={(enabled) => patch({ enabled })}
-                label="Compute the Xeno-Score"
-                description="Off hides it everywhere."
+                label={strings.xenoScorePage.computeTheXenoScore}
+                description={strings.xenoScorePage.offHidesItEverywhere}
               />
               <Toggle
                 checked={cfg.show_in_results}
                 disabled={!cfg.enabled}
                 onChange={(show_in_results) => patch({ show_in_results })}
-                label="Show it on results"
-                description="The job page and the investigation recap."
+                label={strings.xenoScorePage.showItOnResults}
+                description={strings.xenoScorePage.theJobPageAndTheInvestigationRecap}
               />
               <Toggle
                 checked={cfg.show_in_exports}
                 disabled={!cfg.enabled}
                 onChange={(show_in_exports) => patch({ show_in_exports })}
-                label="Include it in exports"
-                description="The HTML report."
+                label={strings.xenoScorePage.includeItInExports}
+                description={strings.xenoScorePage.theHtmlReport}
               />
             </div>
           </Card>
 
           <Card
-            title="Bands"
-            description="Where the 0-100 malicious score reads as Clean, Suspicious or Malicious."
+            title={strings.xenoScorePage.bands}
+            description={strings.xenoScorePage.whereThe0100MaliciousScoreReadsAs}
           >
             <BandBar cfg={cfg} />
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
               <NumberField
                 id="suspicious-from"
-                label="Suspicious from"
-                hint="Below this: Clean."
+                label={strings.xenoScorePage.suspiciousFrom}
+                hint={strings.xenoScorePage.belowThisClean}
                 value={cfg.suspicious_from}
                 min={0}
                 max={100}
@@ -806,8 +866,8 @@ export function XenoScorePage() {
               />
               <NumberField
                 id="malicious-from"
-                label="Malicious from"
-                hint="At or above: Malicious."
+                label={strings.xenoScorePage.maliciousFrom}
+                hint={strings.xenoScorePage.atOrAboveMalicious}
                 value={cfg.malicious_from}
                 min={0}
                 max={100}
@@ -815,8 +875,8 @@ export function XenoScorePage() {
               />
               <NumberField
                 id="min-sources"
-                label="Minimum sources"
-                hint="Fewer sources with a verdict: Unknown (a veto ignores this)."
+                label={strings.xenoScorePage.minimumSources}
+                hint={strings.xenoScorePage.fewerSourcesWithAVerdictUnknownAVeto}
                 value={cfg.min_sources}
                 min={1}
                 max={50}
@@ -826,13 +886,13 @@ export function XenoScorePage() {
           </Card>
 
           <Card
-            title="Verdict strength"
-            description="The probability p an analyzer's verdict stands for in the Noisy-OR, S = 1 - Π(1 - p × w). A Clean verdict is worth zero: it raises the confidence instead. An Unknown verdict, or a failed analyzer, is left out."
+            title={strings.xenoScorePage.verdictStrength}
+            description={strings.xenoScorePage.theProbabilityPAnAnalyzersVerdict}
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <NumberField
                 id="strength-suspicious"
-                label="Suspicious (%)"
+                label={strings.xenoScorePage.suspicious}
                 value={cfg.strength_suspicious}
                 min={0}
                 max={100}
@@ -840,7 +900,7 @@ export function XenoScorePage() {
               />
               <NumberField
                 id="strength-malicious"
-                label="Malicious (%)"
+                label={strings.xenoScorePage.malicious}
                 value={cfg.strength_malicious}
                 min={0}
                 max={100}
@@ -850,8 +910,8 @@ export function XenoScorePage() {
           </Card>
 
           <Card
-            title="Time decay"
-            description="A source's weight halves every half-life, counted from its last observation (the provider's last-seen date, else when the analysis ran). Leave a type empty for no decay: a file hash names the same bytes for ever."
+            title={strings.xenoScorePage.timeDecay}
+            description={strings.xenoScorePage.aSourcesWeightHalvesEveryHalfLife}
           >
             <div className="grid gap-4 sm:grid-cols-4">
               {IOC_TYPES.map((kind) => (
@@ -866,26 +926,26 @@ export function XenoScorePage() {
                     max={36500}
                     step={0.5}
                     value={cfg.half_life_days[kind] ?? ''}
-                    placeholder="No decay"
+                    placeholder={strings.xenoScorePage.noDecay}
                     onChange={(event) => setHalfLife(kind, event.target.value)}
                     className="tabular"
                   />
-                  <p className="mt-1 text-xs text-faint">days</p>
+                  <p className="mt-1 text-xs text-faint">{strings.xenoScorePage.days}</p>
                 </div>
               ))}
             </div>
           </Card>
 
           <Card
-            title="Analyzer reliability"
-            description="The initial weight w of each analyzer, in percent, before time decay. Confidence compares the reliability that answered with the reliability expected. A reliability of 0 leaves the source out of both."
-            actions={<Badge>{counted} counted</Badge>}
+            title={strings.xenoScorePage.analyzerReliability}
+            description={strings.xenoScorePage.theInitialWeightWOfEachAnalyzerIn}
+            actions={<Badge>{fill(strings.xenoScorePage.countedCounted, { counted })}</Badge>}
           >
             <div className="mb-4 grid gap-4 sm:grid-cols-2">
               <NumberField
                 id="default-reliability"
-                label="Default reliability (%)"
-                hint="For any analyzer without its own value."
+                label={strings.xenoScorePage.defaultReliability}
+                hint={strings.xenoScorePage.forAnyAnalyzerWithoutItsOwnValue}
                 value={cfg.default_reliability}
                 min={0}
                 max={100}
@@ -894,22 +954,22 @@ export function XenoScorePage() {
               />
               <div>
                 <label htmlFor="edit-type" className="field-label">
-                  Editing the values for
+                  {strings.xenoScorePage.editingTheValuesFor}
                 </label>
                 <Select
                   id="edit-type"
                   value={editType}
                   onChange={(event) => setEditType(event.target.value)}
                 >
-                  <option value="all">All observable types</option>
+                  <option value="all">{strings.xenoScorePage.allObservableTypes}</option>
                   {IOC_TYPES.map((kind) => (
                     <option key={kind} value={kind}>
-                      Only {kind} (overrides)
+                      {fill(strings.xenoScorePage.onlyKindOverrides, { kind })}
                     </option>
                   ))}
                 </Select>
                 <p className="mt-1.5 text-xs text-faint">
-                  A per-type value wins over the general one.
+                  {strings.xenoScorePage.aPerTypeValueWinsOverTheGeneralOne}
                 </p>
               </div>
             </div>
@@ -922,33 +982,38 @@ export function XenoScorePage() {
               <Input
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
-                placeholder="Filter analyzers"
-                aria-label="Filter analyzers"
+                placeholder={strings.xenoScorePage.filterAnalyzers}
+                aria-label={strings.xenoScorePage.filterAnalyzers}
                 className="pl-9"
               />
             </div>
 
             {analyzers.error ? (
               <p className="mb-3 text-xs text-muted">
-                The analyzer list could not be loaded; only the values already set are shown. Add a
-                source by name below.
+                {strings.xenoScorePage.theAnalyzerListCouldNotBeLoadedOnly}
               </p>
             ) : null}
 
             {visible.length === 0 ? (
               <p className="rounded-lg border border-border px-4 py-6 text-center text-sm text-muted">
-                {analyzers.isLoading ? 'Loading analyzers…' : 'No analyzer matches this filter.'}
+                {analyzers.isLoading
+                  ? strings.xenoScorePage.loadingAnalyzers
+                  : strings.xenoScorePage.noAnalyzerMatchesThisFilter}
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full min-w-[36rem] text-sm">
                   <thead>
                     <tr className="text-left text-xs text-faint">
-                      <th className="py-1.5 pr-3 font-medium">Analyzer</th>
+                      <th className="py-1.5 pr-3 font-medium">{strings.common.analyzer}</th>
                       <th className="w-28 py-1.5 pr-3 font-medium">
-                        {editing ? `Reliability (${editType})` : 'Reliability'}
+                        {editing
+                          ? fill(strings.xenoScorePage.reliabilityEdittype, { editType })
+                          : strings.xenoScorePage.reliability}
                       </th>
-                      <th className="w-36 py-1.5 pr-3 font-medium">Try in preview</th>
+                      <th className="w-36 py-1.5 pr-3 font-medium">
+                        {strings.xenoScorePage.tryInPreview}
+                      </th>
                       <th className="w-8" />
                     </tr>
                   </thead>
@@ -968,11 +1033,11 @@ export function XenoScorePage() {
                             <span className="ml-2 font-mono text-xs text-muted">{row.name}</span>
                             {effective <= 0 ? (
                               <Badge tone="warning" className="ml-2">
-                                Excluded
+                                {strings.xenoScorePage.excluded}
                               </Badge>
                             ) : null}
                             {!editing && overridden ? (
-                              <Badge className="ml-2">Per-type values</Badge>
+                              <Badge className="ml-2">{strings.xenoScorePage.perTypeValues}</Badge>
                             ) : null}
                           </td>
                           <td className="py-2 pr-3">
@@ -983,14 +1048,18 @@ export function XenoScorePage() {
                               step={0.5}
                               value={own ?? ''}
                               placeholder={String(fallbackValue(row.name))}
-                              aria-label={`Reliability of ${row.name}`}
+                              aria-label={fill(strings.xenoScorePage.reliabilityOfName, {
+                                name: row.name,
+                              })}
                               onChange={(event) => setReliability(row.name, event.target.value)}
                               className="h-8 tabular"
                             />
                           </td>
                           <td className="py-2 pr-3">
                             <Select
-                              aria-label={`Sample verdict for ${row.name}`}
+                              aria-label={fill(strings.xenoScorePage.sampleVerdictForName, {
+                                name: row.name,
+                              })}
                               value={sample.answers[row.name] ?? ''}
                               onChange={(event) =>
                                 setSample({
@@ -1003,11 +1072,11 @@ export function XenoScorePage() {
                               }
                               className="h-8"
                             >
-                              <option value="">No answer</option>
-                              <option value="clean">Clean</option>
-                              <option value="suspicious">Suspicious</option>
-                              <option value="malicious">Malicious</option>
-                              <option value="unknown">Unknown</option>
+                              <option value="">{strings.xenoScorePage.noAnswer}</option>
+                              <option value="clean">{strings.common.clean}</option>
+                              <option value="suspicious">{strings.common.suspicious}</option>
+                              <option value="malicious">{strings.common.malicious}</option>
+                              <option value="unknown">{strings.common.unknown}</option>
                             </Select>
                           </td>
                           <td className="py-2 text-right">
@@ -1015,8 +1084,11 @@ export function XenoScorePage() {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                aria-label={`Use the fallback reliability for ${row.name}`}
-                                title="Use the fallback value"
+                                aria-label={fill(
+                                  strings.xenoScorePage.useTheFallbackReliabilityForName,
+                                  { name: row.name },
+                                )}
+                                title={strings.xenoScorePage.useTheFallbackValue}
                                 icon={<X className="h-3.5 w-3.5" aria-hidden />}
                                 onClick={() => setReliability(row.name, '')}
                               />
@@ -1037,8 +1109,8 @@ export function XenoScorePage() {
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') addSource();
                 }}
-                placeholder="Add an analyzer by name, e.g. my_custom_analyzer"
-                aria-label="Add an analyzer by name"
+                placeholder={strings.xenoScorePage.addAnAnalyzerByNameEGMyCustom}
+                aria-label={strings.xenoScorePage.addAnAnalyzerByName}
                 className="font-mono"
               />
               <Button
@@ -1047,47 +1119,47 @@ export function XenoScorePage() {
                 onClick={addSource}
                 disabled={added.trim() === ''}
               >
-                Add
+                {strings.common.add}
               </Button>
             </div>
           </Card>
 
           <Card
-            title="Vetoes"
-            description="Rules that force the score regardless of what the analyzers said. They change the score and its band, never the job verdict. A hard-block match wins over every other veto."
+            title={strings.xenoScorePage.vetoes}
+            description={strings.xenoScorePage.rulesThatForceTheScoreRegardlessOf}
           >
             <Toggle
               checked={cfg.apply_refexposer_veto}
               onChange={(apply_refexposer_veto) => patch({ apply_refexposer_veto })}
-              label="Honour RefExposer overrides"
-              description="An analyzer that reports an observable as whitelisted by a RefExposer override referential forces the score to 0."
+              label={strings.xenoScorePage.honourRefexposerOverrides}
+              description={strings.xenoScorePage.anAnalyzerThatReportsAnObservableAs}
             />
             <Toggle
               checked={cfg.tranco_veto}
               onChange={(tranco_veto) => patch({ tranco_veto })}
-              label="Honour the imported Tranco list"
-              description="A domain or URL whose exact host is in the top ranks of the imported Tranco list forces the score to 0. Needs the list imported below."
+              label={strings.xenoScorePage.honourTheImportedTrancoList}
+              description={strings.xenoScorePage.aDomainOrUrlWhoseExactHostIsInTheTop}
             />
             <Toggle
               checked={cfg.nsrl_veto}
               onChange={(nsrl_veto) => patch({ nsrl_veto })}
-              label="Honour the imported NSRL list"
-              description="A hash or file whose SHA-1 or MD5 is in the imported NSRL list forces the score to 0. Needs the list imported below."
+              label={strings.xenoScorePage.honourTheImportedNsrlList}
+              description={strings.xenoScorePage.aHashOrFileWhoseSha1OrMd5IsInThe}
             />
           </Card>
 
           <ReferenceListsCard />
 
           <ListEditor
-            title="Allowlist"
-            description="Observables trusted enough to force the score to 0 (for example Tranco domains, NSRL hashes, or your own infrastructure)."
+            title={strings.xenoScorePage.allowlist}
+            description={strings.xenoScorePage.observablesTrustedEnoughToForceThe}
             entries={cfg.allowlist}
             defaultLabel="internal"
             onChange={(allowlist) => patch({ allowlist })}
           />
           <ListEditor
-            title="Hard-block list"
-            description="Observables known to be bad (for example a CERT or C2 indicator) that force the score to 100."
+            title={strings.xenoScorePage.hardBlockList}
+            description={strings.xenoScorePage.observablesKnownToBeBadForExampleA}
             entries={cfg.hardlist}
             defaultLabel="internal"
             onChange={(hardlist) => patch({ hardlist })}
@@ -1096,13 +1168,13 @@ export function XenoScorePage() {
 
         <aside className="lg:sticky lg:top-4 lg:self-start">
           <Card
-            title="Preview"
-            description="Your draft applied to the sample verdicts picked in the reliability table."
+            title={strings.xenoScorePage.preview}
+            description={strings.xenoScorePage.yourDraftAppliedToTheSampleVerdicts}
           >
             <div className="mb-3 grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="sample-type" className="field-label">
-                  Type
+                  {strings.common.type}
                 </label>
                 <Select
                   id="sample-type"
@@ -1118,7 +1190,7 @@ export function XenoScorePage() {
               </div>
               <div>
                 <label htmlFor="sample-age" className="field-label">
-                  Age (days)
+                  {strings.xenoScorePage.ageDays}
                 </label>
                 <Input
                   id="sample-age"
@@ -1133,18 +1205,18 @@ export function XenoScorePage() {
               </div>
             </div>
             <label htmlFor="sample-observable" className="field-label">
-              Observable (to test the lists)
+              {strings.xenoScorePage.observableToTestTheLists}
             </label>
             <Input
               id="sample-observable"
               value={sample.observable}
               onChange={(event) => setSample({ ...sample, observable: event.target.value })}
-              placeholder="optional"
+              placeholder={strings.xenoScorePage.optional}
               className="mb-4 font-mono"
             />
 
             <p className="text-xs font-medium uppercase tracking-wide text-faint">
-              Malicious score
+              {strings.xenoScorePage.maliciousScore}
             </p>
             <p className="mt-1 text-4xl font-semibold tabular">
               {preview.score === null ? '—' : preview.score}
@@ -1154,14 +1226,21 @@ export function XenoScorePage() {
               {BAND_LABEL[preview.band]}
             </p>
             <p className="mt-2 text-sm tabular">
-              Confidence <strong>{preview.confidence}%</strong>
+              {rich(strings.xenoScorePage.confidenceStrong, {
+                strong: <strong>{preview.confidence}%</strong>,
+              })}
             </p>
             <p className="mt-2 text-xs text-muted">
               {preview.veto
-                ? `Forced by the ${preview.veto}.`
+                ? fill(strings.xenoScorePage.forcedByTheVeto, { veto: preview.veto })
                 : preview.sources === 0
-                  ? 'Pick a sample verdict for a few analyzers to see the result.'
-                  : `Noisy-OR over ${preview.sources} source${preview.sources === 1 ? '' : 's'}, decay ×${preview.decay.toFixed(2)}.`}
+                  ? strings.xenoScorePage.pickASampleVerdictForAFewAnalyzersTo
+                  : fill(
+                      preview.sources === 1
+                        ? strings.xenoScorePage.noisyOrOverSourcesSourceDecayDecay
+                        : strings.xenoScorePage.noisyOrOverSourcesSourcesDecayDecay,
+                      { sources: preview.sources, decay: preview.decay.toFixed(2) },
+                    )}
             </p>
             {Object.values(sample.answers).some(Boolean) ? (
               <Button
@@ -1171,7 +1250,7 @@ export function XenoScorePage() {
                 icon={<Undo2 className="h-3.5 w-3.5" aria-hidden />}
                 onClick={() => setSample({ ...sample, answers: {} })}
               >
-                Clear the sample
+                {strings.xenoScorePage.clearTheSample}
               </Button>
             ) : null}
           </Card>
@@ -1186,9 +1265,9 @@ export function XenoScorePage() {
                 {issues[0]}
               </p>
             ) : dirty ? (
-              <p className="text-muted">You have unsaved changes.</p>
+              <p className="text-muted">{strings.xenoScorePage.youHaveUnsavedChanges}</p>
             ) : (
-              <p className="text-faint">All changes are saved.</p>
+              <p className="text-faint">{strings.xenoScorePage.allChangesAreSaved}</p>
             )}
           </div>
           <div className="flex gap-2">
@@ -1197,14 +1276,14 @@ export function XenoScorePage() {
               disabled={!dirty || save.isPending}
               onClick={() => setDraft(stored)}
             >
-              Discard
+              {strings.xenoScorePage.discard}
             </Button>
             <Button
               icon={<Save className="h-4 w-4" aria-hidden />}
               disabled={!dirty || issues.length > 0 || save.isPending}
               onClick={() => save.mutate(cfg)}
             >
-              {save.isPending ? 'Saving…' : 'Save'}
+              {save.isPending ? strings.xenoScorePage.saving : strings.common.save}
             </Button>
           </div>
         </div>

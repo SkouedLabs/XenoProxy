@@ -15,6 +15,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -96,7 +97,9 @@ _MESSAGES = {
 }
 
 
-async def _run_failures(session: AsyncSession, names: set[str], since: datetime) -> dict[str, dict]:
+async def _run_failures(
+    session: AsyncSession, names: set[str], since: datetime
+) -> dict[str, dict[str, Any]]:
     """For each source still failing, the counts and the latest error inside the window."""
     failed = PluginReport.status == ReportStatus.FAILED
     succeeded = PluginReport.status == ReportStatus.SUCCESS
@@ -118,11 +121,11 @@ async def _run_failures(session: AsyncSession, names: set[str], since: datetime)
         .group_by(PluginReport.plugin_name)
     )
 
-    broken: dict[str, dict] = {}
-    for name, failures, successes, jobs, last_failure, last_success in rows.all():
+    broken: dict[str, dict[str, Any]] = {}
+    for name, failures, successes, jobs, failed_at, succeeded_at in rows.all():
         if name not in names or not failures:
             continue
-        last_failure, last_success = _utc(last_failure), _utc(last_success)
+        last_failure, last_success = _utc(failed_at), _utc(succeeded_at)
         if last_success is not None and last_failure is not None and last_success >= last_failure:
             continue  # it worked after the last failure: nothing to do
         broken[name] = {
@@ -170,7 +173,11 @@ async def alerts(
 
     found: list[Alert] = []
     for name, plugin in enabled.items():
-        base = {"plugin": name, "label": plugin.label, "plugin_type": plugin.plugin_type}
+        base: dict[str, Any] = {
+            "plugin": name,
+            "label": plugin.label,
+            "plugin_type": plugin.plugin_type,
+        }
         if plugin.missing_secrets:
             found.append(
                 Alert(

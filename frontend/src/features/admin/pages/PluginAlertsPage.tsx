@@ -5,28 +5,38 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { PageHeader } from '@/app/AppShell';
-import { Badge, Button, Card, EmptyState, ErrorBanner, Segmented, Skeleton, Stat } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Segmented,
+  Skeleton,
+  Stat,
+} from '@/components/ui';
 import { formatDateTime, formatRelative } from '@/lib/format';
+import { fill, rich, strings } from '@/lib/i18n';
 import type { PluginAlert, PluginAlertKind } from '../api';
 import { DEFAULT_ALERT_DAYS, usePluginAlerts } from '../usePluginAlerts';
 
 type Period = '1' | '7' | '30';
 
 const KIND_LABEL: Record<PluginAlertKind, string> = {
-  missing_credentials: 'Credential missing',
-  credentials: 'Credential refused',
-  quota: 'Quota reached',
-  failing: 'Failing',
-  health_probe: 'Health probe failed',
+  missing_credentials: strings.pluginAlertsPage.credentialMissing,
+  credentials: strings.pluginAlertsPage.credentialRefused,
+  quota: strings.pluginAlertsPage.quotaReached,
+  failing: strings.pluginAlertsPage.failing,
+  health_probe: strings.pluginAlertsPage.healthProbeFailed,
 };
 
 /** What to do about it, in the order an administrator would try. */
 const KIND_ACTION: Record<PluginAlertKind, string> = {
-  missing_credentials: 'Add the credential in Plugins & keys, or disable the source.',
-  credentials: 'Check the key at the provider, renew it if needed, then store it again in Plugins & keys.',
-  quota: 'Wait for the quota to reset, lower the usage, or switch to a paid key.',
-  failing: 'Open the failing job to read the full error; the provider may be down or unreachable.',
-  health_probe: 'Run the probe again from Plugins & keys once the cause is fixed.',
+  missing_credentials: strings.pluginAlertsPage.addTheCredentialInPluginsKeysOr,
+  credentials: strings.pluginAlertsPage.checkTheKeyAtTheProviderRenewItIf,
+  quota: strings.pluginAlertsPage.waitForTheQuotaToResetLowerTheUsage,
+  failing: strings.pluginAlertsPage.openTheFailingJobToReadTheFullError,
+  health_probe: strings.pluginAlertsPage.runTheProbeAgainFromPluginsKeysOnce,
 };
 
 function AlertRow({ alert }: { alert: PluginAlert }) {
@@ -54,13 +64,29 @@ function AlertRow({ alert }: { alert: PluginAlert }) {
 
       {alert.failures > 0 ? (
         <p className="mt-1 text-xs text-muted">
-          {alert.failures} failure{alert.failures === 1 ? '' : 's'} out of {alert.runs} run
-          {alert.runs === 1 ? '' : 's'}, in {alert.jobs} job{alert.jobs === 1 ? '' : 's'}.
+          {fill(
+            alert.failures === 1
+              ? alert.runs === 1
+                ? alert.jobs === 1
+                  ? strings.pluginAlertsPage.failuresFailureOutOfRunsRunInJobsJob
+                  : strings.pluginAlertsPage.failuresFailureOutOfRunsRunInJobs
+                : alert.jobs === 1
+                  ? strings.pluginAlertsPage.failuresFailureOutOfRunsRunsInJobs
+                  : strings.pluginAlertsPage.failuresFailureOutOfRunsRunsInJobs2
+              : alert.runs === 1
+                ? alert.jobs === 1
+                  ? strings.pluginAlertsPage.failuresFailuresOutOfRunsRunInJobs
+                  : strings.pluginAlertsPage.failuresFailuresOutOfRunsRunInJobs2
+                : alert.jobs === 1
+                  ? strings.pluginAlertsPage.failuresFailuresOutOfRunsRunsInJobs
+                  : strings.pluginAlertsPage.failuresFailuresOutOfRunsRunsInJobs2,
+            { failures: alert.failures, runs: alert.runs, jobs: alert.jobs },
+          )}
           {alert.last_job_id ? (
             <>
               {' '}
-              <Link to={`/jobs/${alert.last_job_id}`} className="text-primary hover:underline">
-                Open the latest failing job
+              <Link to={`/jobs/${alert.last_job_id}`} className="text-primary underline">
+                {strings.pluginAlertsPage.openTheLatestFailingJob}
               </Link>
             </>
           ) : null}
@@ -86,9 +112,9 @@ export function PluginAlertsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        breadcrumb={['Administration', 'Plugin alerts']}
-        title="Plugin alerts"
-        description="Sources that are not working, read from the analyses people actually ran. An alert clears itself as soon as the source succeeds again."
+        breadcrumb={[strings.common.administration, strings.pluginAlertsPage.pluginAlerts]}
+        title={strings.pluginAlertsPage.pluginAlerts}
+        description={strings.pluginAlertsPage.sourcesThatAreNotWorkingReadFromThe}
         actions={
           <Button
             variant="secondary"
@@ -97,7 +123,7 @@ export function PluginAlertsPage() {
             loading={query.isFetching}
             icon={<RefreshCw className="h-3.5 w-3.5" aria-hidden />}
           >
-            Refresh
+            {strings.common.refresh}
           </Button>
         }
       />
@@ -105,17 +131,21 @@ export function PluginAlertsPage() {
       <Card>
         <div className="flex flex-wrap items-center gap-4">
           <Segmented<Period>
-            label="Analyses read"
+            label={strings.pluginAlertsPage.analysesRead}
             value={period}
             onChange={setPeriod}
             options={[
-              { value: '1', label: '24 hours' },
-              { value: '7', label: '7 days' },
-              { value: '30', label: '30 days' },
+              { value: '1', label: strings.pluginAlertsPage.n24Hours },
+              { value: '7', label: strings.common.n7Days },
+              { value: '30', label: strings.common.n30Days },
             ]}
           />
           <p className="text-xs text-muted">
-            API: <code className="font-mono">GET /api/v1/admin/plugin-alerts?days={period}</code>
+            {rich(strings.pluginAlertsPage.apiCode, {
+              code: (
+                <code className="font-mono">GET /api/v1/admin/plugin-alerts?days={period}</code>
+              ),
+            })}
           </p>
         </div>
       </Card>
@@ -123,7 +153,9 @@ export function PluginAlertsPage() {
       {query.isError ? (
         <ErrorBanner
           message={
-            query.error instanceof Error ? query.error.message : 'The alerts could not be loaded.'
+            query.error instanceof Error
+              ? query.error.message
+              : strings.pluginAlertsPage.theAlertsCouldNotBeLoaded
           }
           onRetry={() => void query.refetch()}
         />
@@ -134,11 +166,15 @@ export function PluginAlertsPage() {
       ) : data ? (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <Stat label="Alerts" value={data.total} tone={data.total > 0 ? 'warning' : 'neutral'} />
             <Stat
-              label="Critical"
+              label={strings.pluginAlertsPage.alerts}
+              value={data.total}
+              tone={data.total > 0 ? 'warning' : 'neutral'}
+            />
+            <Stat
+              label={strings.pluginAlertsPage.critical}
               value={data.critical}
-              hint="Credentials missing or refused"
+              hint={strings.pluginAlertsPage.credentialsMissingOrRefused}
               tone={data.critical > 0 ? 'danger' : 'neutral'}
             />
           </div>
@@ -147,8 +183,13 @@ export function PluginAlertsPage() {
             {data.items.length === 0 ? (
               <EmptyState
                 icon={<CircleCheck className="h-6 w-6" aria-hidden />}
-                title="No plugin problem detected"
-                description={`Every enabled source that ran in the last ${data.days} day${data.days === 1 ? '' : 's'} is working. Sources nobody ran are not checked.`}
+                title={strings.pluginAlertsPage.noPluginProblemDetected}
+                description={fill(
+                  data.days === 1
+                    ? strings.pluginAlertsPage.everyEnabledSourceThatRanInTheLast
+                    : strings.pluginAlertsPage.everyEnabledSourceThatRanInTheLast2,
+                  { days: data.days },
+                )}
               />
             ) : (
               <ul className="divide-y divide-border-subtle">

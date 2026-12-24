@@ -3,6 +3,7 @@
 import clsx from 'clsx';
 import { ChevronDown, ChevronRight, Copy } from 'lucide-react';
 import { useState } from 'react';
+import { strings } from '@/lib/i18n';
 
 import { Button } from './index';
 
@@ -53,21 +54,13 @@ function Node({ name, value, depth }: { name: string; value: unknown; depth: num
         </span>
       </button>
       {open
-        ? entries.map(([key, item]) => (
-            <Node key={key} name={key} value={item} depth={depth + 1} />
-          ))
+        ? entries.map(([key, item]) => <Node key={key} name={key} value={item} depth={depth + 1} />)
         : null}
     </div>
   );
 }
 
-export function JsonViewer({
-  data,
-  className,
-}: {
-  data: unknown;
-  className?: string;
-}) {
+export function JsonViewer({ data, className }: { data: unknown; className?: string }) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -81,15 +74,19 @@ export function JsonViewer({
   }
 
   if (data === null || data === undefined) {
-    return <p className="text-xs text-muted">No raw payload was stored for this analyzer.</p>;
+    return (
+      <p className="text-xs text-muted">
+        {strings.jsonViewer.noRawPayloadWasStoredForThisAnalyzer}
+      </p>
+    );
   }
 
   return (
     <div className={clsx('rounded-lg border border-border bg-surface-sunken', className)}>
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
-        <span className="text-xs font-medium text-faint">Raw payload</span>
+        <span className="text-xs font-medium text-faint">{strings.jsonViewer.rawPayload}</span>
         <Button variant="ghost" onClick={copy} icon={<Copy className="h-3.5 w-3.5" />}>
-          {copied ? 'Copied' : 'Copy JSON'}
+          {copied ? strings.common.copied : strings.jsonViewer.copyJson}
         </Button>
       </div>
       <div className="max-h-96 overflow-auto p-3 font-mono text-xs">

@@ -1,0 +1,66 @@
+# Throwaway OpenID Connect provider and LDAPS directory. The product verifies
+# their certificates against the test CA: BACKEND_CUSTOM_CA_FILE for OIDC, the
+# CA bundle of the network settings for LDAP.
+services:
+  keycloak:
+    image: ${QA_KEYCLOAK_IMAGE:?run qualification/prepare.py}
+    command: ["start-dev", "--import-realm", "--hostname=https://keycloak:8443", "--https-port=8443"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: qa-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${QA_KEYCLOAK_ADMIN_PASSWORD:?run qualification/prepare.py}
+      KC_HTTPS_CERTIFICATE_FILE: /ca/keycloak.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /ca/keycloak.key
+      QA_USER_PASSWORD: ${QA_USER_PASSWORD:?run qualification/prepare.py}
+      QA_CLIENT_SECRET: ${QA_CLIENT_SECRET:?run qualification/prepare.py}
+    volumes:
+      - ./qualification/ca/keycloak.crt:/ca/keycloak.crt:ro
+      - ./qualification/ca/keycloak.key:/ca/keycloak.key:ro
+      - ./qualification/auth/realm-qa.json:/opt/keycloak/data/import/realm-qa.json:ro
+    networks: [edge]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8443"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+    mem_limit: 1500m
+
+  ldap:
+    build:
+      context: ./qualification/ldap
+      args:
+        QA_LDAP_BASE: ${QA_LDAP_BASE:?run qualification/prepare.py}
+    image: xenoproxy-qa-ldap:local
+    environment:
+      QA_LDAP_ADMIN_PASSWORD: ${QA_LDAP_ADMIN_PASSWORD:?run qualification/prepare.py}
+      QA_LDAP_BIND_PASSWORD: ${QA_LDAP_BIND_PASSWORD:?run qualification/prepare.py}
+      QA_USER_PASSWORD: ${QA_USER_PASSWORD:?run qualification/prepare.py}
+      LDAPTLS_CACERT: /ca/ca.crt
+    volumes:
+      - ./qualification/ca/ca.crt:/ca/ca.crt:ro
+      - ./qualification/ca/ldap.crt:/ca/ldap.crt:ro
+      - ./qualification/ca/ldap.key:/ca/ldap.key:ro
+    networks:
+      edge:
+        aliases: [ldap-other-name]  # not in the certificate
+    read_only: true
+    tmpfs: ["/tmp:uid=10389,gid=10389,mode=0700"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "ldapsearch", "-x", "-H", "ldaps://ldap", "-b", "", "-s", "base", "namingContexts"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  api:
+    environment:
+      BACKEND_OIDC_ENABLED: "true"
+      BACKEND_OIDC_ISSUER: https://keycloak:8443/realms/qa
+      BACKEND_OIDC_CLIENT_ID: qa-app
+      BACKEND_OIDC_CLIENT_SECRET_FILE: /run/qa/oidc_client_secret
+      BACKEND_OIDC_ADMIN_GROUP: qa-admins
+      BACKEND_CUSTOM_CA_FILE: /qa/ca/ca.crt
+    volumes:
+      - ./qualification/ca/ca.crt:/qa/ca/ca.crt:ro
+      - ./qualification/auth/oidc_client_secret:/run/qa/oidc_client_secret:ro

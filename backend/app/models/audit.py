@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, Index, String, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, SmallInteger, String, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -14,8 +14,7 @@ from app.core.db import Base
 
 
 class AuditEvent(Base):
-    """One audit row. Each row carries the hash of the previous row, so removing or
-    rewriting a row breaks the chain and is detectable by `verify_chain`."""
+    """One audit row, chained to the previous one; see `app.services.audit`."""
 
     __tablename__ = "audit_events"
 
@@ -35,6 +34,19 @@ class AuditEvent(Base):
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     previous_hash: Mapped[str] = mapped_column(String(64), default="")
     entry_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    hash_version: Mapped[int] = mapped_column(SmallInteger, server_default="1", nullable=False)
+
+
+class AuditHead(Base):
+    """The last link of the chain, signed. Its single row also orders the writers."""
+
+    __tablename__ = "audit_head"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_audit_head_single_row"),)
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    seq: Mapped[int | None] = mapped_column(BigInteger)
+    entry_hash: Mapped[str | None] = mapped_column(String(64))
+    mac: Mapped[str | None] = mapped_column(String(64))
 
 
 Index("ix_audit_occurred_at", AuditEvent.occurred_at.desc())
