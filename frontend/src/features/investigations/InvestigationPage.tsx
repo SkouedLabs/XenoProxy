@@ -8,6 +8,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  FileDown,
   FileText,
   Filter,
   Keyboard,
@@ -19,6 +20,7 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Table2,
   Upload,
   X,
@@ -76,25 +78,19 @@ import { GraphCanvas, type CanvasHandle, type MenuRequest } from './GraphCanvas'
 import { GraphMap } from './GraphMap';
 import { GraphTables } from './GraphTables';
 import { ImportDialog } from './ImportDialog';
+import { AssistantDrawer } from './AssistantDrawer';
 import { colourOf, useCustomKinds } from './kinds';
 import { NodeMenu } from './NodeMenu';
 import { NotesView } from './NotesView';
 import { OverviewView } from './OverviewView';
-import {
-  AskPanel,
-  EdgePanel,
-  NodePanel,
-  RunsPanel,
-  SelectionPanel,
-  SharePanel,
-  Suggestions,
-} from './panels';
+import { EdgePanel, NodePanel, RunsPanel, SelectionPanel, Suggestions } from './panels';
+import { ShareButton } from './ShareDialog';
 
 const POLL_MS = 3000;
 const NONE: ReadonlySet<string> = new Set();
 
 type ViewName = 'graph' | 'table' | 'map' | 'notes' | 'overview';
-type PanelName = 'details' | 'runs' | 'ask' | 'share';
+type PanelName = 'details' | 'runs';
 /** Waiting for a click on another node. Without `from`, the first click gives it. */
 type Mode = { type: 'relate' | 'path'; from: string[] } | null;
 
@@ -118,6 +114,13 @@ function Workspace({ investigationId }: { investigationId: string }) {
   const toast = useToast();
   const queryClient = useQueryClient();
   const canWrite = can('jobs:write');
+  const [assistant, setAssistant] = useState(false);
+  const report = useMutation({
+    mutationFn: () =>
+      investigationsApi.report(investigationId, `xenoproxy-investigation-${investigationId}.html`),
+    onError: (error) =>
+      toast.error(strings.investigationPage.theReportWasNotCreated, messageOf(error)),
+  });
 
   const graphKey = ['investigations', 'graph', investigationId];
   const graphQuery = useQuery({
@@ -315,7 +318,7 @@ function Workspace({ investigationId }: { investigationId: string }) {
       else ids.forEach((id) => next.add(id));
       return next;
     });
-    if (ids.length > 0) setPanel((current) => (current === 'ask' ? current : 'details'));
+    if (ids.length > 0) setPanel('details');
   }
 
   function onCanvasSelect(ids: string[], additive: boolean) {
@@ -544,7 +547,7 @@ function Workspace({ investigationId }: { investigationId: string }) {
   const isMain = !main || main.id === investigationId;
 
   return (
-    <div>
+    <div className={cn(assistant && 'xl:pr-[25rem]')}>
       <Suggestions />
       <PageHeader
         breadcrumb={[strings.common.investigations, graph.investigation.title]}
@@ -559,8 +562,47 @@ function Workspace({ investigationId }: { investigationId: string }) {
                 {strings.common.allInvestigations}
               </Button>
             </Link>
+            <ShareButton
+              investigationId={investigationId}
+              isOwner={graph.investigation.is_owner}
+              canWrite={canWrite}
+              onLeft={() => navigate('/investigations')}
+            />
+            {can('jobs:export') ? (
+              <Button
+                size="sm"
+                icon={<FileDown className="h-4 w-4" aria-hidden />}
+                title={strings.investigationPage.theWholeCaseAsOneHtmlFile}
+                loading={report.isPending}
+                onClick={() => report.mutate()}
+              >
+                {strings.investigationPage.report}
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant="primary"
+              icon={<Sparkles className="h-4 w-4" aria-hidden />}
+              aria-expanded={assistant}
+              onClick={() => setAssistant((open) => !open)}
+            >
+              {strings.common.assistant}
+            </Button>
           </>
         }
+      />
+
+      <AssistantDrawer
+        open={assistant}
+        investigationId={investigationId}
+        nodes={graph.nodes}
+        selected={[...selected]}
+        canWrite={canWrite}
+        onClose={() => setAssistant(false)}
+        onSelect={(ids) => {
+          if (view !== 'graph' && view !== 'table') setView('graph');
+          select(ids);
+        }}
       />
 
       <GraphTabs
@@ -1003,8 +1045,6 @@ function Workspace({ investigationId }: { investigationId: string }) {
                 options={[
                   { value: 'details', label: strings.investigationPage.details },
                   { value: 'runs', label: strings.investigationPage.runs },
-                  { value: 'ask', label: strings.investigationPage.ask },
-                  { value: 'share', label: strings.common.share },
                 ]}
               />
               {relating ? (
@@ -1050,14 +1090,6 @@ function Workspace({ investigationId }: { investigationId: string }) {
                     })
                   }
                 />
-              ) : panel === 'ask' ? (
-                <AskPanel
-                  investigationId={investigationId}
-                  selected={[...selected]}
-                  canWrite={canWrite}
-                />
-              ) : panel === 'share' ? (
-                <SharePanel investigationId={investigationId} canWrite={canWrite} />
               ) : selectedNodes.length > 1 ? (
                 <SelectionPanel
                   nodes={selectedNodes}

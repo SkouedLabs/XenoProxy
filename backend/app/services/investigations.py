@@ -21,11 +21,11 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app import enrichers
-from app.core.errors import NotFoundError, ValidationFailedError
+from app.core.errors import ForbiddenError, NotFoundError, ValidationFailedError
 from app.core.logging import get_logger
 from app.models.investigation import (
     MAX_RELATION,
@@ -100,19 +100,33 @@ async def ensure_enabled(session: AsyncSession) -> InvestigationSettings:
 
 
 def _visible(user: User) -> Select[Investigation]:
-    """The investigations this user may open: same rule as a job."""
-    if user.is_admin:
-        return select(Investigation)
-    condition: ColumnElement[bool] = Investigation.tlp.in_([Tlp.CLEAR, Tlp.GREEN])
-    if user.group_ids:
-        condition = or_(condition, Investigation.visible_to_group_ids.overlap(user.group_ids))
+    """The investigations this user may open: their own and those shared with them.
+
+    The TLP level decides which sources may be asked, never who reads the case. An
+    administrator gets no exception, except for a case whose owner's account is gone:
+    nobody else could open, share or delete it.
+    """
+    conditions: list[ColumnElement[bool]] = [false()]
     if user.id is not None:
-        condition = or_(
-            condition,
-            Investigation.created_by_id == user.id,
-            Investigation.shared_user_ids.contains([user.id]),
-        )
-    return select(Investigation).where(condition)
+        conditions.append(Investigation.created_by_id == user.id)
+        conditions.append(Investigation.shared_user_ids.contains([user.id]))
+    if user.group_ids:
+        conditions.append(Investigation.visible_to_group_ids.overlap(user.group_ids))
+    if user.is_admin:
+        conditions.append(Investigation.created_by_id.is_(None))
+    return select(Investigation).where(or_(*conditions))
+
+
+def is_owner(row: Investigation, user: User) -> bool:
+    """Whether this user decides who sees the case, and may delete it."""
+    if row.created_by_id is None:
+        return user.is_admin
+    return row.created_by_id == user.id
+
+
+def ensure_owner(row: Investigation, user: User) -> None:
+    if not is_owner(row, user):
+        raise ForbiddenError("Only the owner of the investigation can do this.")
 
 
 async def get(
@@ -158,7 +172,7 @@ async def list_for(session: AsyncSession, user: User) -> list[dict[str, Any]]:
     )
     return [
         {
-            **describe(row),
+            **describe(row, user),
             "node_count": int(nodes.get(row.id, 0)),
             "edge_count": int(edges.get(row.id, 0)),
             "graph_count": 1 + graphs.get(row.id, 0),
@@ -167,7 +181,7 @@ async def list_for(session: AsyncSession, user: User) -> list[dict[str, Any]]:
     ]
 
 
-def describe(row: Investigation) -> dict[str, Any]:
+def describe(row: Investigation, user: User) -> dict[str, Any]:
     return {
         "id": str(row.id),
         "parent_id": str(row.parent_id) if row.parent_id else None,
@@ -175,6 +189,8 @@ def describe(row: Investigation) -> dict[str, Any]:
         "description": row.description,
         "tlp": row.tlp.value,
         "created_by": row.created_by,
+        "is_owner": is_owner(row, user),
+        "shared_with": len(row.shared_user_ids) + len(row.visible_to_group_ids),
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
@@ -192,7 +208,6 @@ async def create(
         title=title.strip(),
         description=description.strip(),
         tlp=tlp,
-        visible_to_group_ids=list(user.group_ids) if tlp_policy.restricts_visibility(tlp) else [],
         created_by_id=user.id,
         created_by=user.username,
     )
@@ -695,6 +710,9 @@ async def launch_scan(
     job = await orchestrator.create_job(
         session, request, requested_by=user, requested_by_name=user.username, origin=JobOrigin.UI
     )
+    if tlp_policy.restricts_visibility(row.tlp):
+        # The job follows the case: the submitter's other groups do not learn about it.
+        job.visible_to_group_ids = list(row.visible_to_group_ids)
     scan = InvestigationScan(
         investigation_id=row.id,
         node_id=node.id,
@@ -793,14 +811,16 @@ async def run_enricher(factory: async_sessionmaker[AsyncSession], scan_id: uuid.
             return
         assert row is not None and node is not None and item is not None
         kind, value, tlp = kind_of(node), scan_value(node), row.tlp
-        config = item.config(cfg)
+        config, data = item.config(cfg), dict(node.data or {})
         scan.status = JobStatus.RUNNING.value
         await session.commit()
 
     result: dict[str, Any] | None = None
     error: str | None = None
     try:
-        result = await enrichers.execute(item, kind=kind, value=value, tlp=tlp, config=config)
+        result = await enrichers.execute(
+            item, kind=kind, value=value, tlp=tlp, config=config, data=data
+        )
     except enrichers.EnricherError as exc:
         error = str(exc)[:512]
     except Exception as exc:

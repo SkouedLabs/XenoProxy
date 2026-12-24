@@ -36,6 +36,9 @@ class Context:
     headline: str = ""
     # The instance settings the enricher declared in `needs` and `uses`. Never logged.
     config: dict[str, Any] = field(default_factory=dict, repr=False)
+    # What the graph already knows about the node, such as a certificate's serial number.
+    # An analyst can edit it: check a value before using it.
+    data: dict[str, Any] = field(default_factory=dict)
 
     @property
     def root(self) -> str:
@@ -191,10 +194,18 @@ async def fetch_json(
 
 
 async def execute(
-    item: Enricher, *, kind: str, value: str, tlp: Tlp, config: dict[str, Any] | None = None
+    item: Enricher,
+    *,
+    kind: str,
+    value: str,
+    tlp: Tlp,
+    config: dict[str, Any] | None = None,
+    data: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run one enricher and return the stored form of its result."""
-    context = Context(kind=kind, value=value, name=item.name, tlp=tlp, config=config or {})
+    context = Context(
+        kind=kind, value=value, name=item.name, tlp=tlp, config=config or {}, data=data or {}
+    )
     context.graph.root = context.graph.node(kind, key_of(value), value)
     with analyzer_scope(item.name, tlp):
         try:

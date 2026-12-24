@@ -47,6 +47,16 @@ as well while the database cannot be reached.
 | POST | `/api/v1/jobs/{id}/reports/{report_id}/retry` | `jobs:write` | Re-run one failed, killed or skipped plugin |
 | POST | `/api/v1/reports/search` | `jobs:read` | Query inside the raw payloads |
 | GET | `/api/v1/stats/service?days=N` | `jobs:read` | Service statistics over a window |
+| GET | `/api/v1/investigations` | `jobs:read` | Investigations you may open (experimental; `404` while switched off) |
+| GET | `/api/v1/investigations/{id}/members` | `jobs:read` | Owner, people and groups that open the case |
+| POST | `/api/v1/investigations/{id}/members` | `jobs:write` | Owner only. Share with a person (`username`) |
+| DELETE | `/api/v1/investigations/{id}/members/{user_id}` | `jobs:write` | Owner, or the member who leaves |
+| GET | `/api/v1/investigations/sharing/groups` | `jobs:read` | Groups you may share with |
+| POST | `/api/v1/investigations/{id}/groups` | `jobs:write` | Owner only. Share with a group (`group_id`) |
+| DELETE | `/api/v1/investigations/{id}/groups/{group_id}` | `jobs:write` | Owner only. Stop sharing with a group |
+| GET | `/api/v1/investigations/{id}/report` | `jobs:export` | The case as one HTML file |
+| POST | `/api/v1/investigations/{id}/ask` | `jobs:write` | Question to the assistant (`question`, `node_ids`, `history` of at most 6 turns) |
+| GET | `/api/v1/investigation-flows` | `jobs:read` | Flows: the shipped ones and the saved ones, common to every account |
 | GET | `/api/v1/plugins?plugin_type=analyzer\|connector\|pivot` | `analyzers:read` | Plugin catalogue |
 | PUT | `/api/v1/me/plugin-config/{name}/secrets/{secret}` | `analyzers:read` | Store your own credential for a plugin |
 | PUT | `/api/v1/admin/plugins/{name}/secrets/{secret}` | `secrets:manage` | Store an instance credential (write-only) |

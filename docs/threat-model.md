@@ -92,12 +92,15 @@ requires a filled-in [continuity plan](continuity.md).
 | 22 | Text in a report steers the model | Tampering, information disclosure | The model has the rights of the user asking and no more, its output is rendered without raw HTML, and its opinion never changes the verdict; TLP:RED reaches a private model address only |
 | 23 | A stolen API token is used through the API or MCP | Spoofing | Scoped, expiring within a year, revocable, stored hashed; it can neither create a key nor do the actions that ask for the password again |
 | 24 | An account is taken over with a stolen password | Spoofing | Second factor required for administrators by default, growing delays after five failures, notice of a new sign-in |
+| 25 | An analyst, or an administrator out of curiosity, opens a case that is not theirs | Information disclosure | Every case operation checks owner, members and groups on the server and answers `404`; administrators get no exception while the owner's account exists; sharing and report exports are audited |
+| 26 | Text collected from a hostile site runs in an exported case report | Tampering | Every value is escaped; the file holds no script and forbids scripts by its own policy |
 
 ## External dependencies
 
 | Dependency | Used for | When it is down |
 |---|---|---|
 | Analysis sources | Reports | That report fails, the job ends as partially failed |
+| Public pivot sources: crt.sh, Cert Spotter, urlscan.io, HackerTarget, Mnemonic, Shodan | Investigation pivots | That scan fails with its reason, the graph is untouched |
 | OIDC provider, LDAP directory (optional) | Sign-in | Local accounts still work |
 | Mail server, webhooks (optional) | Notifications | Logged, no effect on the job |
 | OpenCTI, MISP (optional) | Exports | That export fails, no effect on the verdict |

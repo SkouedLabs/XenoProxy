@@ -1,6 +1,4 @@
-"""Groups: the unit of membership and of restricted job visibility.
-
-"""
+"""Groups: the unit of membership and of restricted job visibility."""
 
 from __future__ import annotations
 

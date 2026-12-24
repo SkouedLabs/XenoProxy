@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ForbiddenError, NotFoundError, ValidationFailedError
+from app.core.errors import NotFoundError, ValidationFailedError
+from app.models.group import Group
 from app.models.investigation import Investigation, InvestigationNote
 from app.models.user import User
 from app.services import investigation_read, investigations, tlp
@@ -91,29 +93,38 @@ async def delete_note(session: AsyncSession, row: Investigation, note_id: uuid.U
 # --------------------------------------------------------------------------
 
 
-async def members(session: AsyncSession, row: Investigation) -> list[dict[str, str]]:
-    if not row.shared_user_ids:
-        return []
+async def members(session: AsyncSession, row: Investigation) -> dict[str, Any]:
+    """The owner, the people and the groups who can open the case."""
     people = (
         await session.execute(
             select(User).where(User.id.in_(row.shared_user_ids)).order_by(User.username)
         )
     ).scalars()
-    return [{"id": str(person.id), "username": person.username} for person in people]
+    groups = (
+        await session.execute(
+            select(Group).where(Group.id.in_(row.visible_to_group_ids)).order_by(Group.name)
+        )
+    ).scalars()
+    case = await investigations.case_of(session, row)
+    return {
+        "owner": case.created_by,
+        "users": [{"id": str(person.id), "username": person.username} for person in people],
+        "groups": [{"id": str(group.id), "name": group.name} for group in groups],
+    }
 
 
-async def _set_members(
-    session: AsyncSession, row: Investigation, user: User, ids: list[uuid.UUID]
-) -> None:
-    if not user.is_admin and row.created_by_id != user.id:
-        raise ForbiddenError("Only the person who opened the case can share it.")
-    for graph in await investigations.graphs_of(session, row):
-        graph.shared_user_ids = ids
-    await session.flush()
+async def shareable_groups(session: AsyncSession, user: User) -> list[dict[str, str]]:
+    """The groups this user may open a case to: their own, or any for an administrator."""
+    query = select(Group).order_by(Group.name)
+    if not user.is_admin:
+        query = query.where(Group.id.in_(user.group_ids))
+    rows = (await session.execute(query)).scalars()
+    return [{"id": str(group.id), "name": group.name} for group in rows]
 
 
 async def share(session: AsyncSession, row: Investigation, user: User, username: str) -> User:
     """Give one named account access to the whole case, whatever its groups."""
+    investigations.ensure_owner(row, user)
     person = (
         await session.execute(
             select(User).where(func.lower(User.username) == username.strip().lower())
@@ -121,15 +132,49 @@ async def share(session: AsyncSession, row: Investigation, user: User, username:
     ).scalar_one_or_none()
     if person is None or not person.is_active:
         raise ValidationFailedError("No active account has this user name.")
-    if person.id not in row.shared_user_ids:
-        await _set_members(session, row, user, [*row.shared_user_ids, person.id])
+    if person.id == row.created_by_id:
+        raise ValidationFailedError("This account already owns the investigation.")
+    for graph in await investigations.graphs_of(session, row):
+        graph.shared_user_ids = [*(i for i in graph.shared_user_ids if i != person.id), person.id]
+    await session.flush()
     return person
 
 
 async def unshare(
     session: AsyncSession, row: Investigation, user: User, user_id: uuid.UUID
 ) -> None:
-    await _set_members(session, row, user, [i for i in row.shared_user_ids if i != user_id])
+    # Someone the case was shared with can always leave it.
+    if user_id != user.id:
+        investigations.ensure_owner(row, user)
+    for graph in await investigations.graphs_of(session, row):
+        graph.shared_user_ids = [i for i in graph.shared_user_ids if i != user_id]
+    await session.flush()
+
+
+async def share_group(
+    session: AsyncSession, row: Investigation, user: User, group_id: uuid.UUID
+) -> Group:
+    """Open the whole case to the members of a group, present and future."""
+    investigations.ensure_owner(row, user)
+    group = await session.get(Group, group_id)
+    if group is None or not (user.is_admin or group.id in user.group_ids):
+        raise NotFoundError("The group does not exist.")
+    for graph in await investigations.graphs_of(session, row):
+        graph.visible_to_group_ids = [
+            *(i for i in graph.visible_to_group_ids if i != group.id),
+            group.id,
+        ]
+    await session.flush()
+    return group
+
+
+async def unshare_group(
+    session: AsyncSession, row: Investigation, user: User, group_id: uuid.UUID
+) -> None:
+    investigations.ensure_owner(row, user)
+    for graph in await investigations.graphs_of(session, row):
+        graph.visible_to_group_ids = [i for i in graph.visible_to_group_ids if i != group_id]
+    await session.flush()
 
 
 # --------------------------------------------------------------------------
@@ -194,21 +239,32 @@ async def ask(
     *,
     question: str,
     node_ids: list[uuid.UUID],
+    history: Sequence[tuple[str, str]] = (),
 ) -> str:
+    """Answer from the graph as it is now; `history` is what the caller already asked."""
     settings = await effective_settings(session)
     engine.ensure_allowed(settings, user)
     refusal = await tlp.inference_refusal(row.tlp, settings.base_url)
     if refusal:
         raise ValidationFailedError(refusal)
     engine.check_rate(settings, user)
-    graph = await investigation_read.graph(session, row)
+    graph = await investigation_read.graph(session, row, user)
     if not graph["nodes"]:
         raise ValidationFailedError("The graph is empty.")
     context = _context(graph, {str(i) for i in node_ids})
+    past = [
+        message
+        for asked, answered in history
+        for message in (
+            {"role": "user", "content": asked},
+            {"role": "assistant", "content": answered},
+        )
+    ]
     try:
         answer = await build_provider(settings).chat(
             [
                 {"role": "system", "content": _SYSTEM},
+                *past,
                 {"role": "user", "content": f"<graph>\n{context}\n</graph>\n\n{question}"},
             ]
         )

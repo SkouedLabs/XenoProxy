@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 
-import { api, ApiError } from '@/lib/api-client';
+import { api, apiDownload, ApiError } from '@/lib/api-client';
 import { strings } from '@/lib/i18n';
 import type { JobStatus, Tlp } from '@/lib/types';
 
@@ -27,6 +27,9 @@ export interface InvestigationSummary {
   node_count?: number;
   edge_count?: number;
   graph_count?: number;
+  is_owner: boolean;
+  /** People and groups the case is shared with; none means private. */
+  shared_with: number;
 }
 
 export interface InvNode {
@@ -138,6 +141,22 @@ export interface Member {
   username: string;
 }
 
+export interface MemberGroup {
+  id: string;
+  name: string;
+}
+
+export interface Members {
+  owner: string;
+  users: Member[];
+  groups: MemberGroup[];
+}
+
+export interface Turn {
+  question: string;
+  answer: string;
+}
+
 export type ImportFormat = 'txt' | 'csv' | 'json';
 
 export interface ImportEntity {
@@ -176,6 +195,8 @@ export interface Flow extends FlowBody {
   id: string;
   created_by: string;
   updated_at: string;
+  /** Shipped with the application: runs and copies, never edited. */
+  built_in: boolean;
 }
 
 export interface FlowScanner {
@@ -366,12 +387,17 @@ export const investigationsApi = {
       ? api.put<Note>(`${base}/${id}/notes/${noteId}`, body)
       : api.post<Note>(`${base}/${id}/notes`, body),
   removeNote: (id: string, noteId: string) => api.delete<void>(`${base}/${id}/notes/${noteId}`),
-  members: (id: string) => api.get<Member[]>(`${base}/${id}/members`),
-  share: (id: string, username: string) =>
-    api.post<Member[]>(`${base}/${id}/members`, { username }),
-  unshare: (id: string, userId: string) => api.delete<Member[]>(`${base}/${id}/members/${userId}`),
-  ask: (id: string, question: string, nodeIds: string[]) =>
-    api.post<{ answer: string }>(`${base}/${id}/ask`, { question, node_ids: nodeIds }),
+  members: (id: string) => api.get<Members>(`${base}/${id}/members`),
+  share: (id: string, username: string) => api.post<Members>(`${base}/${id}/members`, { username }),
+  unshare: (id: string, userId: string) => api.delete<Members>(`${base}/${id}/members/${userId}`),
+  shareableGroups: () => api.get<MemberGroup[]>(`${base}/sharing/groups`),
+  shareGroup: (id: string, groupId: string) =>
+    api.post<Members>(`${base}/${id}/groups`, { group_id: groupId }),
+  unshareGroup: (id: string, groupId: string) =>
+    api.delete<Members>(`${base}/${id}/groups/${groupId}`),
+  ask: (id: string, question: string, nodeIds: string[], history: Turn[]) =>
+    api.post<{ answer: string }>(`${base}/${id}/ask`, { question, node_ids: nodeIds, history }),
+  report: (id: string, filename: string) => apiDownload(`${base}/${id}/report`, filename),
 
   previewImport: (id: string, format: ImportFormat, content: string) =>
     api.post<{ entities: ImportEntity[]; relations: ImportRelation[] }>(

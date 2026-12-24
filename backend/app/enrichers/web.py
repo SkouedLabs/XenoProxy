@@ -34,6 +34,11 @@ class Page:
 
 async def fetch(url: str) -> Page:
     """GET a page. Every hop is checked against the SSRF rules before it is followed."""
+    return (await download(url))[0]
+
+
+async def download(url: str, *, limit: int = MAX_BYTES) -> tuple[Page, bytes]:
+    """`fetch`, with the body as it was received, cut at `limit` bytes."""
     target, hops = url, []
     for _ in range(MAX_REDIRECTS + 1):
         try:
@@ -50,16 +55,17 @@ async def fetch(url: str) -> Page:
                 body = bytearray()
                 async for chunk in response.aiter_bytes():
                     body += chunk
-                    if len(body) >= MAX_BYTES:
+                    if len(body) >= limit:
                         break
                 kind = response.headers.get("content-type", "")
                 readable = "html" in kind or "text" in kind or "xml" in kind or not kind
                 encoding = response.charset_encoding or "utf-8"
+                raw = bytes(body[:limit])
                 try:
-                    text = bytes(body[:MAX_BYTES]).decode(encoding, "replace") if readable else ""
+                    text = raw.decode(encoding, "replace") if readable else ""
                 except LookupError:
-                    text = bytes(body[:MAX_BYTES]).decode("utf-8", "replace")
-                return Page(
+                    text = raw.decode("utf-8", "replace")
+                page = Page(
                     url=target,
                     status=response.status_code,
                     headers={k.lower(): v for k, v in response.headers.items()},
@@ -67,6 +73,7 @@ async def fetch(url: str) -> Page:
                     text=text,
                     redirects=hops,
                 )
+                return page, raw
         except OutboundRequestError as exc:
             raise EnricherError(str(exc)) from exc
         except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
@@ -98,6 +105,7 @@ class Document(HTMLParser):
         self.base = base
         self.links: list[str] = []
         self.resources: list[str] = []
+        self.icons: list[str] = []
         self.meta: dict[str, str] = {}
         self.title = ""
         self.scripts = ""
@@ -114,6 +122,8 @@ class Document(HTMLParser):
             self._keep(self.resources, values["src"])
         elif tag == "link" and values.get("href"):
             self._keep(self.resources, values["href"])
+            if "icon" in values.get("rel", "").lower().split():
+                self._keep(self.icons, values["href"])
         elif tag == "meta" and values.get("content"):
             name = (values.get("name") or values.get("property") or "").lower()
             if name:

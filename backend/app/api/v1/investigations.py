@@ -146,7 +146,7 @@ async def create_investigation(
         ip_address=client_ip(request),
         details={"tlp": row.tlp.value},
     )
-    return investigations.describe(row)
+    return investigations.describe(row, user)
 
 
 @router.get("/{investigation_id}", summary="One investigation")
@@ -154,7 +154,7 @@ async def get_investigation(
     investigation_id: uuid.UUID, session: DbSession, user: Reader
 ) -> dict[str, Any]:
     await investigations.ensure_enabled(session)
-    return investigations.describe(await investigations.get(session, investigation_id, user))
+    return investigations.describe(await investigations.get(session, investigation_id, user), user)
 
 
 @router.patch("/{investigation_id}", summary="Rename an investigation")
@@ -164,7 +164,7 @@ async def patch_investigation(
     await investigations.ensure_enabled(session)
     row = await investigations.get(session, investigation_id, user)
     await investigations.update(session, row, title=payload.title, description=payload.description)
-    return investigations.describe(row)
+    return investigations.describe(row, user)
 
 
 @router.delete("/{investigation_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -173,6 +173,9 @@ async def delete_investigation(
 ) -> Response:
     await investigations.ensure_enabled(session)
     row = await investigations.get(session, investigation_id, user)
+    # Someone working on the case may drop one of its graphs, never the case itself.
+    if row.parent_id is None:
+        investigations.ensure_owner(row, user)
     await audit.record(
         session,
         action="investigation.delete",
@@ -201,7 +204,7 @@ async def get_graph(
     version = await investigation_read.version(session, row)
     if since == version:
         return {"version": version, "unchanged": True}
-    return {"version": version, **await investigation_read.graph(session, row)}
+    return {"version": version, **await investigation_read.graph(session, row, user)}
 
 
 @router.post(

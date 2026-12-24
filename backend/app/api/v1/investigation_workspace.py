@@ -14,6 +14,8 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from pydantic import Field, FiniteFloat, StringConstraints
 
 from app.api.deps import DbSession, client_ip, require
+from app.core.errors import RateLimitedError
+from app.core.rate_limit import limiter
 from app.models.user import User
 from app.schemas.common import StrictModel
 from app.services import (
@@ -24,14 +26,20 @@ from app.services import (
     investigation_import,
     investigation_library,
     investigation_overview,
+    investigation_report,
     investigations,
 )
+from app.services.export import HTML_CSP
 
 router = APIRouter(prefix="/investigations", tags=["investigations"])
 flows_router = APIRouter(prefix="/investigation-flows", tags=["investigations"])
 
 Reader = Annotated[User, Depends(require("jobs:read"))]
 Writer = Annotated[User, Depends(require("jobs:write"))]
+Exporter = Annotated[User, Depends(require("jobs:export"))]
+
+# Building a report reads the whole case.
+REPORTS_PER_MINUTE = 10
 
 
 # Indentation and leading separators mean something here.
@@ -51,9 +59,19 @@ class ShareCreate(StrictModel):
     username: str = Field(min_length=1, max_length=128)
 
 
+class GroupShareCreate(StrictModel):
+    group_id: uuid.UUID
+
+
+class PastTurn(StrictModel):
+    question: str = Field(min_length=1, max_length=2000)
+    answer: str = Field(max_length=8000)
+
+
 class Question(StrictModel):
     question: str = Field(min_length=1, max_length=2000)
     node_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    history: list[PastTurn] = Field(default_factory=list, max_length=6)
 
 
 class ImportPreview(StrictModel):
@@ -128,7 +146,7 @@ async def create_graph(
     await investigations.ensure_enabled(session)
     row = await investigations.get(session, investigation_id, user)
     return investigations.describe(
-        await investigations.create_subgraph(session, row, user, payload.title)
+        await investigations.create_subgraph(session, row, user, payload.title), user
     )
 
 
@@ -181,10 +199,10 @@ async def delete_note(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/{investigation_id}/members", summary="Accounts the case is shared with")
+@router.get("/{investigation_id}/members", summary="Owner, accounts and groups with access")
 async def list_members(
     investigation_id: uuid.UUID, session: DbSession, user: Reader
-) -> list[dict[str, str]]:
+) -> dict[str, Any]:
     await investigations.ensure_enabled(session)
     row = await investigations.get(session, investigation_id, user)
     return await investigation_case.members(session, row)
@@ -197,7 +215,7 @@ async def add_member(
     request: Request,
     session: DbSession,
     user: Writer,
-) -> list[dict[str, str]]:
+) -> dict[str, Any]:
     await investigations.ensure_enabled(session)
     row = await investigations.get(session, investigation_id, user)
     person = await investigation_case.share(session, row, user, payload.username)
@@ -220,7 +238,7 @@ async def remove_member(
     request: Request,
     session: DbSession,
     user: Writer,
-) -> list[dict[str, str]]:
+) -> dict[str, Any]:
     await investigations.ensure_enabled(session)
     row = await investigations.get(session, investigation_id, user)
     await investigation_case.unshare(session, row, user, user_id)
@@ -236,6 +254,58 @@ async def remove_member(
     return await investigation_case.members(session, row)
 
 
+@router.get("/sharing/groups", summary="Groups the caller may share a case with")
+async def list_shareable_groups(session: DbSession, user: Reader) -> list[dict[str, str]]:
+    await investigations.ensure_enabled(session)
+    return await investigation_case.shareable_groups(session, user)
+
+
+@router.post("/{investigation_id}/groups", summary="Share the case with a group")
+async def add_group(
+    investigation_id: uuid.UUID,
+    payload: GroupShareCreate,
+    request: Request,
+    session: DbSession,
+    user: Writer,
+) -> dict[str, Any]:
+    await investigations.ensure_enabled(session)
+    row = await investigations.get(session, investigation_id, user)
+    group = await investigation_case.share_group(session, row, user, payload.group_id)
+    await audit.record(
+        session,
+        action="investigation.share",
+        actor=user.username,
+        actor_id=user.id,
+        target=str(row.id),
+        ip_address=client_ip(request),
+        details={"with_group": group.name},
+    )
+    return await investigation_case.members(session, row)
+
+
+@router.delete("/{investigation_id}/groups/{group_id}", summary="Stop sharing with a group")
+async def remove_group(
+    investigation_id: uuid.UUID,
+    group_id: uuid.UUID,
+    request: Request,
+    session: DbSession,
+    user: Writer,
+) -> dict[str, Any]:
+    await investigations.ensure_enabled(session)
+    row = await investigations.get(session, investigation_id, user)
+    await investigation_case.unshare_group(session, row, user, group_id)
+    await audit.record(
+        session,
+        action="investigation.unshare",
+        actor=user.username,
+        actor_id=user.id,
+        target=str(row.id),
+        ip_address=client_ip(request),
+        details={"group_id": str(group_id)},
+    )
+    return await investigation_case.members(session, row)
+
+
 @router.post("/{investigation_id}/ask", summary="Ask the configured model about the graph")
 async def ask(
     investigation_id: uuid.UUID, payload: Question, session: DbSession, user: Writer
@@ -243,7 +313,12 @@ async def ask(
     await investigations.ensure_enabled(session)
     row = await investigations.get(session, investigation_id, user)
     answer = await investigation_case.ask(
-        session, row, user, question=payload.question, node_ids=payload.node_ids
+        session,
+        row,
+        user,
+        question=payload.question,
+        node_ids=payload.node_ids,
+        history=[(turn.question, turn.answer) for turn in payload.history],
     )
     return {"answer": answer}
 
@@ -336,6 +411,42 @@ async def preview_flow(
     row = await investigations.get(session, investigation_id, user)
     flow = await investigation_flows.get(session, payload.flow_id)
     return await investigation_flows.preview(session, row, flow, payload.node_ids)
+
+
+@router.get(
+    "/{investigation_id}/report",
+    summary="The whole case as one HTML file",
+    response_class=Response,
+    responses={200: {"content": {"text/html": {}}}},
+)
+async def get_report(
+    investigation_id: uuid.UUID, request: Request, session: DbSession, user: Exporter
+) -> Response:
+    await investigations.ensure_enabled(session)
+    row = await investigations.get(session, investigation_id, user)
+    if limiter.consume(("investigation-report", str(user.id)), REPORTS_PER_MINUTE, 60) is not None:
+        raise RateLimitedError("Too many reports; retry in a minute.")
+    case = await investigations.case_of(session, row)
+    content = await investigation_report.render(session, row, user)
+    await audit.record(
+        session,
+        action="investigation.export",
+        actor=user.username,
+        actor_id=user.id,
+        target=str(case.id),
+        ip_address=client_ip(request),
+        details={"format": "html"},
+    )
+    return Response(
+        content=content,
+        media_type="text/html; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="xenoproxy-investigation-{case.id}.html"',
+            "Content-Security-Policy": HTML_CSP,
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/{investigation_id}/overview", summary="Figures, activity and tasks of the case")

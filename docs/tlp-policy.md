@@ -46,6 +46,13 @@ The same holds for the file inspection shown on every uploaded file: it reads th
 at every TLP level because nothing leaves, and only ever says suspicious. The same static
 test covers it.
 
+## Investigations
+
+The level of an investigation decides which scans may run from it, not who reads it: a case is
+private until its owner shares it. Scans built into investigations that contact a third party or the target stop
+at `AMBER`. An analyzer started from a case creates a normal job at the level of the case, so at
+`CLEAR` and `GREEN` every account sees that job, but not the case it came from.
+
 ## Trusted internal services
 
 An administrator can mark a workflow they run as trusted with the `trusted_internal` option

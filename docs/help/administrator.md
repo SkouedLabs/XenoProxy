@@ -265,6 +265,18 @@ Every tool call is logged, and the analyst sees the full trace under each
 answer. The system prompt is editable, and an empty one falls back to the
 shipped default shown beside it.
 
+### Investigations (experimental)
+
+Off by default: the menu is hidden and the API answers `404`. **Passive scans** ask third parties;
+**Active scans** visit the target itself, so allow them only for assets your team may test.
+
+- **Shodan API key**: opens the pivots on favicon, certificate, JARM, title, tracker and SSH key.
+  Shodan reserves this search for paid memberships.
+- **urlscan.io API key**: optional. Without it the quota is lower and the search covers 30 days.
+
+Cases are private to their owner and the people they add, and **you do not see them as an
+administrator**. A case whose owner's account is deleted becomes visible to you.
+
 ### Configuration transfer
 
 **Export** downloads every setting and section as JSON. It carries **no

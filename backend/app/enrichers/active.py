@@ -15,6 +15,8 @@ from datetime import UTC
 from urllib.parse import urlsplit
 
 from cryptography import x509
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from cryptography.x509.oid import ExtensionOID, NameOID
 
 from app.core import http_client
@@ -293,8 +295,9 @@ def _describe_certificate(ctx: Context, der: bytes, version: str) -> None:
         values = name.get_attributes_for_oid(oid)
         return clean(values[0].value) if values else ""
 
-    from cryptography.hazmat.primitives import hashes
-
+    # Kept when a certificate is renewed with the same key: a pivot of its own.
+    key = hashes.Hash(hashes.SHA256())
+    key.update(cert.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo))
     until = cert.not_valid_after_utc.astimezone(UTC).date().isoformat()
     node = ctx.add(
         "certificate",
@@ -304,6 +307,7 @@ def _describe_certificate(ctx: Context, der: bytes, version: str) -> None:
         valid_from=cert.not_valid_before_utc.date().isoformat(),
         valid_until=until,
         serial=f"{cert.serial_number:x}",
+        public_key_sha256=key.finalize().hex(),
         tls_version=version,
     )
     issuer = attribute(cert.issuer, NameOID.ORGANIZATION_NAME)

@@ -65,6 +65,8 @@ const COLOURS: Record<string, string> = {
   nft_collection: 'var(--color-info)',
   tracker: 'var(--color-danger)',
   infection: 'var(--color-danger)',
+  favicon: 'var(--color-info)',
+  fingerprint: 'var(--color-info)',
   service: 'var(--color-content-muted)',
 };
 
@@ -89,6 +91,8 @@ const ICONS: Record<string, LucideIcon> = {
   service: Plug,
   port: Plug,
   tracker: Radar,
+  favicon: Image,
+  fingerprint: Fingerprint,
   infection: Bug,
   cve: Bug,
   phone: Phone,
@@ -186,6 +190,8 @@ export const KINDS = [
   'certificate',
   'technology',
   'tracker',
+  'favicon',
+  'fingerprint',
   'note',
 ];
 

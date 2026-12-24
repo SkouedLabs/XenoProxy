@@ -1,24 +1,14 @@
-/** The side panels: one node, one relation, a selection, the runs, the assistant, sharing. */
+/** The side panels: one node, one relation, a selection, the runs. */
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, GitMerge, Link2, Pencil, Route as RouteIcon, Square, Trash2, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Badge, Button, Card, Field, Input, Select, Textarea } from '@/components/ui';
 import { Markdown, safeHref } from '@/components/ui/Markdown';
-import { useToast } from '@/components/ui/Toast';
 import { formatRelative } from '@/lib/format';
 import { fill, strings } from '@/lib/i18n';
-import {
-  investigationsApi,
-  messageOf,
-  type InvEdge,
-  type InvGraph,
-  type InvNode,
-  type InvScan,
-  type NodePatch,
-} from './api';
+import type { InvEdge, InvGraph, InvNode, InvScan, NodePatch } from './api';
 import { customKind, INTERACTION_TONE, KINDS, originOf, RELATIONS, useCustomKinds } from './kinds';
 import { FlagRow } from './NodeMenu';
 
@@ -646,162 +636,5 @@ function ScanRow({
         <p className="mt-0.5 text-danger [overflow-wrap:anywhere]">{scan.error}</p>
       ) : null}
     </li>
-  );
-}
-
-export function AskPanel({
-  investigationId,
-  selected,
-  canWrite,
-}: {
-  investigationId: string;
-  selected: string[];
-  canWrite: boolean;
-}) {
-  const [question, setQuestion] = useState('');
-  const [turns, setTurns] = useState<{ question: string; answer: string }[]>([]);
-  const ask = useMutation({
-    mutationFn: (text: string) =>
-      investigationsApi.ask(investigationId, text, selected.slice(0, 500)),
-    onSuccess: ({ answer }, text) => {
-      setTurns((current) => [...current, { question: text, answer }]);
-      setQuestion('');
-    },
-  });
-  return (
-    <Card
-      title={strings.panels.askAboutThisGraph}
-      description={
-        selected.length > 0
-          ? fill(
-              selected.length > 1
-                ? strings.panels.aboutTheCountSelectedNodes
-                : strings.panels.aboutTheCountSelectedNode,
-              { count: selected.length },
-            )
-          : strings.panels.aboutTheWholeGraphSelectNodesTo
-      }
-    >
-      <div className="mb-3 max-h-[42vh] space-y-3 overflow-y-auto">
-        {turns.map((turn, index) => (
-          <div key={index} className="text-sm">
-            <p className="font-medium [overflow-wrap:anywhere]">{turn.question}</p>
-            <Markdown source={turn.answer} className="mt-1" />
-          </div>
-        ))}
-      </div>
-      {ask.error ? (
-        <p className="mb-2 text-xs text-danger" role="alert">
-          {messageOf(ask.error)}
-        </p>
-      ) : null}
-      {canWrite ? (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            ask.mutate(question.trim());
-          }}
-        >
-          <Textarea
-            rows={3}
-            aria-label={strings.panels.question}
-            placeholder={strings.panels.whichAssetsShareTheSameHost}
-            value={question}
-            maxLength={2000}
-            required
-            onChange={(event) => setQuestion(event.target.value)}
-          />
-          <p className="my-2 text-xs text-faint">
-            {strings.panels.theGraphIsSentToTheModelConfigured}
-          </p>
-          <Button
-            type="submit"
-            size="sm"
-            variant="primary"
-            loading={ask.isPending}
-            disabled={!question.trim()}
-          >
-            {strings.panels.ask}
-          </Button>
-        </form>
-      ) : (
-        <p className="text-sm text-muted">{strings.panels.readOnly}</p>
-      )}
-    </Card>
-  );
-}
-
-export function SharePanel({
-  investigationId,
-  canWrite,
-}: {
-  investigationId: string;
-  canWrite: boolean;
-}) {
-  const toast = useToast();
-  const queryClient = useQueryClient();
-  const [username, setUsername] = useState('');
-  const key = ['investigations', 'members', investigationId];
-  const members = useQuery({
-    queryKey: key,
-    queryFn: () => investigationsApi.members(investigationId),
-  });
-  const change = useMutation({
-    mutationFn: (input: { add: string } | { remove: string }) =>
-      'add' in input
-        ? investigationsApi.share(investigationId, input.add)
-        : investigationsApi.unshare(investigationId, input.remove),
-    onSuccess: (list) => {
-      queryClient.setQueryData(key, list);
-      setUsername('');
-    },
-    onError: (error) => toast.error(strings.panels.theSharingWasRefused, messageOf(error)),
-  });
-  return (
-    <Card
-      title={strings.panels.sharedWith}
-      description={strings.panels.theseAccountsOpenTheWholeCase}
-    >
-      {members.error ? <p className="text-xs text-danger">{messageOf(members.error)}</p> : null}
-      {members.data?.length === 0 ? (
-        <p className="text-sm text-muted">{strings.panels.nobodyYet}</p>
-      ) : null}
-      <ul className="mb-3 divide-y divide-border-subtle text-sm">
-        {members.data?.map((member) => (
-          <li key={member.id} className="flex items-center justify-between py-1.5">
-            {member.username}
-            {canWrite ? (
-              <IconButton
-                label={fill(strings.panels.stopSharingWithUsername, { username: member.username })}
-                onClick={() => change.mutate({ remove: member.id })}
-              >
-                <X className="h-4 w-4" aria-hidden />
-              </IconButton>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {canWrite ? (
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            change.mutate({ add: username.trim() });
-          }}
-        >
-          <Input
-            aria-label={strings.panels.userName}
-            placeholder={strings.panels.userName}
-            value={username}
-            maxLength={128}
-            required
-            onChange={(event) => setUsername(event.target.value)}
-          />
-          <Button type="submit" loading={change.isPending}>
-            {strings.common.share}
-          </Button>
-        </form>
-      ) : null}
-    </Card>
   );
 }

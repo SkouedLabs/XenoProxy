@@ -22,11 +22,13 @@ def load() -> dict[str, Enricher]:
     """Import every enricher module once and return the registry."""
     from app.enrichers import (  # noqa: F401
         active,
+        fingerprints,
         identity,
         keyed,
         local,
         network,
         organisations,
+        pivots,
         wallets,
     )
 

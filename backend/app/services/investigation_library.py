@@ -33,7 +33,7 @@ BUILT_IN = frozenset({
     "organization", "location", "city", "country", "asn", "prefix", "certificate", "issuer",
     "technology", "service", "port", "tracker", "infection", "cve", "phone", "crypto",
     "registrar", "contact", "tag", "note", "generic", "file", "analyzer", "finding",
-    "nft_collection",
+    "nft_collection", "favicon", "fingerprint",
 })  # fmt: skip
 
 

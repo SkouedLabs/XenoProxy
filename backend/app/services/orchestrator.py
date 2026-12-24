@@ -1188,8 +1188,7 @@ async def _finalise(
 async def retry_report(
     session: AsyncSession, *, job_id: uuid.UUID, report_id: uuid.UUID
 ) -> PluginReport:
-    """Re-arm one failed or killed report so the job runs it again.
-    """
+    """Re-arm one failed or killed report so the job runs it again."""
     report = (
         await session.execute(
             select(PluginReport).where(PluginReport.id == report_id, PluginReport.job_id == job_id)

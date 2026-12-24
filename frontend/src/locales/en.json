@@ -308,7 +308,9 @@
     "kind": "Kind",
     "scans": "Scans",
     "analyses": "Analyses",
-    "experimental": "Experimental"
+    "experimental": "Experimental",
+    "shared": "Shared",
+    "private": "Private"
   },
   "confirmIdentity": {
     "confirmYourIdentity": "Confirm your identity",
@@ -414,7 +416,11 @@
     "steps": "Steps",
     "aFlowHoldsAtMostMaxstepsSteps": "A flow holds at most {maxsteps} steps.",
     "aStepRunsOnEveryNodeOfAKindItAccepts": "A step runs on every node of a kind it accepts among those the step before it found, up to 100 scans a run.",
-    "saveTheFlow": "Save the flow"
+    "saveTheFlow": "Save the flow",
+    "builtIn": "Built-in",
+    "nameCopy": "{name} (copy)",
+    "copyAndEdit": "Copy and edit",
+    "thisFlowShipsWithTheApplication": "This flow ships with the application and cannot be changed. Copy it to make your own version."
   },
   "format": {
     "noCache": "no cache"
@@ -609,7 +615,6 @@
     "sidePanel": "Side panel",
     "details": "Details",
     "runs": "Runs",
-    "ask": "Ask",
     "theRelationWasRefused": "The relation was refused",
     "theFlowWasNotStopped": "The flow was not stopped",
     "theNodeWasNotChanged": "The node was not changed",
@@ -643,7 +648,10 @@
     "zoomToTheSelection": "Zoom to the selection",
     "deleteTheSelection": "Delete the selection",
     "escape": "Escape",
-    "closeCancelThenClearTheSelection": "Close, cancel, then clear the selection"
+    "closeCancelThenClearTheSelection": "Close, cancel, then clear the selection",
+    "report": "Report",
+    "theWholeCaseAsOneHtmlFile": "The whole case as one HTML file, to read offline or print",
+    "theReportWasNotCreated": "The report was not created"
   },
   "investigationsPage": {
     "theInvestigationWasRefused": "The investigation was refused",
@@ -666,12 +674,13 @@
     "newInvestigation": "New investigation",
     "title": "Title",
     "tlp": "TLP",
-    "everyScanOfThisGraphRunsAtThisLevel": "Every scan of this graph runs at this level: providers capped lower are skipped, and the graph is visible as a job of that level would be.",
+    "everyScanOfThisGraphRunsAtThisLevel": "Every scan of this graph runs at this level: providers capped lower are skipped. The graph stays private until you share it; its scans follow the usual TLP visibility of a job.",
     "tlpClear": "TLP:CLEAR",
     "tlpGreen": "TLP:GREEN",
     "tlpAmber": "TLP:AMBER",
     "tlpRed": "TLP:RED",
-    "open": "Open"
+    "open": "Open",
+    "sharedWithYou": "Shared with you"
   },
   "iocsPage": {
     "related": "Related",
@@ -1181,22 +1190,7 @@
     "aDeletedNode": "a deleted node",
     "onValue": "on {value}",
     "nodesaddedNodesEdgesaddedRelations": "+{nodesadded} nodes, +{edgesadded} relations",
-    "running": "running…",
-    "askAboutThisGraph": "Ask about this graph",
-    "aboutTheCountSelectedNodes": "About the {count} selected nodes.",
-    "aboutTheCountSelectedNode": "About the {count} selected node.",
-    "aboutTheWholeGraphSelectNodesTo": "About the whole graph. Select nodes to narrow it down.",
-    "question": "Question",
-    "whichAssetsShareTheSameHost": "Which assets share the same host?",
-    "theGraphIsSentToTheModelConfigured": "The graph is sent to the model configured for the assistant. Each question stands alone.",
-    "ask": "Ask",
-    "readOnly": "Read only.",
-    "theSharingWasRefused": "The sharing was refused",
-    "sharedWith": "Shared with",
-    "theseAccountsOpenTheWholeCase": "These accounts open the whole case, whatever their groups. Their own permissions still apply.",
-    "nobodyYet": "Nobody yet.",
-    "stopSharingWithUsername": "Stop sharing with {username}",
-    "userName": "User name"
+    "running": "running…"
   },
   "personalDataPanel": {
     "yourData": "Your data",
@@ -2129,5 +2123,51 @@
     "disable": "Disable",
     "enable": "Enable",
     "removeLabel": "Remove {label}"
+  },
+  "shareDialog": {
+    "sharedCount": "Shared ({count})",
+    "whoOpensThisCase": "Who opens this investigation",
+    "onlyYou": "Private: nobody but you opens it.",
+    "ownedBy": "Owned by {owner}. Only the owner shares or deletes it.",
+    "membersMayEdit": "The people and groups below open every graph and analysis of the case, and edit them if their role allows it.",
+    "scansFollowTlp": "A scan started from the case is a job: at TLP CLEAR or GREEN every account sees that job, not the case.",
+    "people": "People",
+    "groups": "Groups",
+    "nobodyYet": "Nobody yet.",
+    "noGroupYet": "No group yet.",
+    "userName": "User name",
+    "chooseAGroup": "Choose a group",
+    "noGroupToAdd": "No other group to add.",
+    "stopSharingWithName": "Stop sharing with {name}",
+    "theSharingWasRefused": "The sharing was refused",
+    "leaveThisCase": "Leave this case",
+    "leaveConfirm": "Leave this case? Only its owner can let you in again."
+  },
+  "assistantDrawer": {
+    "caseAssistant": "Case assistant",
+    "answersFromThisGraph": "Answers from this graph only",
+    "wholeGraph": "Whole graph",
+    "countSelectedNode": "{count} selected node",
+    "countSelectedNodes": "{count} selected nodes",
+    "scopeHint": "Select nodes to narrow the question down.",
+    "askAnythingAboutTheCase": "Ask anything about this case",
+    "suggestSummary": "Summarise what this graph shows in a few lines.",
+    "suggestShared": "Which assets share the same infrastructure, and through what?",
+    "suggestNext": "Which pivots should I try next, and why?",
+    "suggestOdd": "What looks unusual or risky here?",
+    "you": "You",
+    "thinking": "Reading the graph…",
+    "question": "Question",
+    "placeholder": "Which assets share the same host?",
+    "send": "Send",
+    "keys": "Enter to send, Shift + Enter for a new line. The graph and the last questions go to the model set by the administrator.",
+    "clear": "Clear the conversation",
+    "mentioned": "In this answer",
+    "saveAsAnalysis": "Save as analysis",
+    "saved": "Saved in Analyses",
+    "theAnswerWasNotSaved": "The answer was not saved",
+    "readOnly": "Your role reads the case but cannot question the assistant.",
+    "unavailable": "The assistant is not available on this instance.",
+    "askAnAdministrator": "An administrator sets it up in Settings, Assistant."
   }
 }

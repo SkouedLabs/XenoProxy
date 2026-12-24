@@ -81,7 +81,7 @@ async def version(session: AsyncSession, row: Investigation) -> str:
     return hashlib.sha256(mark.encode()).hexdigest()[:20]
 
 
-async def graph(session: AsyncSession, row: Investigation) -> dict[str, Any]:
+async def graph(session: AsyncSession, row: Investigation, user: User) -> dict[str, Any]:
     nodes = (
         (
             await session.execute(
@@ -123,7 +123,7 @@ async def graph(session: AsyncSession, row: Investigation) -> dict[str, Any]:
         )
     ).scalars()
     return {
-        "investigation": investigations.describe(row),
+        "investigation": investigations.describe(row, user),
         "graphs": [
             {"id": str(g.id), "title": g.title, "main": g.parent_id is None}
             for g in await investigations.graphs_of(session, row)

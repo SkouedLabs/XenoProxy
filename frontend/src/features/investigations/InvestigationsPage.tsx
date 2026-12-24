@@ -1,7 +1,7 @@
 /** Investigations (experimental): the list, and a search across every graph. */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Library, Network, Plus, Search, Trash2, Workflow } from 'lucide-react';
+import { Library, Lock, Network, Plus, Search, Trash2, Users, Workflow } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 
@@ -195,8 +195,20 @@ function InvestigationsList() {
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
+                      <Badge tone={item.shared_with > 0 ? 'info' : 'neutral'}>
+                        {item.shared_with > 0 ? (
+                          <Users className="mr-1 inline h-3 w-3" aria-hidden />
+                        ) : (
+                          <Lock className="mr-1 inline h-3 w-3" aria-hidden />
+                        )}
+                        {!item.is_owner
+                          ? strings.investigationsPage.sharedWithYou
+                          : item.shared_with > 0
+                            ? strings.common.shared
+                            : strings.common.private}
+                      </Badge>
                       <TlpBadge tlp={item.tlp} />
-                      {canWrite ? (
+                      {canWrite && item.is_owner ? (
                         <Button
                           variant="ghost"
                           size="sm"

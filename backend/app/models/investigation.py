@@ -56,12 +56,11 @@ class Investigation(Base):
     tlp: Mapped[Tlp] = mapped_column(
         Enum(Tlp, name="tlp"), default=Tlp.AMBER, server_default="AMBER", nullable=False
     )
-    # Same visibility rule as a job: CLEAR and GREEN are shared with everyone who
-    # reads jobs; from AMBER up only the creator's groups, the creator and admins.
+    # A case is private to its owner until they add a group here or a person below. The
+    # TLP level plays no part in it.
     visible_to_group_ids: Mapped[list[uuid.UUID]] = mapped_column(
         ARRAY(UUID(as_uuid=True)), default=list, server_default="{}", nullable=False
     )
-    # People the creator shared the case with by name, on top of the rule above.
     shared_user_ids: Mapped[list[uuid.UUID]] = mapped_column(
         ARRAY(UUID(as_uuid=True)), default=list, server_default="{}", nullable=False
     )

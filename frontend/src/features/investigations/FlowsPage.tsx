@@ -1,7 +1,7 @@
 /** Flows: a saved tree of scans, run on a node from the graph's right-click menu. */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CornerDownRight, Plus, Trash2, Workflow } from 'lucide-react';
+import { Copy, CornerDownRight, Plus, Trash2, Workflow } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
@@ -56,6 +56,8 @@ function Flows() {
     staleTime: 60_000,
   });
   const [open, setOpen] = useState<string | null>(null);
+  /** What a new flow starts from when it is a copy. */
+  const [draft, setDraft] = useState<FlowBody | undefined>();
   const current =
     open === 'new' ? undefined : (flows.data?.find((flow) => flow.id === open) ?? flows.data?.[0]);
 
@@ -108,7 +110,10 @@ function Flows() {
               <Button
                 size="sm"
                 icon={<Plus className="h-4 w-4" aria-hidden />}
-                onClick={() => setOpen('new')}
+                onClick={() => {
+                  setDraft(undefined);
+                  setOpen('new');
+                }}
               >
                 {strings.common.new}
               </Button>
@@ -133,11 +138,12 @@ function Flows() {
                   <span className="block truncate" title={flow.name}>
                     {flow.name}
                   </span>
-                  <span className="text-xs text-faint">
+                  <span className="flex items-center justify-between gap-2 text-xs text-faint">
                     {fill(strings.flowsPage.fromInputkindCountSteps, {
                       inputkind: flow.input_kind,
                       count: flow.steps.length,
                     })}
+                    {flow.built_in ? <Badge>{strings.flowsPage.builtIn}</Badge> : null}
                   </span>
                 </button>
               </li>
@@ -146,12 +152,26 @@ function Flows() {
         </Card>
         {scanners.data && (current || open === 'new') ? (
           <FlowEditor
-            key={current?.id ?? 'new'}
+            key={current?.id ?? `new-${draft?.name ?? ''}`}
             flow={current}
+            draft={draft}
             scanners={scanners.data}
-            canWrite={canWrite}
+            canWrite={canWrite && !current?.built_in}
             saving={save.isPending}
             onSave={(body) => save.mutate({ id: current?.id ?? null, body })}
+            onCopy={
+              canWrite && current
+                ? () => {
+                    setDraft({
+                      name: fill(strings.flowsPage.nameCopy, { name: current.name }).slice(0, 120),
+                      description: current.description,
+                      input_kind: current.input_kind,
+                      steps: current.steps,
+                    });
+                    setOpen('new');
+                  }
+                : undefined
+            }
             onDelete={(id) => {
               if (window.confirm(strings.flowsPage.deleteThisFlowTheGraphsItFilledStay))
                 remove.mutate(id);
@@ -173,30 +193,38 @@ function Flows() {
 
 function FlowEditor({
   flow,
+  draft,
   scanners,
   canWrite,
   saving,
   onSave,
+  onCopy,
   onDelete,
 }: {
   flow: Flow | undefined;
+  draft: FlowBody | undefined;
   scanners: FlowScanner[];
   canWrite: boolean;
   saving: boolean;
   onSave: (body: FlowBody) => void;
+  onCopy: (() => void) | undefined;
   onDelete: (id: string) => void;
 }) {
-  const [name, setName] = useState(flow?.name ?? '');
-  const [description, setDescription] = useState(flow?.description ?? '');
-  const [inputKind, setInputKind] = useState(flow?.input_kind ?? 'domain');
-  const [steps, setSteps] = useState<FlowStep[]>(flow?.steps ?? []);
+  const start = flow ?? draft;
+  const [name, setName] = useState(start?.name ?? '');
+  const [description, setDescription] = useState(start?.description ?? '');
+  const [inputKind, setInputKind] = useState(start?.input_kind ?? 'domain');
+  const [steps, setSteps] = useState<FlowStep[]>(start?.steps ?? []);
   const byName = useMemo(() => new Map(scanners.map((item) => [item.name, item])), [scanners]);
   const inputs = useMemo(
     () =>
       [
-        ...new Set([...scanners.flatMap((item) => item.kinds), ...(flow ? [flow.input_kind] : [])]),
+        ...new Set([
+          ...scanners.flatMap((item) => item.kinds),
+          ...(start ? [start.input_kind] : []),
+        ]),
       ].sort(),
-    [scanners, flow],
+    [scanners, start],
   );
 
   function add(parent: string | null, scanner: string) {
@@ -342,15 +370,18 @@ function FlowEditor({
             </Select>
           </Field>
         </div>
-        <Field label={strings.common.description} htmlFor="flow-desc">
-          <Input
-            id="flow-desc"
-            value={description}
-            maxLength={512}
-            readOnly={!canWrite}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </Field>
+        {canWrite ? (
+          <Field label={strings.common.description} htmlFor="flow-desc">
+            <Input
+              id="flow-desc"
+              value={description}
+              maxLength={512}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </Field>
+        ) : (
+          description && <p className="text-sm text-muted">{description}</p>
+        )}
         <p className="field-label">{strings.flowsPage.steps}</p>
         {branch(null)}
         {full ? (
@@ -361,6 +392,21 @@ function FlowEditor({
         <p className="mt-3 text-xs text-faint">
           {strings.flowsPage.aStepRunsOnEveryNodeOfAKindItAccepts}
         </p>
+        {flow?.built_in ? (
+          <p className="mt-3 text-sm text-muted">
+            {strings.flowsPage.thisFlowShipsWithTheApplication}
+          </p>
+        ) : null}
+        {!canWrite && onCopy ? (
+          <Button
+            type="button"
+            className="mt-4"
+            icon={<Copy className="h-4 w-4" aria-hidden />}
+            onClick={onCopy}
+          >
+            {strings.flowsPage.copyAndEdit}
+          </Button>
+        ) : null}
         {canWrite ? (
           <div className="mt-4 flex gap-2">
             <Button
@@ -371,6 +417,15 @@ function FlowEditor({
             >
               {strings.flowsPage.saveTheFlow}
             </Button>
+            {onCopy ? (
+              <Button
+                type="button"
+                icon={<Copy className="h-4 w-4" aria-hidden />}
+                onClick={onCopy}
+              >
+                {strings.common.copy}
+              </Button>
+            ) : null}
             {flow ? (
               <Button type="button" variant="danger" onClick={() => onDelete(flow.id)}>
                 {strings.common.delete}

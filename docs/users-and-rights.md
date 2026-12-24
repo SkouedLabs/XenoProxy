@@ -76,6 +76,14 @@ admin" without a round trip through the provider.
 Accounts without a group join the default group, so a new arrival shares the team's
 history immediately.
 
+## Investigations
+
+An investigation (experimental) is private to the person who opened it, whatever its TLP level.
+Its owner adds people by user name, or groups; everyone added opens the whole case and, if their
+role allows it, edits it. Only the owner shares or deletes it, and a member can leave.
+Administrators are no exception: they see their own cases, those shared with them, and those
+whose owner's account was deleted, so that no case is lost. To anyone else the case answers `404`.
+
 ## Who a provider account is
 
 An account that comes from a provider is recognised by its issuer and subject, not by its

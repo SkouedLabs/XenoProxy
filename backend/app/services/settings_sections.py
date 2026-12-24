@@ -626,6 +626,19 @@ class InvestigationSettings(BaseModel):
     scamalytics_host: str = Field(
         "api11", max_length=64, pattern=r"^[a-z0-9-]+$", title="Scamalytics API host"
     )
+    shodan_key: str = Field(
+        "",
+        max_length=256,
+        title="Shodan API key",
+        description="Opens the pivots on favicon, certificate, JARM and other fingerprints. "
+        "The search needs a paid Shodan membership.",
+    )
+    urlscan_key: str = Field(
+        "",
+        max_length=256,
+        title="urlscan.io API key",
+        description="Optional: the pivots on urlscan.io work without it, with a lower quota.",
+    )
     webhook_url: str = Field(
         "",
         max_length=1024,
@@ -669,6 +682,8 @@ SECRET_FIELDS: dict[str, tuple[str, ...]] = {
         "whoisxml_key",
         "dehashed_key",
         "scamalytics_key",
+        "shodan_key",
+        "urlscan_key",
         "webhook_url",
         "webhook_token",
     ),

@@ -40,6 +40,7 @@ from app.models.job import ObservableType, PluginKind
 from app.models.user import User
 from app.plugins import load_all
 from app.plugins.base.registry import iter_plugins
+from app.services import investigation_default_flows as defaults
 from app.services import investigation_ingest, investigations
 from app.services import investigation_library as library
 from app.services import investigation_scanners as scanners
@@ -131,22 +132,22 @@ def describe(flow: InvestigationFlow) -> dict[str, Any]:
         "steps": flow.steps,
         "created_by": flow.created_by,
         "updated_at": flow.updated_at,
+        "built_in": defaults.is_built_in(flow),
     }
 
 
 async def list_all(session: AsyncSession) -> list[InvestigationFlow]:
     """Flows are shared by everyone who can use investigations; they hold no case data."""
-    return list(
-        (
-            await session.execute(
-                select(InvestigationFlow).order_by(func.lower(InvestigationFlow.name))
-            )
-        ).scalars()
-    )
+    saved = (
+        await session.execute(
+            select(InvestigationFlow).order_by(func.lower(InvestigationFlow.name))
+        )
+    ).scalars()
+    return [*defaults.list_all(), *saved]
 
 
 async def get(session: AsyncSession, flow_id: uuid.UUID) -> InvestigationFlow:
-    flow = await session.get(InvestigationFlow, flow_id)
+    flow = defaults.get(flow_id) or await session.get(InvestigationFlow, flow_id)
     if flow is None:
         raise NotFoundError("The flow does not exist.")
     return flow
@@ -176,6 +177,8 @@ async def save(
 
 
 def ensure_owner(flow: InvestigationFlow, user: User) -> None:
+    if defaults.is_built_in(flow):
+        raise ForbiddenError("This flow comes with XenoProxy. Copy it to make your own.")
     if not user.is_admin and flow.created_by_id != user.id:
         raise ForbiddenError("Only its author or an administrator can change this flow.")
 
@@ -201,7 +204,7 @@ async def start(
         raise ValidationFailedError(f"This flow starts from a {flow.input_kind} node.")
     run = InvestigationFlowRun(
         investigation_id=row.id,
-        flow_id=flow.id,
+        flow_id=None if defaults.is_built_in(flow) else flow.id,
         flow_name=flow.name,
         steps=flow.steps,
         status=RUNNING,

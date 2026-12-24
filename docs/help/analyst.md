@@ -82,6 +82,59 @@ to each child, and a **Child jobs** card summarises them. A child job carries a
 banner back to its parent and the name of the pivot that produced it, so you can
 walk the investigation in either direction.
 
+## Investigations (experimental)
+
+The menu appears once an administrator has switched the feature on. An investigation is a graph:
+add an asset, right-click it, choose a scan, and what it finds is linked to it.
+
+### Who sees it
+
+Only you. **Private**, at the top of the case, opens the sharing window: add people by user name,
+or one of your groups. They open the whole case, and edit it if their role allows. Only you share
+or delete it. The *jobs* started from a case keep the usual rule: at TLP CLEAR or GREEN every
+account sees them, but not the case.
+
+### Pivoting
+
+First get a trait from a site or an address, then right-click the trait to find who shares it.
+
+| Trait | Where it comes from | Pivots |
+|---|---|---|
+| Favicon | **Favicon** on a domain or URL | Sites with the same favicon (urlscan.io), servers (Shodan) |
+| Certificate | **Certificates of the domain** | Names it covers, names using the same private key (crt.sh), servers (Shodan) |
+| Title, page hash, ETag | **Page fingerprints** | Sites with the same title (urlscan.io), servers (Shodan) |
+| Analytics account | Trackers of the page | Sites with the same account (HackerTarget, urlscan.io), servers (Shodan) |
+| JARM, SSH key | **Fingerprints of the server** on an address (Shodan) | Servers with the same trait |
+| Address | Any resolution | Domains hosted on it, sites scanned on it, past resolutions |
+| Name server | DNS of the domain | Domains using it |
+| Organization | Registration, certificate | Certificates issued to it |
+
+A domain also offers its past resolutions, known hosts, usual sub-domains, the accounts and senders
+in its DNS, the same name under other extensions, and look-alikes. A site offers its redirects,
+its `robots.txt`, `security.txt` and `ads.txt`, and its mobile applications.
+
+A shared trait is a lead, not proof: a framework's default icon or a shared host links thousands
+of unrelated sites. Scans marked *active* visit the target, which can notice them.
+Without a urlscan.io key, those searches cover the last 30 days only.
+
+### Flows
+
+A flow chains several scans. Fourteen ship with XenoProxy, for domains, sites, addresses, URLs,
+e-mail addresses, user names, organizations and file hashes. Right-click a node to run one. They
+cannot be edited; create your own under **Flows**, where every account sees them. A run stops at 100 scans.
+
+### Assistant
+
+**Assistant** opens a panel beside the graph. Select nodes to narrow the question, and follow up:
+it remembers the last questions until you leave or clear the panel. The nodes it names are
+buttons that take you to them. Nothing is kept unless you choose **Save as analysis**.
+
+### Report
+
+**Report** downloads the case as one HTML file: overview, analyses, drawing of each graph,
+entities, relations and activity. It opens offline and holds no script. It carries everything in the case,
+so handle it at the TLP level printed at its top.
+
 ## Exporting
 
 **JSON** contains everything, including raw payloads, and is meant for tooling.

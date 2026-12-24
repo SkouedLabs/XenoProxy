@@ -390,6 +390,12 @@ As an analyst, I build a relation graph around an asset. Experimental.
 - **F-16-AC1** Hidden and 404 while the switch is off
 - **F-16-AC2** Node, relation, note, task, flow and kind lifecycles
 - **F-16-AC3** A case is visible to its owner and members only
+- **F-16-AC4** A new case is private; only its owner shares it with people or groups, or deletes it, and an
+  administrator gets no exception except for a case whose owner's account is gone
+- **F-16-AC5** Favicon, certificate, page, tracker, DNS and address nodes offer pivots to other assets sharing the trait
+- **F-16-AC6** At least ten flows ship with the product; they can be run, not changed
+- **F-16-AC7** A case exports as one self-contained HTML report, audited, for those who can open the case
+- **F-16-AC8** The assistant answers from the case graph and the last questions, and stores nothing on its own
 
 ### F-17 Audit and settings
 
