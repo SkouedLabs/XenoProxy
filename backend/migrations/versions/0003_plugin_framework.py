@@ -1,6 +1,6 @@
 """Typed plugin framework: connectors, pivots and per-user configuration.
 
-Turns the analyzer-only model into the IntelOwl plugin model:
+plugin model:
 
 - `analyzer_reports` becomes `plugin_reports`, carrying a `plugin_type` so one
   table holds analyzer, connector and pivot results, plus the observables a

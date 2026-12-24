@@ -1,8 +1,5 @@
 """Groups: the unit of membership and of restricted job visibility.
 
-A group is XenoProxy's equivalent of an IntelOwl organisation. Every user belongs to
-at least one; jobs submitted at TLP AMBER or RED are visible only to members of
-the submitter's groups, while CLEAR and GREEN jobs stay visible to everyone.
 """
 
 from __future__ import annotations

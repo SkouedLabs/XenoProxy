@@ -2,7 +2,7 @@
 
 A submission is resolved into a concrete plugin selection, persisted with one
 PENDING report per plugin, then handed to the worker. The worker runs the job in
-three phases, which is the IntelOwl lifecycle:
+three phases:
 
 1. **Analysis** — every selected analyzer runs concurrently, each in its own
    session, consulting the cache first. A failing analyzer degrades the job to
@@ -1189,9 +1189,6 @@ async def retry_report(
     session: AsyncSession, *, job_id: uuid.UUID, report_id: uuid.UUID
 ) -> PluginReport:
     """Re-arm one failed or killed report so the job runs it again.
-
-    This is IntelOwl's per-plugin `retry`. It is scoped to a report that has
-    stopped: re-arming a running one would race the worker that owns it.
     """
     report = (
         await session.execute(

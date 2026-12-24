@@ -270,7 +270,7 @@ Mutating calls accept an `Idempotency-Key` so a retry cannot create a second job
 ## 10. Features and acceptance criteria
 
 Inferred from the code and the documents, to confirm. These identifiers are the
-ones [progress.md](progress.md) and the qualification test plan use.
+ones the qualification test plan uses.
 
 ### F-01 Observables
 
@@ -422,5 +422,6 @@ Inferred from the code and the documents, to confirm.
 
 ## 12. Not in this version
 
-PDF export. Of the IntelOwl plugin model, visualizers, ingestors and the
-analyzable entity are not implemented: a job carries its observable directly.
+PDF export, custom result visualizers, and scheduled ingestion of observables from
+external feeds. A job carries its observable directly: there is no separate record per
+observable.

@@ -10,7 +10,7 @@ declares the highest level it tolerates:
            deployment (a local resolver, an internal reference set).
 
 A job at RED therefore runs only RED-capable analyzers, GREEN runs GREEN and
-below, and so on. This is the same ordering IntelOwl uses.
+below, and so on.
 """
 
 from __future__ import annotations

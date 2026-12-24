@@ -1,6 +1,6 @@
 """Common contract shared by every plugin type.
 
-XenoProxy follows the IntelOwl plugin model: an integration is not just "an API
+XenoProxy follows this plugin model: an integration is not just "an API
 call", it is a typed plugin with a declared place in the job lifecycle.
 
 - An **analyzer** reads an observable and returns intelligence about it. It runs
